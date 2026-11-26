@@ -111,6 +111,12 @@
         "icon": "$(comment-add)"
       },
       {
+        "command": "mindstream.addNoteToLines",
+        "title": "Add note to selected lines",
+        "category": "MindStream",
+        "icon": "$(comment-add)"
+      },
+      {
         "command": "mindstream.manageTypes",
         "title": "Manage Types",
         "category": "MindStream",
@@ -187,7 +193,12 @@
       "editor/context": [
         {
           "command": "mindstream.addNoteToLine",
-          "when": "editorTextFocus && resourceScheme == file && !mindstream.workPaused",
+          "when": "editorTextFocus && resourceScheme == file && !mindstream.workPaused && !mindstream.multiLineSelection",
+          "group": "mindstream@1"
+        },
+        {
+          "command": "mindstream.addNoteToLines",
+          "when": "editorTextFocus && resourceScheme == file && !mindstream.workPaused && mindstream.multiLineSelection",
           "group": "mindstream@1"
         }
       ],
@@ -198,6 +209,10 @@
         },
         {
           "command": "mindstream.addNoteToLine",
+          "when": "false"
+        },
+        {
+          "command": "mindstream.addNoteToLines",
           "when": "false"
         },
         {

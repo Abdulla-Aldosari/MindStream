@@ -7,7 +7,7 @@
 
 import * as vscode from "vscode";
 import { LinkTracker, LinkFiles } from "./linkTracker";
-import { buildLink, LineEdit, toRelativePath } from "./linkResolver";
+import { buildLink, LineEdit, MULTI_LINE_SELECTION_CONTEXT_KEY, selectedLineRange, toRelativePath } from "./linkResolver";
 import { MindStreamLink } from "./models";
 import { debounce } from "./util";
 import { SaveScheduler } from "./saveScheduler";
@@ -51,14 +51,38 @@ export function createLinkFromActiveEditor(folder: vscode.WorkspaceFolder): Mind
     return undefined;
   }
   const { selection, document } = editor;
-  const lineStart = selection.start.line + 1;
-  // A selection that ends at column 0 of the next line does not include that line.
-  const lineEnd = selection.isEmpty ? lineStart : selection.end.line + (selection.end.character === 0 && selection.end.line > selection.start.line ? 0 : 1);
+  const { lineStart, lineEnd } = selectedLineRange(selection.start.line, selection.end.line, selection.end.character, selection.isEmpty);
   const link = buildLink(folder.uri.fsPath, document.uri.fsPath, splitLines(document.getText()), lineStart, lineEnd);
   if (!link) {
     void vscode.window.showWarningMessage("MindStream: this file is outside the open workspace folder, so a note cannot be linked to it.");
   }
   return link;
+}
+
+/**
+ * Keeps `mindstream.multiLineSelection` true while the active editor's selection
+ * covers several lines, so the editor menu can show "Add note to selected lines"
+ * instead of "Add note to this line".
+ */
+export function registerSelectionContext(context: vscode.ExtensionContext): void {
+  const update = (editor: vscode.TextEditor | undefined): void => {
+    let multiLine = false;
+    if (editor) {
+      const { selection } = editor;
+      const { lineStart, lineEnd } = selectedLineRange(selection.start.line, selection.end.line, selection.end.character, selection.isEmpty);
+      multiLine = lineEnd > lineStart;
+    }
+    void vscode.commands.executeCommand("setContext", MULTI_LINE_SELECTION_CONTEXT_KEY, multiLine);
+  };
+  context.subscriptions.push(
+    vscode.window.onDidChangeTextEditorSelection((e) => {
+      if (e.textEditor === vscode.window.activeTextEditor) {
+        update(e.textEditor);
+      }
+    }),
+    vscode.window.onDidChangeActiveTextEditor(update)
+  );
+  update(vscode.window.activeTextEditor);
 }
 
 /**

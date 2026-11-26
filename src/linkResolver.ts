@@ -81,6 +81,20 @@ export function isSafeRelativePath(filePath: unknown): filePath is string {
   return !filePath.split("/").some((segment) => segment === ".." || segment === "");
 }
 
+/** Context key that is true while the active editor's selection covers more than one line. */
+export const MULTI_LINE_SELECTION_CONTEXT_KEY = "mindstream.multiLineSelection";
+
+/**
+ * The 1-based lines a selection covers. `startLine` and `endLine` are 0-based
+ * (as in VS Code); `endCharacter` is the column of the selection end. A
+ * selection that ends at column 0 of a later line does not include that line.
+ */
+export function selectedLineRange(startLine: number, endLine: number, endCharacter: number, isEmpty: boolean): { lineStart: number; lineEnd: number } {
+  const lineStart = startLine + 1;
+  const lineEnd = isEmpty ? lineStart : endLine + (endCharacter === 0 && endLine > startLine ? 0 : 1);
+  return { lineStart, lineEnd };
+}
+
 /**
  * Builds a link for a 1-based line range of a file. Returns undefined when the
  * file is outside the workspace or the range is invalid.

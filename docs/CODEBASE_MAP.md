@@ -176,7 +176,8 @@ src/
   saveScheduler.ts        SaveScheduler: coalesces bursts into one delayed write (trailing delay
                          plus a maximum wait, flush/cancel, injectable clock).
   linkIntegration.ts      vscode wiring for links: the link of the cursor line/selection,
-                         and the document/rename/delete/window-focus listeners.
+                         the `mindstream.multiLineSelection` context key, and the
+                         document/rename/delete/window-focus listeners.
   uiPrefs.ts              UiPrefsRegistry: global (per-user, all workspaces) UI
                          preferences (the note-editor description height) behind
                          a UiPrefsMemento adapter over context.globalState.
@@ -472,8 +473,9 @@ real VS Code window. `npm test` never runs them (Mocha's spec is
   `writeWorkspaceFile()` / `fs.rmSync` change or delete the file while the
   window is open to exercise `resolveLink()` (follow, `changed`, `missing`).
   To create a link through the UI, right-click the target line and wait for the
-  status bar to show that line before choosing "Add note to this line": the
-  command reads the cursor when it runs, which is a moment after the click.
+  status bar to show that line before choosing "Add note to this line" (or
+  "Add note to selected lines" when several lines are selected): the command reads
+  the cursor when it runs, which is a moment after the click.
 - MCP specs (`mcp*.spec.ts`) give every window a free `mindstream.mcp.port`, so a test never
   touches 18741 on the developer's machine. `e2e/mcpAgent.ts` holds the helpers: `Agent`
   connects the official v2 client with the address and token that "Connect an AI agent
@@ -1250,9 +1252,15 @@ A note may carry `link` (`MindStreamLink`): a workspace-relative `filePath`
 
 ### Creation and immutability
 
-- Only the editor context command `mindstream.addNoteToLine` ("Add note to this
-  line", hidden from the Command Palette) creates a link. It uses the cursor
-  line, or the selected lines, of a `file:` editor inside the workspace folder.
+- Only the editor context commands `mindstream.addNoteToLine` ("Add note to this
+  line") and `mindstream.addNoteToLines` ("Add note to selected lines") create a
+  link; both are hidden from the Command Palette and run the same handler. They
+  use the cursor line, or the selected lines, of a `file:` editor inside the
+  workspace folder. `package.json` shows one of them in the editor menu, chosen by
+  the context key `mindstream.multiLineSelection` (`registerSelectionContext()` in
+  `linkIntegration.ts`), which is true while the selection covers more than one
+  line. `selectedLineRange()` in `linkResolver.ts` decides the covered lines for both
+  the key and the link, so the menu text always matches what is saved.
 - The link stays in the host: `SidebarProvider.openAddNoteForLink()` offers it to
   the controller (`offerLink()`) and posts it to the webview for display only.
   Once the webview opens the new form it sends `newNoteFormOpened`, and the link
@@ -1696,7 +1704,7 @@ current fields with that snapshot through `NoteForm.closeAction()`:
 
 ### Opening a new note while a form is open
 
-`mindstream.addNote` (Ctrl+Alt+M) and `mindstream.addNoteToLine` are async: both
+`mindstream.addNote` (Ctrl+Alt+M), `mindstream.addNoteToLine` and `mindstream.addNoteToLines` are async: all
 go through `SidebarProvider.revealView()` (runs `workbench.view.extension.mindstream`
 and waits, bounded, for a never-opened view), so the sidebar always shows. The
 host posts `openAddNote`, and the webview calls `requestOpenAdd(link)` instead

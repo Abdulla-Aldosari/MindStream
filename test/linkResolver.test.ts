@@ -7,7 +7,7 @@
 
 import * as assert from "assert";
 import * as path from "path";
-import { buildLink, buildLinkAt, isSafeRelativePath, MAX_ANCHOR_LINES, resolveLink, toRelativePath } from "../src/linkResolver";
+import { buildLink, buildLinkAt, isSafeRelativePath, MAX_ANCHOR_LINES, resolveLink, selectedLineRange, toRelativePath } from "../src/linkResolver";
 import { MindStreamLink } from "../src/models";
 
 const ROOT = path.resolve("ws-root");
@@ -29,6 +29,28 @@ describe("toRelativePath", () => {
     assert.strictEqual(toRelativePath(ROOT, path.resolve("other", "a.ts")), undefined);
     assert.strictEqual(toRelativePath(ROOT, ROOT), undefined);
     assert.strictEqual(toRelativePath(ROOT, path.join(ROOT, "..", "x.ts")), undefined);
+  });
+});
+
+describe("selectedLineRange", () => {
+  it("covers only the cursor line when nothing is selected", () => {
+    assert.deepStrictEqual(selectedLineRange(9, 9, 4, true), { lineStart: 10, lineEnd: 10 });
+  });
+
+  it("covers one line for a selection inside a single line", () => {
+    assert.deepStrictEqual(selectedLineRange(4, 4, 12, false), { lineStart: 5, lineEnd: 5 });
+  });
+
+  it("covers every line of a multi-line selection", () => {
+    assert.deepStrictEqual(selectedLineRange(9, 34, 7, false), { lineStart: 10, lineEnd: 35 });
+  });
+
+  it("leaves out the last line when the selection ends at its column 0", () => {
+    assert.deepStrictEqual(selectedLineRange(9, 35, 0, false), { lineStart: 10, lineEnd: 35 });
+  });
+
+  it("treats a selection from the end of one line to column 0 of the next as one line", () => {
+    assert.deepStrictEqual(selectedLineRange(4, 5, 0, false), { lineStart: 5, lineEnd: 5 });
   });
 });
 

@@ -14,7 +14,7 @@ import { EmojiMemento, EmojiRegistry } from "./emojiRegistry";
 import { UiPrefsMemento, UiPrefsRegistry } from "./uiPrefs";
 import { SidebarProvider, VIEW_TYPE } from "./sidebarProvider";
 import { LinkTracker } from "./linkTracker";
-import { createLinkFiles, createLinkFromActiveEditor, registerLinkTracking } from "./linkIntegration";
+import { createLinkFiles, createLinkFromActiveEditor, registerLinkTracking, registerSelectionContext } from "./linkIntegration";
 import { buildWeeklyReport } from "./report";
 import { IStorage, StorageProblem, describeStorageTransition } from "./storage";
 import { debounce } from "./util";
@@ -129,6 +129,7 @@ export function activate(context: vscode.ExtensionContext): void {
     context.subscriptions.push(vscode.window.registerWebviewViewProvider(VIEW_TYPE, new NoWorkspaceProvider()));
     context.subscriptions.push(vscode.commands.registerCommand("mindstream.addNote", () => requireWorkspace(deps)));
     context.subscriptions.push(vscode.commands.registerCommand("mindstream.addNoteToLine", () => requireWorkspace(deps)));
+    context.subscriptions.push(vscode.commands.registerCommand("mindstream.addNoteToLines", () => requireWorkspace(deps)));
     context.subscriptions.push(vscode.commands.registerCommand("mindstream.manageTypes", () => requireWorkspace(deps)));
     context.subscriptions.push(vscode.commands.registerCommand("mindstream.restoreDefaultTypes", () => requireWorkspace(deps)));
     context.subscriptions.push(vscode.commands.registerCommand("mindstream.manageCategories", () => requireWorkspace(deps)));
@@ -258,17 +259,16 @@ export function activate(context: vscode.ExtensionContext): void {
       })
     )
   );
-  context.subscriptions.push(
-    vscode.commands.registerCommand(
-      "mindstream.addNoteToLine",
-      unlessWorkPaused(async () => {
-        const link = createLinkFromActiveEditor(folder);
-        if (link) {
-          await sidebar?.openAddNoteForLink(link);
-        }
-      })
-    )
-  );
+  // Two ids, one action: the editor menu shows "this line" or "selected lines" depending on the selection.
+  const addNoteToCode = unlessWorkPaused(async () => {
+    const link = createLinkFromActiveEditor(folder);
+    if (link) {
+      await sidebar?.openAddNoteForLink(link);
+    }
+  });
+  context.subscriptions.push(vscode.commands.registerCommand("mindstream.addNoteToLine", addNoteToCode));
+  context.subscriptions.push(vscode.commands.registerCommand("mindstream.addNoteToLines", addNoteToCode));
+  registerSelectionContext(context);
   context.subscriptions.push(
     vscode.commands.registerCommand(
       "mindstream.manageTypes",

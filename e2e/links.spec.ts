@@ -167,3 +167,45 @@ test("a note linked to a code line is created from the editor's context menu", a
   expect(saved.link?.state).toBe("ok");
   expect(saved.link?.anchor?.text.length).toBeGreaterThan(0);
 });
+
+test('the editor menu says "selected lines" for a range and "this line" for one line, and the note links the range', async ({ launch }) => {
+  const session = await launch({ data: buildData(), files: { [FILE]: SOURCE } });
+  const { page } = session;
+  await showSidebar(page);
+
+  await page.keyboard.press("Control+P");
+  await page.locator(".quick-input-widget .quick-input-box input").fill("app.ts");
+  await page.locator(".quick-input-list .quick-input-list-entry", { hasText: "app.ts" }).first().waitFor();
+  await page.keyboard.press("Enter");
+  await page.locator(".monaco-editor .view-lines").first().waitFor();
+  await expect(page.locator(".statusbar").getByText(/Ln 1,/)).toBeVisible();
+  await page.waitForTimeout(EDITOR_SETTLE_MS);
+
+  const line = page.locator(".monaco-editor .view-line", { hasText: "const answer" }).first();
+  const menuItem = (title: string) => page.locator(".monaco-menu .action-item", { hasText: title });
+
+  // No selection: the cursor line.
+  await line.click({ button: "right", position: { x: 40, y: 5 } });
+  await expect(page.locator(".statusbar").getByText(/Ln 4,/)).toBeVisible();
+  await page.waitForTimeout(EDITOR_SETTLE_MS);
+  await expect(menuItem("Add note to this line").first()).toBeVisible();
+  await expect(menuItem("Add note to selected lines")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Lines 4-5 selected: the menu names the range.
+  await line.click({ position: { x: 40, y: 5 } });
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(page.locator(".statusbar").getByText(/\(\d+ selected\)/)).toBeVisible();
+  await page.waitForTimeout(EDITOR_SETTLE_MS);
+  await page
+    .locator(".monaco-editor .view-line", { hasText: "const answer" })
+    .first()
+    .click({ button: "right", position: { x: 120, y: 5 } });
+  await expect(menuItem("Add note to selected lines").first()).toBeVisible();
+  await page.waitForTimeout(EDITOR_SETTLE_MS);
+  await expect(menuItem("Add note to this line")).toHaveCount(0);
+  await menuItem("Add note to selected lines").first().click();
+
+  const sidebar = await sidebarFrame(page);
+  await expect(sidebar.locator("#f-link .link-badge")).toContainText(/app\.ts:\d+-\d+/);
+});

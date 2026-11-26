@@ -54,7 +54,8 @@ _A thought strikes mid-code. One shortcut later, it's a saved note, without ever
    panel.
 3. Press `Ctrl+Alt+M` (`Cmd+Alt+M` on macOS), type a title, and click **Save**.
 4. To attach a note to code, right-click a line (or a selection) in the editor
-   and choose **Add note to this line**.
+   and choose **Add note to this line** (**Add note to selected lines** when
+   several lines are selected).
 
 > [!NOTE]
 > MindStream stores notes per project, so it needs an open folder. Without one,
@@ -441,7 +442,7 @@ On macOS, use `Cmd` wherever `Ctrl` is shown.
 | Where                    | Shortcut                            | What it does                                  |
 | ------------------------ | ----------------------------------- | --------------------------------------------- |
 | Anywhere                 | `Ctrl+Alt+M`                        | New note (Quick Note)                         |
-| Editor                   | Right-click → Add note to this line | New note linked to the line or selection      |
+| Editor                   | Right-click → Add note to this line | New note linked to the line or selected lines |
 | Status badge             | Click                               | Next status: None → In Progress → Done → None |
 | Status badge             | `Ctrl+Click`                        | None → Done, or In Progress → None            |
 | Status badge             | `Ctrl+Shift+Click`                  | Canceled, or back to None                     |
@@ -457,13 +458,15 @@ On macOS, use `Cmd` wherever `Ctrl` is shown.
 ## Commands
 
 Run them from the Command Palette (`Ctrl+Shift+P`) or from the places listed.
-**Add note to this line** is not in the Command Palette: it is in the editor's
-context menu, because it needs the line under the cursor.
+**Add note to this line** and **Add note to selected lines** are not in the Command
+Palette: they are in the editor's context menu, because they need the code under
+the cursor. The menu shows the first for a single line and the second when
+several lines are selected.
 
 | Command                                 | Also in                           |
 | --------------------------------------- | --------------------------------- |
 | `MindStream: Quick Note`                | Panel title (**+**), `Ctrl+Alt+M` |
-| Add note to this line                   | Editor context menu only          |
+| Add note to this line / selected lines  | Editor context menu only          |
 | `MindStream: Manage Categories`         | Panel title                       |
 | `MindStream: Manage Types`              | Panel title                       |
 | `MindStream: Restore Default Types`     | Manage Types window header        |
