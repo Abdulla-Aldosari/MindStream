@@ -6,7 +6,7 @@ Capture notes and ideas as they happen, link them to the exact lines of code
 they are about, organize them into your own types and categories, and track
 them from idea to done, without ever leaving the editor.
 
-<!-- asset: hero.gif -->
+<!-- asset: hero-screenshot.gif -->
 
 ![Capturing a coding idea as a note in MindStream](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/hero-screenshot.gif)
 
@@ -86,7 +86,7 @@ _A thought strikes mid-code. One shortcut later, it's a saved note, without ever
 
 <!-- asset: quick-capture.gif -->
 
-![Opening the note form with Ctrl+Alt+M and saving a new note](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![Opening the note form with Ctrl+Alt+M and saving a new note](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/quick-capture.gif)
 
 A note takes seconds to write, so you write it when the thought arrives.
 
@@ -113,9 +113,12 @@ A note takes seconds to write, so you write it when the thought arrives.
 Point a note at the code it is about, and come back to that exact spot later.
 
 - Right-click a line, or select several lines, and choose **Add note to this
-  line**. The note shows a badge such as `src/app.ts:42`; click it to open the
-  file at that line.
+  line**. The note shows a badge: `src/app.ts:42` for one line, or
+  `src/app.ts:42-50` for a range of lines. Click it to open the file at that
+  line.
 - **The link follows the code.** Add or remove lines above it and it moves;
+  add or remove lines inside a range and its end follows (`42-50` becomes
+  `42-52`) while its start stays;
   rename or move the file (or its folder) and the path is updated; change the
   code outside VS Code (a `git pull`, a branch switch) and MindStream finds the
   code again at its new line.
