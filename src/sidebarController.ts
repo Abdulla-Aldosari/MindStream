@@ -124,9 +124,10 @@ export interface SidebarUi {
   /**
    * Tells the webview whether the note editor's Save (`addItem`/`updateItem`)
    * was stored. The editor closes only on success, so a refused save never
-   * loses what the user typed.
+   * loses what the user typed. `itemId` (only on success) is the stored note,
+   * so the webview can highlight its card, including a note it just created.
    */
-  answerNoteSave(saveId: number | undefined, ok: boolean): void;
+  answerNoteSave(saveId: number | undefined, ok: boolean, itemId?: string): void;
   /**
    * Shows the note form's description in an editor tab (or reveals the tab when
    * it is already open). The text goes back to the form as the user edits it;
@@ -185,15 +186,19 @@ export class SidebarController {
     }
   }
 
-  /** Runs the note editor's write and answers the webview; a failure is re-thrown for the host to show. */
-  private saveNote(msg: WebviewMessage, write: () => void): void {
+  /**
+   * Runs the note editor's write and answers the webview with the stored
+   * note's id; a failure answers not ok (no id) and is re-thrown for the host to show.
+   */
+  private saveNote(msg: WebviewMessage, write: () => string): void {
+    let itemId: string;
     try {
-      write();
+      itemId = write();
     } catch (err) {
       this.ui.answerNoteSave(msg.saveId, false);
       throw err;
     }
-    this.ui.answerNoteSave(msg.saveId, true);
+    this.ui.answerNoteSave(msg.saveId, true, itemId);
   }
 
   /** The base fields sent by the note form, keeping only the editable ones. */
@@ -278,7 +283,7 @@ export class SidebarController {
         this.pendingLink = undefined;
         try {
           this.saveNote(msg, () => {
-            this.notes.addNote(
+            const note = this.notes.addNote(
               {
                 title: msg.title,
                 description: msg.description,
@@ -292,6 +297,7 @@ export class SidebarController {
               },
               link
             );
+            return note.id;
           });
         } catch (err) {
           // The editor stays open with its link, so the next Save still has it.
@@ -302,7 +308,7 @@ export class SidebarController {
       }
       case "updateItem":
         this.saveNote(msg, () => {
-          this.notes.updateNote(
+          const { note } = this.notes.updateNote(
             msg.id,
             {
               title: msg.title,
@@ -318,6 +324,7 @@ export class SidebarController {
             // The fields as the form showed them: a change made elsewhere since then refuses the Save.
             { base: SidebarController.formBase(msg.base) ?? {} }
           );
+          return note.id;
         });
         break;
       case "setTaskCompleted":

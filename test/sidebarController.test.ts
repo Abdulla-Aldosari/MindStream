@@ -123,10 +123,11 @@ class FakeUi implements SidebarUi {
     this.infos.push(message);
   }
 
-  saveAnswers: { saveId: number | undefined; ok: boolean }[] = [];
+  saveAnswers: { saveId: number | undefined; ok: boolean; itemId?: string }[] = [];
 
-  answerNoteSave(saveId: number | undefined, ok: boolean): void {
-    this.saveAnswers.push({ saveId, ok });
+  answerNoteSave(saveId: number | undefined, ok: boolean, itemId?: string): void {
+    // The key only when sent, so a refusal is recorded without an id.
+    this.saveAnswers.push(itemId === undefined ? { saveId, ok } : { saveId, ok, itemId });
   }
 
   descriptionOpens: { title: string; text: string }[] = [];
@@ -806,12 +807,30 @@ describe("SidebarController tasks", () => {
 });
 
 describe("SidebarController note editor save answer", () => {
-  it("answers ok with the save id when the note is stored", async () => {
+  it("answers ok with the save id and the stored note's id", async () => {
     const { controller, ui, typeId, items } = setup();
     await controller.handleMessage({ type: "addItem", title: "A", typeId, saveId: 7 });
-    assert.deepStrictEqual(ui.saveAnswers, [{ saveId: 7, ok: true }]);
-    await controller.handleMessage({ type: "updateItem", id: items.list()[0].id, title: "B", saveId: 8 });
-    assert.deepStrictEqual(ui.saveAnswers[1], { saveId: 8, ok: true });
+    const id = items.list()[0].id;
+    assert.deepStrictEqual(ui.saveAnswers, [{ saveId: 7, ok: true, itemId: id }]);
+    await controller.handleMessage({ type: "updateItem", id, title: "B", saveId: 8 });
+    assert.deepStrictEqual(ui.saveAnswers[1], { saveId: 8, ok: true, itemId: id });
+  });
+
+  it("answers an edit that changes nothing with the note's id", async () => {
+    const { controller, ui, typeId, items } = setup();
+    const note = items.create({ typeId, title: "Same" });
+    await controller.handleMessage({ type: "updateItem", id: note.id, title: "Same", saveId: 4 });
+    assert.deepStrictEqual(ui.saveAnswers, [{ saveId: 4, ok: true, itemId: note.id }]);
+  });
+
+  it("names the new note, not another one, when several notes exist", async () => {
+    const { controller, ui, typeId, items } = setup();
+    const old = items.create({ typeId, title: "Old" });
+    await controller.handleMessage({ type: "addItem", title: "New", typeId, saveId: 2 });
+    const created = items.list().find((n) => n.title === "New");
+    assert.ok(created);
+    assert.notStrictEqual(created.id, old.id);
+    assert.deepStrictEqual(ui.saveAnswers, [{ saveId: 2, ok: true, itemId: created.id }]);
   });
 
   it("answers not ok and re-throws when the storage refuses, changing nothing", async () => {

@@ -365,11 +365,13 @@ export function handleNoteSaveResult(msg) {
   if (!pendingNoteSave || msg.saveId !== pendingNoteSave.id) {
     return;
   }
-  const isEditing = pendingNoteSave.isEditing;
   const request = openAfterSave;
   clearPendingNoteSave();
   if (msg.ok) {
-    closeModal(isEditing ? { deferFlash: true } : undefined);
+    // The host names the stored note, so a note created just now (no
+    // editingId yet) is highlighted too once the rebuilt list arrives.
+    const flashId = typeof msg.itemId === "string" && msg.itemId ? msg.itemId : null;
+    closeModal({ deferFlash: true, flashId: flashId });
     if (request) {
       startNewNote(request.link);
     }
@@ -378,7 +380,7 @@ export function handleNoteSaveResult(msg) {
 
 export function closeModal(options) {
   const deferFlash = !!(options && options.deferFlash);
-  const itemId = state.editingId;
+  const itemId = (options && options.flashId) || state.editingId;
   clearPendingNoteSave();
   endExternalDescription();
   closeConfirming = false;
@@ -392,8 +394,9 @@ export function closeModal(options) {
   state.editingId = null;
 
   // Highlight the note whose editor just closed. When saving, the list is
-  // rebuilt from an incoming state message right after, so defer the flash
-  // (it is applied to the freshly rebuilt card via changedIds); otherwise
+  // rebuilt from an incoming state message right after (the host always sends
+  // noteSaveResult first), so defer the flash (it is applied to the freshly
+  // rebuilt card via changedIds); otherwise
   // (cancel / close / escape) flash the existing card immediately.
   if (itemId) {
     if (deferFlash) {

@@ -284,7 +284,8 @@ src/
                          (confirm dialogs and a type QuickPick via pickType). Holds the pending code
                          link set by the host (setPendingLink); addItem attaches it only when the
                          webview sends linked true, and updateItem never touches a link.
-                         Answers every note editor Save through SidebarUi.answerNoteSave and
+                         Answers every note editor Save through SidebarUi.answerNoteSave (with the
+                         stored note's id on success) and
                          every Work Pause Save through SidebarUi.answerWorkPauseSave.
   descriptionDraft.ts     Pure rules of the description editor tab (§12): the one active
                           draft with its saved and live texts, draftFileName(), normalizeEol().
@@ -1167,12 +1168,19 @@ valid level, and only while it is on.
   - Select one."; `saveModal()` sends `priority` only when a level is selected.
 - Saving: `saveModal()` sends `addItem`/`updateItem` with a `saveId`, disables
   `#modal-save`, and keeps the editor open. The host answers with
-  `noteSaveResult` (`saveId`, `ok`); the editor closes only when `ok` is true,
+  `noteSaveResult` (`saveId`, `ok`, and on success `itemId`, the stored note);
+  the editor closes only when `ok` is true,
   so a refused save (storage problem, work paused, a note changed elsewhere)
   keeps everything typed. An edit Save also sends `base` (see "Concurrency"). A
   refused `addItem` keeps the host's pending code link for the retry. Closing
   or reopening the editor forgets a Save still waiting, so a late answer never
   closes a newer form.
+- Card flash: after a successful Save, `itemId` becomes the pending flash id
+  (`takePendingFlashId()`), so a newly created note is highlighted too. The
+  host always sends `noteSaveResult` before the `state` that rebuilds the list.
+  `renderList()` flashes every card in `changedIds` (saved note, status change)
+  separately from the FLIP move animation, so the flash shows in every view,
+  "Fixed order" without groups included.
 - Cards: `buildCardBase()` adds `prio-<level>` and `prio-ind-<style>` and the
   matching element (title dot, footer chip, or a stripe via CSS). Color-only
   stripes also get an `.sr-only` "(Priority: X)" text.

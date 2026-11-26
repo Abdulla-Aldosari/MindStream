@@ -105,8 +105,22 @@ export function renderList(changedIds) {
 
   // FLIP animation; "Fixed order" without groups never reorders on edits.
   if (ViewOptions.sortChain(state.view, state.priority).length > 0 || groups) {
-    animateFlip(prevPositions, changedIds);
+    animateFlip(prevPositions);
   }
+
+  // Independent of FLIP, so changed cards flash in every view, new ones included.
+  flashChangedCards(changedIds);
+}
+
+function flashChangedCards(changedIds) {
+  if (!changedIds) {
+    return;
+  }
+  listEl.querySelectorAll(".card[data-id]").forEach((el) => {
+    if (changedIds[el.dataset.id]) {
+      flashCard(el);
+    }
+  });
 }
 
 function capturePositions() {
@@ -130,7 +144,7 @@ export function flashCard(el) {
   });
 }
 
-function animateFlip(prevPositions, changedIds) {
+function animateFlip(prevPositions) {
   const cards = listEl.querySelectorAll(".card[data-id]");
   const hasMoves = Object.keys(prevPositions).length > 0;
 
@@ -153,10 +167,6 @@ function animateFlip(prevPositions, changedIds) {
           easing: "ease",
         });
       }
-    }
-
-    if (changedIds && changedIds[id]) {
-      flashCard(el);
     }
   });
 }

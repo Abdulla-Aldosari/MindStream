@@ -373,8 +373,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
     void this._view?.webview.postMessage({ type: "noteCloseAnswer", choice });
   }
 
-  answerNoteSave(saveId: number | undefined, ok: boolean): void {
-    void this._view?.webview.postMessage({ type: "noteSaveResult", saveId, ok });
+  answerNoteSave(saveId: number | undefined, ok: boolean, itemId?: string): void {
+    void this._view?.webview.postMessage({ type: "noteSaveResult", saveId, ok, itemId });
   }
 
   async openDescriptionEditor(title: string, text: string): Promise<void> {

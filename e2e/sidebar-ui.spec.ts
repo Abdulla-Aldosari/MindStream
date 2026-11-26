@@ -180,6 +180,87 @@ test("the flash after closing the viewer settles on each card's own background",
   expect(archived.chip).not.toBe(active.chip);
 });
 
+// Records the data-id of every card that starts a background flash from now
+// on. The flash lasts 500ms, so it is caught as it starts, not polled for.
+async function recordFlashes(sidebar: Frame): Promise<void> {
+  await sidebar.evaluate(() => {
+    type Proto = { animate(this: { dataset?: { id?: string } }, keyframes: object[], options: object): unknown };
+    const scope = globalThis as unknown as { Element: { prototype: Proto }; __flashed?: string[] };
+    const proto = scope.Element.prototype;
+    const original = proto.animate;
+    scope.__flashed = [];
+    proto.animate = function (keyframes, options) {
+      if (Array.isArray(keyframes) && keyframes.some((k) => "backgroundColor" in k) && this.dataset?.id) {
+        scope.__flashed?.push(this.dataset.id);
+      }
+      return original.call(this, keyframes, options);
+    };
+  });
+}
+
+function flashedIds(sidebar: Frame): Promise<string[]> {
+  return sidebar.evaluate(() => (globalThis as unknown as { __flashed?: string[] }).__flashed ?? []);
+}
+
+test("a note saved from the editor flashes its card, a new note included", async ({ launch }) => {
+  const session = await launch({ data: buildData([{ title: "Existing note" }]) });
+  const sidebar = await showSidebar(session.page);
+  await expect(card(sidebar, "Existing note")).toBeVisible();
+
+  await recordFlashes(sidebar);
+  await runCommand(session.page, "MindStream: Quick Note");
+  await expect(sidebar.locator("#modal")).toBeVisible();
+  await sidebar.locator("#f-title").fill("Brand new note");
+  await sidebar.locator("#modal-save").click();
+  await expect(sidebar.locator("#modal")).toBeHidden();
+
+  await waitForData(session, (d) => d.items.some((n) => n.title === "Brand new note"));
+  const newId = readData(session).items.find((n) => n.title === "Brand new note")?.id;
+  await expect(card(sidebar, "Brand new note")).toHaveAttribute("data-id", newId ?? "");
+  await expect.poll(() => flashedIds(sidebar)).toEqual([newId]);
+});
+
+test("in Fixed order without groups, saving and changing status still flash the card", async ({ launch }) => {
+  const data = buildData([{ title: "First note" }, { title: "Second note" }]);
+  const session = await launch({ data });
+  const sidebar = await showSidebar(session.page);
+
+  await sidebar.locator("#view-options-btn").click();
+  const menu = sidebar.locator(".dm-menu");
+  await expect(menu).toBeVisible();
+  await menu.locator('[role="menuitemradio"]', { hasText: "None" }).click();
+  await expect(sidebar.locator(".group-header")).toHaveCount(0);
+  // Radio items keep the menu open.
+  await menu.locator('[role="menuitemradio"]', { hasText: "Fixed order" }).click();
+  await expect(menu.locator('[role="menuitemradio"]', { hasText: "Fixed order" })).toHaveAttribute("aria-checked", "true");
+  await session.page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+
+  await recordFlashes(sidebar);
+
+  // A new note: no card existed before the save.
+  await runCommand(session.page, "MindStream: Quick Note");
+  await sidebar.locator("#f-title").fill("Fixed order note");
+  await sidebar.locator("#modal-save").click();
+  await expect(sidebar.locator("#modal")).toBeHidden();
+  await waitForData(session, (d) => d.items.some((n) => n.title === "Fixed order note"));
+  const newId = readData(session).items.find((n) => n.title === "Fixed order note")?.id;
+  await expect.poll(() => flashedIds(sidebar)).toEqual([newId]);
+
+  // An edit of an existing note.
+  await card(sidebar, "Second note").locator('[data-tooltip="Edit"]').click();
+  await sidebar.locator("#f-title").fill("Second note edited");
+  await sidebar.locator("#modal-save").click();
+  await expect(sidebar.locator("#modal")).toBeHidden();
+  await expect(card(sidebar, "Second note edited")).toBeVisible();
+  await expect.poll(() => flashedIds(sidebar)).toEqual([newId, data.items[1].id]);
+
+  // A status change from the card.
+  await card(sidebar, "First note").locator(".card-footer .status").click();
+  await waitForData(session, (d) => d.items.some((n) => n.id === data.items[0].id && n.status === "in-progress"));
+  await expect.poll(() => flashedIds(sidebar)).toEqual([newId, data.items[1].id, data.items[0].id]);
+});
+
 test("the priority control works with the mouse and the keyboard", async ({ launch }) => {
   const session = await launch({ data: buildData([{ title: "No priority yet" }]) });
   const sidebar = await showSidebar(session.page);
