@@ -109,7 +109,7 @@ A note takes seconds to write, so you write it when the thought arrives.
 
 <!-- asset: code-links.gif -->
 
-![Adding a note to a line, then editing the file while the link follows the code](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![Adding a note to a line, then editing the file while the link follows the code](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/code-links.gif)
 
 Point a note at the code it is about, and come back to that exact spot later.
 
