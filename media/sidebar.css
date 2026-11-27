@@ -1771,6 +1771,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
 
 .types-card {
   position: relative;
+  margin-top: -160px;
 }
 
 .types-list {

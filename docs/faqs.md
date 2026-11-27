@@ -254,6 +254,17 @@ inside WSL keeps its own entry (for Cline, its own `cline_mcp_settings.json`).
 VS Code also warns once when an agent sends an old token, with a button that
 opens the same command.
 
+### `claude` is not recognized when I paste the Claude Code command
+
+The Claude Code extension for VS Code keeps its own private copy of the CLI and
+does not add `claude` to your PATH, so a terminal does not know the command.
+Either install the standalone Claude Code CLI and run the copied command again,
+or skip the terminal: type `/mcp` in the Claude Code chat, choose to add a
+server, and enter name `Mindstream`, transport `HTTP`, the address and
+`Authorization: Bearer <token>` header that **MindStream: Connect an AI agent
+(MCP)** copies for **Generic**, and scope `User`. Both save to the same Claude
+Code configuration.
+
 ### The status bar shows `$(warning) MCP`
 
 Another program uses the port. Set [MCP port](settings.md#mcp-port) to a free

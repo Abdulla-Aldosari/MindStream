@@ -65,9 +65,10 @@ export function buildClientConfig(client: ClientId, input: ClientConfigInput): C
       };
     case "claude-code":
       return {
-        text: `claude mcp add --transport http ${serverName} ${url} --header "Authorization: Bearer ${token}"`,
+        text: `claude mcp add --transport http --scope user ${serverName} ${url} --header "Authorization: Bearer ${token}"`,
         language: "shell",
-        where: "Run this command once in any terminal; Claude Code stores it for your user, so every project sees it.",
+        where:
+          "Run this command once in a terminal where the claude command works. The Claude Code extension for VS Code does not add claude to your PATH, so it needs the standalone Claude Code CLI; without it, type /mcp in the Claude Code chat and add the server there. --scope user stores it for your user, so every project sees it.",
       };
     case "cursor":
       return {

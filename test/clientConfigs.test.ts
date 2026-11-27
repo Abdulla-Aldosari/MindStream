@@ -37,11 +37,19 @@ describe("buildClientConfig: the text of each client", () => {
     assert.strictEqual(build("copilot").language, "json");
   });
 
-  it("Claude Code: a command with --transport http, the url, and the header, for the user", () => {
+  it("Claude Code: a command with --transport http, --scope user, the url, and the header", () => {
     const config = build("claude-code");
     assert.strictEqual(config.language, "shell");
-    assert.strictEqual(config.text, `claude mcp add --transport http mindstream ${URL_TEXT} --header "Authorization: ${HEADER}"`);
-    assert.ok(!config.text.includes("--scope project"));
+    assert.strictEqual(config.text, `claude mcp add --transport http --scope user mindstream ${URL_TEXT} --header "Authorization: ${HEADER}"`);
+    assert.ok(!config.text.includes("--scope project") && !config.text.includes("--scope local"));
+  });
+
+  it("Claude Code: says the extension alone does not provide the claude command, and names /mcp as the way without it", () => {
+    const { where } = build("claude-code");
+    assert.ok(where.includes("does not add claude to your PATH"));
+    assert.ok(where.includes("standalone Claude Code CLI"));
+    assert.ok(where.includes("/mcp"));
+    assert.ok(!where.includes("any terminal"));
   });
 
   it("Cursor: mcpServers with the url and headers, and no type", () => {
