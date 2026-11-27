@@ -385,7 +385,7 @@ when another program holds its port.
 | Agent            | What you do                                                                              |
 | ---------------- | ---------------------------------------------------------------------------------------- |
 | GitHub Copilot   | Nothing. VS Code lists MindStream by itself (`MCP: List Servers`).                       |
-| Claude Code      | Run the copied `claude mcp add ...` command once (needs the Claude Code CLI, see below). |
+| Claude Code      | Follow the guide that opens: three ways, with a copy button for every value.             |
 | Cursor           | Add the entry to `~/.cursor/mcp.json`.                                                   |
 | Cline            | Paste the entry inside `mcpServers` of Cline's MCP settings (`cline_mcp_settings.json`). |
 | Codex            | Add the table to `~/.codex/config.toml`.                                                 |
@@ -396,7 +396,7 @@ when another program holds its port.
 MindStream never edits another tool's file, and never writes the token into a file of your project, because such a file can be committed.
 
 > [!NOTE]
-> **Claude Code for VS Code:** the extension does not put the `claude` command on your PATH, so the copied command works only if you also installed the standalone Claude Code CLI. Without it, type `/mcp` in the Claude Code chat and add the server there: name `Mindstream`, transport `HTTP`, the address above, the header `Authorization: Bearer <token>`, and scope `User`.
+> **Claude Code:** choosing it opens a guide tab instead of copying one text. The Claude Code extension for VS Code does not put the `claude` command on your PATH, so the guide's first way needs no terminal: type `/mcp` in the Claude Code chat, add a server, copy the name, the address, and the header from the guide, and pick transport `HTTP` and scope `User` in the form. The other two ways are the `claude mcp add` command, which needs the standalone Claude Code CLI, and an entry to paste inside the `mcpServers` object of `~/.claude.json`. The token stays hidden on the page until you press the eye button, and it is never written to a file.
 
 > [!TIP]
 > Run **`MindStream: Copy agent rules for MCP`** and paste the result into your agent's rules file (for example `AGENTS.md`), so it records findings and verification notes on its own.

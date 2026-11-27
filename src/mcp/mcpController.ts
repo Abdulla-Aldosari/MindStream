@@ -48,6 +48,8 @@ export interface McpControllerDeps {
   query: NotesQuery;
   /** The existing "MindStream" output channel. */
   output: vscode.OutputChannel;
+  /** Opens the Claude Code guide for a token and address (a tab of its own). */
+  guide: { show(input: { url: string; token: string; serverName: string }): void };
 }
 
 /** The Node handler of the SDK takes structural request types; this adapts it to `http` without a cast. */
@@ -269,6 +271,7 @@ export class McpController implements vscode.Disposable {
             )
           )?.id,
         copy: (text) => Promise.resolve(vscode.env.clipboard.writeText(text)),
+        openGuide: async (input) => this.deps.guide.show(input),
         info: async (message, ...buttons) => vscode.window.showInformationMessage(message, ...buttons),
         warn: async (message, ...buttons) => vscode.window.showWarningMessage(message, ...buttons),
       },

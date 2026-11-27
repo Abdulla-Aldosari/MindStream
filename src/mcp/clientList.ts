@@ -19,7 +19,7 @@ export interface ClientChoice {
 /** The clients in the order the picker lists them: Copilot first, because VS Code needs nothing pasted. */
 export const CLIENTS: readonly ClientChoice[] = [
   { id: "copilot", label: "GitHub Copilot", description: "Automatic in VS Code" },
-  { id: "claude-code", label: "Claude Code", description: "One command" },
+  { id: "claude-code", label: "Claude Code", description: "Step-by-step guide" },
   { id: "cursor", label: "Cursor", description: "~/.cursor/mcp.json" },
   { id: "cline", label: "Cline", description: "Cline MCP settings" },
   { id: "codex", label: "Codex", description: "~/.codex/config.toml" },

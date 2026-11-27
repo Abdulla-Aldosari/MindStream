@@ -189,6 +189,8 @@ src/
                          note (data key workPauseNote) through IStorage. See §10.
   workPauseDocument.ts     WorkPauseDocument: the `vscode` layer of the note's
                          read-only editor tab (scheme `mindstream-pause`). See §10.
+  mcpGuidePanel.ts         McpGuidePanel: the `vscode` layer of the Claude Code guide (one
+                         webview tab; answers copy and show requests). See "Claude Code guide".
   notesService.ts          NotesService: the single entry point for every change to notes,
                          types, categories, and the Work Pause note, from any caller
                          (sidebar, command, automated caller). Work Pause lock, save guard,
@@ -247,16 +249,23 @@ src/
                          the guard, plus the holder check (answers a nonce with a token proof).
   mcp/portHolder.ts       holdFixedPort(): takes the fixed port, retries while another window
                          holds it (router / follower / blocked), probePortHolder().
-  mcp/clientList.ts       The AI clients the setup knows (Copilot first, "Automatic in VS Code").
+  mcp/clientList.ts       The AI clients the setup knows (Copilot first, "Automatic in VS Code";
+                         Claude Code is "Step-by-step guide").
   mcp/clientConfigs.ts    buildClientConfig(): the paste-ready text of each client (Copilot
                          CLI, Claude Code, Cursor, Cline, Codex, Zed, Gemini CLI, generic).
                          One global entry, the same for every project; refuses a token,
-                         address, or name that could break out of a quoted value.
+                         address, or name that could break out of a quoted value. The Claude
+                         Code command carries --scope user and its note says the extension
+                         does not put claude on the PATH.
+  mcp/claudeGuide.ts      The Claude Code guide as data (no vscode): buildGuide() for the page
+                         (masked token only), copyTextFor() for each copy button's id,
+                         headerText(), jsonEntryText(), commandText(). See "Claude Code guide".
   mcp/mcpConnectFlow.ts   runConnect(): the "Connect an AI agent (MCP)" flow over small
                          interfaces: waits briefly for the token, picks a client, copies
-                         its text, says where to paste it. Never writes a file; the token
-                         is never in a message. The message after the copy has no button,
-                         so nothing replaces the configuration on the clipboard.
+                         its text, says where to paste it; Claude Code opens the guide
+                         (ConnectIo.openGuide) and copies nothing. Never writes a file; the
+                         token is never in a message. The message after the copy has no
+                         button, so nothing replaces the configuration on the clipboard.
   mcp/prompts.ts          The MCP prompts (continue_work, record_verification with a `topic`,
                          review_stale_links): instruction text that names only
                          existing tools and codes, asks for `workspace`, and says note text
@@ -355,6 +364,9 @@ media/
     workPausePanel.js     Work Pause note panel (§10).
     messages.js           Host messages: state updates and open requests.
   sidebar.css             Webview styles (§4).
+  mcpGuide.js/.css        The Claude Code guide page (tabs, a copy button for each pasted
+                          value, read-only examples, a show button for the header). Draws what
+                          the host sends; never holds the token. Own stylesheet; loads tooltip.js.
   tooltip.js              Reusable data-tooltip system (see §3 below),
                           loaded as a global before sidebar.js.
   iconClass.js            iconClass(): builds a safe codicon CSS class from
@@ -1888,9 +1900,41 @@ through `asExternalUri`, the headers carry the literal token), and stops in
 `deactivate()`. Its decisions are in `mcpControllerLogic.ts`.
 
 Commands: "Connect an AI agent (MCP)" (a QuickPick of clients; copies that client's
-configuration text and says where to paste it; never writes a file; not locked by Work
-Pause), "Copy agent rules for MCP", "Regenerate MCP token". The configuration is one global
-entry, never a project-scoped file, because such a file can be committed with the token.
+configuration text and says where to paste it, except Claude Code, which opens a guide tab;
+never writes a file; not locked by Work Pause), "Copy agent rules for MCP", "Regenerate MCP
+token". The configuration is one global entry, never a project-scoped file, because such a
+file can be committed with the token. The Claude Code command carries `--scope user`: the
+CLI's default scope is the current project only.
+
+#### Claude Code guide
+
+The Claude Code VS Code extension keeps a private copy of the CLI and does not put `claude`
+on the PATH, so a pasted `claude mcp add` fails for a user who has only the extension.
+Choosing Claude Code opens `McpGuidePanel` (`src/mcpGuidePanel.ts`), a webview tab with
+three ways: the chat's `/mcp` form (name, transport, URL, header, scope), the CLI command, and
+the `~/.claude.json` entry (top-level `mcpServers`, never under a project). `mcp/claudeGuide.ts`
+builds the page data as plain values and decides what a copy button copies;
+`media/mcpGuide.js` and `media/mcpGuide.css` draw it.
+
+- Only text the user pastes has a copy button: name, URL, and header. Transport and scope are
+  choices in Claude's form, so they are drawn as values with no button.
+- The page never holds the token. The data it draws carries a masked token; a copy button sends
+  only an id (`name`, `url`, `header`, `command`, `json`) and the host puts the real value on
+  the clipboard (`copyTextFor()`, which answers `undefined` for any other id, so a scope or
+  transport request copies nothing). The eye button asks the host for the header, which the page
+  shows for 15 seconds (`REVEAL_MS`).
+- The file way copies the entry without outer braces (`jsonEntryText()`: `"Mindstream": { ... }`),
+  because it goes inside the `mcpServers` braces already in the file. Two read-only examples,
+  with no button, show where it goes (a step's `example`: the empty `mcpServers` object with a
+  hint) and how the file looks afterwards (the way's `result`, from `jsonResultText()`, token
+  masked).
+- One tab: showing the guide again refreshes the open one. Closing it drops the token from the
+  class. A token, address, or name that could break out of a quoted value opens nothing (the
+  same checks as every client text).
+- The guide's file is outside `src/mcp/` because `mcpImports.test.ts` allows `vscode` only in
+  `mcpController.ts`; the controller reaches it through the `guide` dependency and
+  `ConnectIo.openGuide`. Its webview uses the same CSP shape as the sidebar, with a nonce from
+  `crypto.randomBytes`, and loads `tooltip.js` for its `data-tooltip` buttons.
 
 ### Tests
 

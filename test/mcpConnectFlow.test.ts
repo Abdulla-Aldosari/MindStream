@@ -7,14 +7,20 @@
 
 import * as assert from "assert";
 import { CLIENTS, COPILOT_AUTOMATIC_MESSAGE, ClientId } from "../src/mcp/clientList";
+import { ClientConfigInput } from "../src/mcp/clientConfigs";
 import { COPY_ANYWAY_BUTTON, ConnectIo, SERVER_NAME, noTokenMessage, runConnect } from "../src/mcp/mcpConnectFlow";
 import { PortRole } from "../src/mcp/portHolder";
 
 const TOKEN = "Zk3-test_token-not-a-real-secret-0123456789";
+/** The client that opens the guide instead of copying a text. */
+const GUIDE_CLIENT: ClientId = "claude-code";
+const COPYING_CLIENTS = CLIENTS.map((c) => c.id).filter((id) => id !== GUIDE_CLIENT);
 
 interface Fake {
   io: ConnectIo;
   copied: string[];
+  /** What the Claude Code guide was opened with, in order. */
+  guides: ClientConfigInput[];
   infos: string[];
   /** The buttons each info message offered, in order. */
   offered: string[][];
@@ -24,7 +30,7 @@ interface Fake {
 /** Fake dialogs: `picks` is the client chosen, `buttons` the buttons pressed in order. */
 function fake(options: { token?: string; laterToken?: string; role?: PortRole; pick?: ClientId; buttons?: (string | undefined)[] }): Fake {
   const state = { token: options.token ?? TOKEN };
-  const out: Fake = { io: undefined as unknown as ConnectIo, copied: [], infos: [], offered: [], warnings: [] };
+  const out: Fake = { io: undefined as unknown as ConnectIo, copied: [], guides: [], infos: [], offered: [], warnings: [] };
   const buttons = [...(options.buttons ?? [])];
   out.io = {
     state: () => ({ token: state.token, role: options.role ?? "router", port: 18741, url: "http://127.0.0.1:18741/mcp" }),
@@ -34,6 +40,7 @@ function fake(options: { token?: string; laterToken?: string; role?: PortRole; p
     },
     pickClient: async () => options.pick,
     copy: async (text) => void out.copied.push(text),
+    openGuide: async (input) => void out.guides.push(input),
     info: async (message, ...offered) => {
       out.infos.push(message);
       out.offered.push(offered);
@@ -65,7 +72,7 @@ describe("the connection setup command", () => {
     assert.ok(f.copied[0].includes(`[mcp_servers.${SERVER_NAME}]`));
   });
 
-  it("never puts the token in a message", async () => {
+  it("never puts the token in a message, for any client", async () => {
     for (const pick of CLIENTS.map((c) => c.id)) {
       const f = fake({ pick, buttons: [COPY_ANYWAY_BUTTON] });
       await runConnect(f.io, CLIENTS, COPILOT_AUTOMATIC_MESSAGE);
@@ -83,7 +90,7 @@ describe("the connection setup command", () => {
   });
 
   it("offers no button after the copy, so nothing can replace the configuration on the clipboard", async () => {
-    for (const pick of CLIENTS.map((c) => c.id)) {
+    for (const pick of COPYING_CLIENTS) {
       const f = fake({ pick, buttons: [COPY_ANYWAY_BUTTON] });
       await runConnect(f.io, CLIENTS, COPILOT_AUTOMATIC_MESSAGE);
       assert.strictEqual(f.copied.length, 1, pick);
@@ -91,6 +98,43 @@ describe("the connection setup command", () => {
       assert.ok(f.infos[f.infos.length - 1].includes("configuration copied"), pick);
       assert.deepStrictEqual(afterCopy, [], pick);
     }
+  });
+});
+
+describe("the connection setup command: Claude Code", () => {
+  it("opens the guide with the address, the token, and the entry name, and copies nothing itself", async () => {
+    const f = fake({ pick: GUIDE_CLIENT });
+    assert.strictEqual(await runConnect(f.io, CLIENTS, COPILOT_AUTOMATIC_MESSAGE), undefined);
+    assert.deepStrictEqual(f.guides, [{ url: "http://127.0.0.1:18741/mcp", token: TOKEN, serverName: SERVER_NAME }]);
+    assert.deepStrictEqual(f.copied, []);
+    assert.deepStrictEqual(f.infos, []);
+  });
+
+  it("opens no guide for any other client", async () => {
+    for (const pick of COPYING_CLIENTS) {
+      const f = fake({ pick, buttons: [COPY_ANYWAY_BUTTON] });
+      await runConnect(f.io, CLIENTS, COPILOT_AUTOMATIC_MESSAGE);
+      assert.deepStrictEqual(f.guides, [], pick);
+    }
+  });
+
+  it("opens no guide when the user closes the picker", async () => {
+    const f = fake({ pick: undefined });
+    await runConnect(f.io, CLIENTS, COPILOT_AUTOMATIC_MESSAGE);
+    assert.deepStrictEqual(f.guides, []);
+  });
+
+  it("opens no guide, and says why, when there is no token yet", async () => {
+    const f = fake({ token: "", laterToken: "", pick: GUIDE_CLIENT });
+    await runConnect(f.io, CLIENTS, COPILOT_AUTOMATIC_MESSAGE);
+    assert.deepStrictEqual(f.guides, []);
+    assert.deepStrictEqual(f.warnings, [noTokenMessage("router", 18741)]);
+  });
+
+  it("opens no guide for a token that could not be carried safely", async () => {
+    const f = fake({ token: 'abc"def', pick: GUIDE_CLIENT });
+    await assert.rejects(() => runConnect(f.io, CLIENTS, COPILOT_AUTOMATIC_MESSAGE), /cannot carry safely/);
+    assert.deepStrictEqual(f.guides, []);
   });
 });
 

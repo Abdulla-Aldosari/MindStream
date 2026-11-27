@@ -48,6 +48,7 @@ module.exports = [
       "test/taskList.test.ts",
       "test/noteForm.test.ts",
       "test/dateFormat.test.ts",
+      "test/mcpGuidePage.test.ts",
     ],
     rules: {
       "@typescript-eslint/no-require-imports": "off",
@@ -104,6 +105,7 @@ module.exports = [
       "media/taskList.js",
       "media/noteForm.js",
       "media/dateFormat.js",
+      "media/mcpGuide.js",
     ],
     languageOptions: {
       globals: {

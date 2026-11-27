@@ -187,6 +187,25 @@ export async function sidebarFrame(page: Page, timeoutMs = 30_000): Promise<Fram
   throw new Error("The MindStream sidebar did not appear.");
 }
 
+/** The frame of the Claude Code guide tab, once its page has been drawn. */
+export async function guideFrame(page: Page, timeoutMs = 30_000): Promise<Frame> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    for (const frame of page.frames()) {
+      if (
+        (await frame
+          .locator("#guide .guide-title")
+          .count()
+          .catch(() => 0)) > 0
+      ) {
+        return frame;
+      }
+    }
+    await page.waitForTimeout(250);
+  }
+  throw new Error("The Claude Code guide did not appear.");
+}
+
 /** Opens the sidebar and returns its frame. */
 export async function showSidebar(page: Page): Promise<Frame> {
   await openSidebar(page);

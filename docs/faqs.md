@@ -258,12 +258,14 @@ opens the same command.
 
 The Claude Code extension for VS Code keeps its own private copy of the CLI and
 does not add `claude` to your PATH, so a terminal does not know the command.
-Either install the standalone Claude Code CLI and run the copied command again,
-or skip the terminal: type `/mcp` in the Claude Code chat, choose to add a
-server, and enter name `Mindstream`, transport `HTTP`, the address and
-`Authorization: Bearer <token>` header that **MindStream: Connect an AI agent
-(MCP)** copies for **Generic**, and scope `User`. Both save to the same Claude
-Code configuration.
+Run **MindStream: Connect an AI agent (MCP)** and choose **Claude Code**: the
+guide that opens lists three ways. The first needs no terminal: type `/mcp` in
+the Claude Code chat, choose to add a server, copy the name, the address, and
+the header `Authorization: Bearer <token>` from the guide, and pick transport
+`HTTP` and scope `User` in the form. The second is the command, which works
+once you install the standalone Claude Code CLI. The third is an entry to paste
+inside the `mcpServers` object of `~/.claude.json`. All three save to the same
+Claude Code configuration.
 
 ### The status bar shows `$(warning) MCP`
 

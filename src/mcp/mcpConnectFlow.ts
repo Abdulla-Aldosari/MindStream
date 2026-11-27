@@ -25,6 +25,11 @@ export interface ConnectIo {
   waitForToken(): Promise<string>;
   pickClient(clients: readonly ClientChoice[]): Promise<ClientId | undefined>;
   copy(text: string): Promise<void>;
+  /**
+   * Opens the Claude Code guide. The guide keeps the token itself and copies
+   * one value at a time when asked, so the flow copies nothing for this client.
+   */
+  openGuide(input: ClientConfigInput): Promise<void>;
   /** Shows a message with buttons and returns the one chosen. */
   info(message: string, ...buttons: string[]): Promise<string | undefined>;
   warn(message: string, ...buttons: string[]): Promise<string | undefined>;
@@ -47,7 +52,8 @@ export function copiedMessage(label: string, config: ClientConfig): string {
 
 /**
  * Runs the command: picks a client, copies its configuration, and says where to
- * paste it. Returns the text that was copied, or `undefined` when nothing was.
+ * paste it. Claude Code is the exception: it opens a guide that copies one value
+ * at a time. Returns the text that was copied, or `undefined` when nothing was.
  * The message after the copy has no button: anything that copies would replace
  * the configuration on the clipboard before the user pastes it (the agent rules
  * have their own command in the More menu).
@@ -73,6 +79,12 @@ export async function runConnect(io: ConnectIo, clients: readonly ClientChoice[]
     if (choice !== COPY_ANYWAY_BUTTON) {
       return undefined;
     }
+  }
+  if (id === "claude-code") {
+    // Validated like every other text, before anything is shown.
+    buildClientConfig(id, input);
+    await io.openGuide(input);
+    return undefined;
   }
   const config = buildClientConfig(id, input);
   await io.copy(config.text);
