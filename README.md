@@ -81,9 +81,7 @@ _A thought strikes mid-code. One shortcut later, it's a saved note, without ever
 | [Right-to-Left Notes](#right-to-left-notes)                   | Arabic and other RTL notes read naturally             |
 | [Safe by Design](#safe-by-design)                             | No partial writes, no silent overwrites               |
 
-### Highlights
-
-#### Quick Capture
+## Quick Capture
 
 <!-- asset: quick-capture.gif -->
 
@@ -105,7 +103,7 @@ A note takes seconds to write, so you write it when the thought arrives.
 > instead, see
 > [Note form close behavior](docs/settings.md#note-form-close-behavior).
 
-#### Notes Linked to Code
+## Notes Linked to Code
 
 <!-- asset: code-links.gif -->
 
@@ -135,11 +133,11 @@ Point a note at the code it is about, and come back to that exact spot later.
 > point at different code, add a new note there. See the
 > [code links FAQ](docs/faqs.md#code-links).
 
-#### Statuses and Archive
+## Statuses and Archive
 
 <!-- asset: statuses-archive.gif -->
 
-![Clicking a status badge to move a note through its statuses, then archiving it](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![Clicking a status badge to move a note through its statuses, then archiving it](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/statuses-archive.gif)
 
 Every note has a status, changed with one click on its badge.
 
@@ -163,11 +161,11 @@ Every note has a status, changed with one click on its badge.
 > An archived note is read-only: you can view, unarchive, or delete it, but not
 > edit it or tick its tasks. Unarchive it first to change it.
 
-#### Types, Categories, and Views
+## Types, Categories, and Views
 
 <!-- asset: organize.gif -->
 
-![Adding a category, creating a type with its own icon, then filtering and grouping the list](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![Adding a category, creating a type with its own icon, then filtering and grouping the list](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/organize.gif)
 
 _Add a category, create a type with its own icon, then filter and group the
 list, all from the sidebar._
@@ -193,11 +191,11 @@ list, all from the sidebar._
 > confirm first). A type can be deleted only when no note uses it and it is not
 > the last type.
 
-#### Task Checklists
+## Task Checklists
 
 <!-- asset: task-checklists.gif -->
 
-![Adding tasks to a note, reordering them by drag, and ticking them in the viewer](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![Adding tasks to a note, reordering them by drag, and ticking them in the viewer](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/task-checklists.gif)
 
 Any note can hold an ordered checklist, so a plan and its steps stay together.
 
@@ -213,11 +211,11 @@ Any note can hold an ordered checklist, so a plan and its steps stay together.
   whole list fits on screen.
 - A note holds up to 200 tasks.
 
-#### Work Pause Note
+## Work Pause Note
 
 <!-- asset: work-pause.gif -->
 
-![Writing a Work Pause note, the locked panel, and resuming work](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![Writing a Work Pause note, the locked panel, and resuming work](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/work-pause.gif)
 
 Before you step away from a project for a long time, write down where you
 stopped and what comes next. When you come back, it is the first thing you see.
@@ -242,7 +240,7 @@ stopped and what comes next. When you come back, it is the first thing you see.
 > note, or `✓ Work paused - click to resume` in the **More** menu. See the
 > [Work Pause FAQ](docs/faqs.md#work-pause).
 
-#### AI Agent Memory (MCP)
+## AI Agent Memory (MCP)
 
 <!-- asset: mcp-agent.gif -->
 
@@ -263,9 +261,7 @@ MindStream makes no model call of its own: the intelligence is whatever model
 your agent already runs. Setup takes one command; see
 [Use MindStream with AI Agents (MCP)](#use-mindstream-with-ai-agents-mcp).
 
-### More Features
-
-#### Priority Levels
+## Priority Levels
 
 <!-- asset: priority-styles.png -->
 
@@ -281,7 +277,7 @@ do not want to see.
 > Not using priorities? Set [Priority style](docs/settings.md#priority-style)
 > to `off`. Saved priorities are kept and come back when you turn it on again.
 
-#### Description in an Editor Tab
+## Description in an Editor Tab
 
 <!-- asset: description-tab.png -->
 
@@ -294,7 +290,7 @@ note is stored only when you click **Save** in the form. What closing the tab
 does with your edits is set by
 [Description tab close behavior](docs/settings.md#description-tab-close-behavior).
 
-#### Weekly Report
+## Weekly Report
 
 <!-- asset: weekly-report.png -->
 
@@ -308,7 +304,7 @@ or a status update.
 
 ### Everyday Essentials
 
-#### Note Viewer and Copy
+## Note Viewer and Copy
 
 Double-click a card (or click its eye icon) to read the whole note: the
 description, the checklist, the code link, and the dates. The viewer's options
@@ -316,7 +312,7 @@ menu copies the note's ID, or its content as Markdown (title, description, and
 tasks). To add the category, type, status, and dates to the copy, turn on
 [Copy note info](docs/settings.md#copy-note-info).
 
-#### Emoji Picker
+## Emoji Picker
 
 In a title, a description, or a task, press `Ctrl+Shift+/` (`Cmd+Shift+/` on
 macOS) to open the emoji picker, or `Ctrl+/` (`Cmd+/`) to insert the emoji you
@@ -324,7 +320,7 @@ used last. The emoji list is yours to edit, and **Restore original emoji list**
 brings back the default. The list and your recent emoji are shared by all your
 projects.
 
-#### Export and Import
+## Export and Import
 
 - **Export Markdown** writes every note, archived ones included, to a readable
   Markdown file.
@@ -342,14 +338,14 @@ All three are in the **More** (`...`) menu. See the
 > **Replace** removes every current note, type, and category. Run **Export
 > JSON** first if you may want them back.
 
-#### Right-to-Left Notes
+## Right-to-Left Notes
 
 Writing notes in Arabic or another right-to-left language? Set
 [Text direction](docs/settings.md#text-direction) to `rtl` so note titles and
 descriptions read right-to-left. The rest of the interface keeps VS Code's
 layout.
 
-#### Safe by Design
+## Safe by Design
 
 MindStream treats your notes as something you cannot afford to lose:
 
@@ -389,7 +385,7 @@ when another program holds its port.
 | Agent            | What you do                                                                              |
 | ---------------- | ---------------------------------------------------------------------------------------- |
 | GitHub Copilot   | Nothing. VS Code lists MindStream by itself (`MCP: List Servers`).                       |
-| Claude Code      | Run the copied `claude mcp add ...` command once.                                        |
+| Claude Code      | Run the copied `claude mcp add ...` command once (needs the Claude Code CLI, see below). |
 | Cursor           | Add the entry to `~/.cursor/mcp.json`.                                                   |
 | Cline            | Paste the entry inside `mcpServers` of Cline's MCP settings (`cline_mcp_settings.json`). |
 | Codex            | Add the table to `~/.codex/config.toml`.                                                 |
@@ -398,6 +394,9 @@ when another program holds its port.
 | Any other client | Use the copied address and `Authorization` header (Streamable HTTP).                     |
 
 MindStream never edits another tool's file, and never writes the token into a file of your project, because such a file can be committed.
+
+> [!NOTE]
+> **Claude Code for VS Code:** the extension does not put the `claude` command on your PATH, so the copied command works only if you also installed the standalone Claude Code CLI. Without it, type `/mcp` in the Claude Code chat and add the server there: name `Mindstream`, transport `HTTP`, the address above, the header `Authorization: Bearer <token>`, and scope `User`.
 
 > [!TIP]
 > Run **`MindStream: Copy agent rules for MCP`** and paste the result into your agent's rules file (for example `AGENTS.md`), so it records findings and verification notes on its own.
