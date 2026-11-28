@@ -225,10 +225,12 @@ body.dev-mode #toolbar {
   display: block;
   width: 100%;
 }
+
 .cs-wrap-full .cs-btn {
   width: 100%;
   min-width: unset;
 }
+
 .cs-wrap-full .cs-menu {
   width: calc(100% - 2px);
   min-width: unset;
@@ -239,6 +241,7 @@ body.dev-mode #toolbar {
   min-width: unset;
   max-width: 150px;
 }
+
 .cs-btn-toolbar .cs-btn-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -249,6 +252,7 @@ body.dev-mode #toolbar {
 .field .cs-wrap {
   width: 100%;
 }
+
 .field .cs-btn {
   font-family: inherit;
   font-size: inherit;
@@ -276,14 +280,17 @@ body.dev-mode #toolbar {
   background: var(--vscode-button-background);
   color: var(--vscode-button-foreground);
 }
+
 .btn-primary:hover {
   background: var(--vscode-button-hoverBackground);
 }
+
 .btn-ghost {
   background: transparent;
   color: var(--vscode-foreground);
   border-color: var(--vscode-widget-border, var(--vscode-panel-border, #444));
 }
+
 .btn-ghost:hover {
   background: var(--vscode-toolbar-hoverBackground);
 }
@@ -437,6 +444,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
 .card.archived .status {
   cursor: default;
 }
+
 .status {
   font-size: 11px;
   padding: 2px 8px 3px 8px;
@@ -540,11 +548,13 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   flex-direction: column;
   gap: 3px;
 }
+
 .modal-title {
   font-size: 14px;
   font-weight: 600;
   color: var(--vscode-foreground);
 }
+
 .modal-subtitle {
   font-size: 11px;
   font-weight: 400;
@@ -559,6 +569,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   overflow-x: hidden;
   overflow-y: auto;
 }
+
 .categories-list:empty::after {
   content: "No categories yet";
   display: block;
@@ -582,6 +593,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   transition: background 0.12s ease;
   background: var(--vscode-list-hoverBackground, var(--vscode-toolbar-hoverBackground));
 }
+
 /* Plain hover: only the background changes, never the text color. VS Code
    guarantees list.hoverBackground/toolbar.hoverBackground stay readable
    against the default foreground in every theme, so children (including
@@ -593,6 +605,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
 .mgmt-row:hover {
   background: var(--ms-mgmt-row-hoverBackground);
 }
+
 .mgmt-label {
   font-size: 12px;
   white-space: nowrap;
@@ -612,6 +625,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   border: 1px solid;
   border-color: color-mix(in srgb, var(--vscode-input-border, var(--vscode-panel-border, transparent)), var(--ms-blend-color) 4%);
 }
+
 .mgmt-row:hover .mgmt-count {
   border-color: color-mix(in srgb, var(--vscode-input-border, var(--vscode-panel-border, transparent)), var(--ms-blend-color) 10%);
 }
@@ -629,6 +643,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   text-transform: uppercase;
   letter-spacing: 0.4px;
 }
+
 .mgmt-row:hover .category-default-badge {
   border-color: color-mix(in srgb, var(--vscode-input-border, var(--vscode-panel-border, transparent)), var(--ms-blend-color) 10%);
 }
@@ -641,9 +656,11 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   0% {
     background: color-mix(in srgb, var(--vscode-focusBorder, #007acc) 42%, transparent);
   }
+
   50% {
     background: color-mix(in srgb, var(--vscode-focusBorder, #007acc) 20%, transparent);
   }
+
   100% {
     background: transparent;
   }
@@ -668,16 +685,20 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
     opacity: 0;
     transform: scale(0.7);
   }
+
   15% {
     opacity: 1;
     transform: scale(1.05);
   }
+
   30% {
     transform: scale(1);
   }
+
   75% {
     opacity: 1;
   }
+
   100% {
     opacity: 0;
     transform: scale(0.85);
@@ -689,6 +710,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   align-items: center;
   gap: 8px;
 }
+
 .mgmt-form input {
   flex: 1;
   min-width: 0;
@@ -700,10 +722,12 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   border-radius: var(--radius-sm);
   padding: 6px 8px;
 }
+
 .mgmt-form input:focus {
   outline: 1px solid var(--vscode-focusBorder);
   border-color: var(--vscode-focusBorder);
 }
+
 .mgmt-form input::placeholder {
   color: var(--vscode-input-placeholderForeground);
 }
@@ -725,6 +749,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   border-radius: var(--radius-sm);
   padding: 3px 6px;
 }
+
 .mgmt-rename-input:focus {
   outline: 1px solid var(--vscode-focusBorder);
 }
@@ -738,10 +763,12 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   color: var(--status-in-progress-color);
   border-color: color-mix(in srgb, var(--status-in-progress-color) 40%, transparent);
 }
+
 .status.done {
   color: var(--status-done-color);
   border-color: color-mix(in srgb, var(--status-done-color) 40%, transparent);
 }
+
 .status.canceled {
   color: var(--ms-status-canceled-color);
   border-color: color-mix(in srgb, var(--ms-status-canceled-color) 40%, transparent);
@@ -767,10 +794,12 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   font-family: inherit;
   user-select: none;
 }
+
 .icon-btn:hover {
   background: var(--vscode-toolbar-hoverBackground);
   color: var(--vscode-foreground);
 }
+
 .icon-btn.danger:hover {
   color: var(--vscode-errorForeground);
 }
@@ -782,6 +811,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
 .card-view-btn {
   display: none;
 }
+
 .card.has-overflow .card-view-btn {
   display: inline-block;
 }
@@ -838,6 +868,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   border-radius: var(--radius-sm);
   padding: 5px 8px;
 }
+
 .field input:focus,
 .field textarea:focus {
   outline: 1px solid var(--vscode-focusBorder);
@@ -934,6 +965,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   0% {
     background-position: 200% 0;
   }
+
   100% {
     background-position: -200% 0;
   }
@@ -982,6 +1014,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   cursor: pointer;
   opacity: 0.5;
 }
+
 .emoji-hint:hover,
 .emoji-hint:focus-visible {
   opacity: 1;
@@ -1528,14 +1561,17 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   --prio: var(--priority-critical);
   --dm-marker-color: var(--priority-critical);
 }
+
 .prio-high {
   --prio: var(--priority-high);
   --dm-marker-color: var(--priority-high);
 }
+
 .prio-medium {
   --prio: var(--priority-medium);
   --dm-marker-color: var(--priority-medium);
 }
+
 .prio-low {
   --prio: var(--priority-low);
   --dm-marker-color: var(--priority-low);
@@ -1561,6 +1597,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   box-shadow: inset 3px 0 0 var(--prio);
   padding-left: 13px;
 }
+
 .card.prio-ind-stripe[dir="rtl"] {
   box-shadow: inset -3px 0 0 var(--prio);
   padding-left: 10px;
@@ -1572,6 +1609,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   box-shadow: inset -3px 0 0 var(--prio);
   padding-right: 12px;
 }
+
 .card.prio-ind-typeStripe[dir="rtl"] .card-type {
   box-shadow: inset 3px 0 0 var(--prio);
   padding-right: 9px;
@@ -1592,6 +1630,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   background: color-mix(in srgb, var(--ms-card-current-background) 92%, var(--ms-blend-color, #fff));
   user-select: none;
 }
+
 .prio-chip .prio-dot {
   width: 7px;
   height: 7px;
@@ -1626,6 +1665,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   border-radius: var(--radius);
   gap: var(--pc-gap);
 }
+
 .pc-indicator {
   position: absolute;
   top: var(--pc-pad);
@@ -1640,10 +1680,12 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
     background-color 0.22s ease;
   pointer-events: none;
 }
+
 .pc[dir="rtl"] .pc-indicator,
 [dir="rtl"] .pc .pc-indicator {
   transform: translateX(calc(- (100% + var(--pc-gap)) * var(--pc-index, 0)));
 }
+
 .pc.pc-empty .pc-indicator {
   visibility: hidden;
 }
@@ -1668,9 +1710,11 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   transition: color 0.22s ease;
   overflow: hidden;
 }
+
 .pc-option:hover:not([aria-checked="true"]) {
   background: color-mix(in srgb, var(--vscode-toolbar-hoverBackground) 70%, transparent);
 }
+
 .pc-option:focus-visible {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: 1px;
@@ -1724,9 +1768,11 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
 .view-options-btn .codicon {
   font-size: 14px;
 }
+
 .view-options-btn[aria-expanded="true"] {
   border-color: var(--vscode-focusBorder);
 }
+
 .view-options-filtered {
   color: var(--vscode-focusBorder);
 }
@@ -1750,15 +1796,19 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   color: var(--vscode-foreground);
   border-bottom: 1px solid var(--vscode-panel-border, transparent);
 }
+
 .group-header:hover {
   color: var(--vscode-textLink-foreground);
 }
+
 .group-header .chevron {
   transition: transform 0.15s ease;
 }
+
 .group-header.collapsed .chevron {
   transform: rotate(-90deg);
 }
+
 .group-count {
   color: var(--vscode-descriptionForeground);
   font-weight: 400;
@@ -1771,7 +1821,6 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
 
 .types-card {
   position: relative;
-  margin-top: -160px;
 }
 
 .types-list {
@@ -1782,6 +1831,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   overflow-x: hidden;
   overflow-y: auto;
 }
+
 .types-list:empty::after {
   content: "No types yet";
   display: block;
@@ -1800,6 +1850,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   background: var(--vscode-input-background);
   border-radius: var(--radius-sm);
 }
+
 .type-icon-btn .codicon {
   font-size: 15px;
 }
@@ -1869,10 +1920,12 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   cursor: pointer;
   flex-shrink: 0;
 }
+
 /* Plain hover: background only, same reasoning as .mgmt-row:hover above. */
 .icon-pick:hover {
   border-color: var(--vscode-focusBorder);
 }
+
 /* Real selection state: the currently chosen icon when the picker opens.
    Uses the same focus background/foreground pair as .cs-item[data-highlighted]
    (guaranteed readable together in every theme) plus a focus border, and is
@@ -1881,6 +1934,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   background: var(--vscode-quickInputList-focusBackground, color-mix(in srgb, var(--vscode-editor-background) 80%, var(--vscode-foreground)));
   color: var(--vscode-quickInputList-focusForeground, var(--vscode-editor-foreground));
 }
+
 .icon-pick .codicon {
   font-size: 16px;
 }
@@ -1896,10 +1950,12 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   border-radius: var(--radius-sm);
   padding: 6px 8px;
 }
+
 .icon-filter-input:focus {
   outline: 1px solid var(--vscode-focusBorder);
   border-color: var(--vscode-focusBorder);
 }
+
 .icon-filter-input::placeholder {
   color: var(--vscode-input-placeholderForeground);
 }
