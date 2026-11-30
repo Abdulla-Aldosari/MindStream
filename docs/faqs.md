@@ -230,7 +230,7 @@ page. Run **MindStream: Connect an AI agent (MCP)** and click your agent. See
 
 <!-- asset: mcp-connect-panel.png -->
 
-![The connect panel: the status strip, the list of the agents, and the two footer buttons](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![The connect panel: the status strip, the list of the agents, and the two footer buttons](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/mcp-connect-panel.png)
 
 ### How do I connect my agent?
 
