@@ -297,9 +297,9 @@ The cards redraw as soon as you change it, with no reload.
 
 ## Description in an Editor Tab
 
-<!-- asset: description-tab.png -->
+<!-- asset: description-tab.gif -->
 
-![The note form beside a full editor tab holding the note's description](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![Opening a long description in an editor tab, editing it there, and the note form following every change](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/description-tab.gif)
 
 Long descriptions are hard to write in a narrow sidebar. Click the **Edit in an
 editor tab** icon next to **Description** to edit it in a normal VS Code tab,
