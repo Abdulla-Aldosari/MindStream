@@ -312,7 +312,7 @@ does with your edits is set by
 
 <!-- asset: weekly-report.png -->
 
-![The Weekly Report window with its counts and lists of notes](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![The Weekly Report window with its counts and lists of notes](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/weekly-report.png)
 
 Click the graph icon in the panel title to see your week at a glance: how many
 notes you created, completed, and archived since Monday, and what is in
