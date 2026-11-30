@@ -334,7 +334,7 @@ configuration.
 
 <!-- asset: mcp-claude-code-page.png -->
 
-![The Claude Code page with its three tabs, on the /mcp form tab](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![The Claude Code page with its three tabs, on the /mcp form tab](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/mcp-claude-code-page.png)
 
 ### The status bar shows `$(warning) MCP`
 
