@@ -29,6 +29,9 @@ Changes take effect at once; the panel does not need to be reopened.
 
 Also see [Preferences that are not settings](#preferences-that-are-not-settings).
 
+The MCP connection panel is not a setting: see
+[Connect an AI agent](#connect-an-ai-agent-the-panel).
+
 ## Text direction
 
 `mindstream.ui.direction` · `"ltr"` | `"rtl"` · default `"ltr"`
@@ -157,6 +160,10 @@ Advanced. The local port that AI agents connect to,
 `http://127.0.0.1:<port>/mcp`. See
 [Use MindStream with AI Agents (MCP)](../README.md#use-mindstream-with-ai-agents-mcp).
 
+<!-- asset: mcp-port-address.png -->
+
+![A client page showing the address with its port, beside the settings editor on mindstream.mcp.port](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+
 - Leave it empty. Each editor then uses its own port, so two editors on one
   computer (for example VS Code and Cursor) never share one: VS Code `18741`,
   Cursor `18742`, VSCodium `18743`, VS Code Insiders `18744`, Windsurf `18745`,
@@ -178,6 +185,35 @@ Advanced. The local port that AI agents connect to,
   "mindstream.mcp.port": 18800
 }
 ```
+
+## Connect an AI agent (the panel)
+
+No setting key: nothing here is stored as a setting. The panel shows how to
+connect each agent to MindStream.
+
+<!-- asset: mcp-connect-panel.png -->
+
+![The connect panel: the status strip, the list of the agents, and the two footer buttons](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+
+- **Where it opens from:** the **More** menu, the Command Palette
+  (**MindStream: Connect an AI agent (MCP)**), the `$(warning) MCP` status bar
+  item, and the buttons of the old-token warning and of the regenerate
+  confirmation. Another command or a link can open the page of one agent by
+  passing its id, such as `claude-code` or `cursor`; an id MindStream does not
+  know opens the list.
+- **The status strip** at the top of the list has three states: running (with
+  the address), starting (the buttons that copy the token wait), and blocked
+  (another program uses the port, with the setting to change). The panel opens
+  in every state.
+- **A page** has the numbered steps for that agent, the values to copy, and
+  read-only examples. An agent that keeps its settings in a JSON file has a tab
+  for a file that is empty or new (the whole text) and one for a file that
+  already has content (only the entry).
+- **The token** is masked on the page. The eye button shows it for 15 seconds,
+  and every copy button copies the current token.
+- **The footer** has **Copy agent rules**, which copies the rules snippet for
+  your agent's rules file, and **Regenerate MCP token**, which asks the same
+  confirmation as the command. Both are also commands in the Command Palette.
 
 ## Preferences that are not settings
 

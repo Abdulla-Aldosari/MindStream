@@ -222,10 +222,75 @@ data file is never left half-written.
 
 ### Which agents work with MindStream?
 
-GitHub Copilot (no setup), Claude Code, Cursor, Cline, Codex, Zed, Gemini CLI,
-and any MCP client that supports Streamable HTTP. Run **MindStream: Connect an
-AI agent (MCP)** and follow the steps. See
+GitHub Copilot, Claude Code, Cursor, Cline, Codex, Mistral Vibe, Kilo Code, Zoo
+Code, and Google Antigravity have their own page in the connect panel, and any
+other MCP client that supports Streamable HTTP can use the **Any other agent**
+page. Run **MindStream: Connect an AI agent (MCP)** and click your agent. See
 [Use MindStream with AI Agents (MCP)](../README.md#use-mindstream-with-ai-agents-mcp).
+
+<!-- asset: mcp-connect-panel.png -->
+
+![The connect panel: the status strip, the list of the agents, and the two footer buttons](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+
+### How do I connect my agent?
+
+1. Run **MindStream: Connect an AI agent (MCP)** from the Command Palette or the
+   **More** menu.
+2. Click your agent in the list.
+3. Follow its page: the numbered steps, then the copy buttons. Use **Back** to
+   return to the list.
+
+The token stays hidden on the page until you press the eye button, which shows
+it for 15 seconds. Nothing is written to a file for you: you paste what the page
+gives you into the agent's own configuration.
+
+<!-- asset: mcp-client-page.png -->
+
+![A client page: the steps, a field with a copy button, and the entry block](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+
+### What does a client page show?
+
+The steps for that agent, numbered. When the agent has more than one way, the
+ways are tabs. The values you paste have a copy button, and a gray block with a
+dashed border is an example to read, such as where a file is or how it looks
+after you add the entry. An agent that keeps its settings in a JSON file has two
+ways: one for a file that is empty or new (the whole text) and one for a file
+that already has content (only the entry, with no outer braces, so it fits
+between the braces already in the file).
+
+### Why is the token hidden in the panel?
+
+The token is the password to the notes of your computer. The page draws a mask,
+and each copy button asks MindStream to copy the real value at that moment, so
+the token is never stored in the page. After **Regenerate MCP token**, the next
+copy is the new token.
+
+<!-- asset: mcp-token-eye.png -->
+
+![The Headers row masked, and shown after the eye button](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+
+### What if the panel says the server is starting or the port is used?
+
+The panel opens anyway. A strip at the top says which: Starting... while
+MindStream gets ready (the buttons that copy the token wait), or that another
+program uses the port, with the setting to change. See
+[The status bar shows $(warning) MCP](#the-status-bar-shows-warning-mcp).
+
+### How do I connect a client that is not in the list?
+
+Click **Any other agent**. It gives you the address, the header
+Authorization: Bearer <token>, and the entry name mindstream, each with a
+copy button, and a prompt you can give to the agent so it sets itself up from its
+own documentation. The prompt holds a placeholder instead of the token: paste the
+real token yourself, so it does not pass through the agent's AI provider. An
+agent can still be wrong, so check the file or screen it names.
+
+### Can I use two editors, such as VS Code and Cursor?
+
+Yes. Each editor has its own MindStream, its own token, and its own port, so they
+never fight over one: VS Code uses 18741, Cursor 18742, and so on up to
+18798 for other editors. The panel of each editor shows its own address. Add an
+agent once for each editor you want it to reach, with that editor's address.
 
 ### Does MindStream call an AI model?
 
@@ -240,37 +305,42 @@ never overwritten by an agent's change.
 
 ### Do I need to configure each project?
 
-No. One entry in your agent serves every project you have open in VS Code. The
-agent passes the project folder with each call.
+No. One entry in your agent serves every project you have open in the same
+editor. The agent passes the project folder with each call.
 
 ## MCP troubleshooting
 
 ### The agent says "Not connected" (or 401 / Unauthorized)
 
 Its entry holds an old token, usually after **Regenerate MCP token**. Run
-**MindStream: Connect an AI agent (MCP)**, paste the copied entry over the old
-one, and reconnect the server in the agent. Do it for every agent: an agent
-inside WSL keeps its own entry (for Cline, its own `cline_mcp_settings.json`).
-VS Code also warns once when an agent sends an old token, with a button that
-opens the same command.
+**MindStream: Connect an AI agent (MCP)**, click the agent, copy its entry again,
+and paste it over the old one, then reconnect the server in the agent. Do it for
+every agent: an agent inside WSL keeps its own entry (for Cline, its own
+`cline_mcp_settings.json`). VS Code also warns once when an agent sends an old
+token, with a button that opens the panel.
 
-### `claude` is not recognized when I paste the Claude Code command
+### How do I connect Claude Code if `claude` is not recognized?
 
 The Claude Code extension for VS Code keeps its own private copy of the CLI and
 does not add `claude` to your PATH, so a terminal does not know the command.
-Run **MindStream: Connect an AI agent (MCP)** and choose **Claude Code**: the
-guide that opens lists three ways. The first needs no terminal: type `/mcp` in
-the Claude Code chat, choose to add a server, copy the name, the address, and
-the header `Authorization: Bearer <token>` from the guide, and pick transport
-`HTTP` and scope `User` in the form. The second is the command, which works
-once you install the standalone Claude Code CLI. The third is an entry to paste
-inside the `mcpServers` object of `~/.claude.json`. All three save to the same
-Claude Code configuration.
+Run **MindStream: Connect an AI agent (MCP)** and click **Claude Code**: its page
+has three tabs. The first needs no terminal: type `/mcp` in the Claude Code chat,
+choose to add a server, copy the name, the address, and the header
+`Authorization: Bearer <token>` from the page, and pick transport `HTTP` and
+scope `User` in the form. The second is the command, which works once you
+install the standalone Claude Code CLI. The third is an entry to paste inside the
+`mcpServers` object of `~/.claude.json`. All three save to the same Claude Code
+configuration.
+
+<!-- asset: mcp-claude-code-page.png -->
+
+![The Claude Code page with its three tabs, on the /mcp form tab](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
 
 ### The status bar shows `$(warning) MCP`
 
-Another program uses the port. Set [MCP port](settings.md#mcp-port) to a free
-port, then copy each agent's entry again.
+Another program uses the port of your editor. Set [MCP port](settings.md#mcp-port)
+to a free port, then copy each agent's entry again. The panel shows the same
+warning in its strip at the top.
 
 ### A call answers `WORKSPACE_NOT_OPEN`
 
