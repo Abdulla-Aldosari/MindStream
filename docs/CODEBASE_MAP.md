@@ -280,7 +280,11 @@ src/
   mcp/agentRules.ts       AGENT_RULES: the English Markdown snippet a user copies into the
                          agent's rules file, with an "If MindStream is not connected"
                          section. No token and no address. The command "Copy agent rules
-                         for MCP" and the panel's footer button copy it.
+                         for MCP" and the panel's footer button copy it. General criteria
+                         only: the agent SUGGESTS a note (a finding, a decision, work for
+                         later, a hand-off to a new conversation: `HANDOFF_RULE`), fits it
+                         to the user's own types and categories, and calls `add_note` only
+                         after the user agrees; the user's own instructions replace them.
                          SERVER_INSTRUCTIONS: the MCP instructions sent on connect.
   mcp/editorPort.ts       portForEditor(): the port of each editor from vscode.env.uriScheme,
                          with no setting. A table gives the known editors one port each (VS Code

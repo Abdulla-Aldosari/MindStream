@@ -9,16 +9,27 @@ import { DATA_RULE, STATUS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from ".
 
 /**
  * The rules snippet a user copies into the rules file of their AI agent. Tools
- * alone do not make an agent use the notes: it will not record a verification
- * note unless told to. This is the baseline for every client; the MCP prompts
- * add shortcuts for the clients that show them. Pure text, no `vscode`.
+ * alone do not tell an agent when a note is worth suggesting. This is the
+ * baseline for every client; the MCP prompts add shortcuts for the clients that
+ * show them. Pure text, no `vscode`.
  *
- * The Work Pause note is the user's own note for a long absence: nothing here
- * tells an agent to read it on its own or to treat it as a session hand-off,
- * and no tool writes it.
+ * The rules are general criteria, not a procedure: each user has their own way
+ * with notes, so the text says the agent suggests and the user decides, and that
+ * the user's own instructions replace these defaults. A hand-off between
+ * conversations is an ordinary note the user agrees to; the Work Pause note is
+ * the user's own note for a long absence: nothing here tells an agent to read it
+ * on its own or ties it to a hand-off, and no tool writes it.
  */
 export const AGENT_RULES_COPIED_MESSAGE =
-  "MindStream agent rules copied. Paste them into your agent's rules file (for example AGENTS.md, CLAUDE.md, or .cursor/rules), so it records findings and verification notes on its own.";
+  "MindStream agent rules copied. Paste them into your agent's rules file (for example AGENTS.md, CLAUDE.md, or .cursor/rules), so it knows how to work with your notes: it suggests, and you decide.";
+
+/**
+ * The one rule that names a hand-off. It is an ordinary note the user agrees to,
+ * never the Work Pause note: the tests remove exactly this sentence before they
+ * check that no text ties the Work Pause note to a hand-off.
+ */
+export const HANDOFF_RULE =
+  'When the user wants to continue in a new conversation, suggest a note that says what was done and what comes next, in a category such as "Hand-Off". Write it only after the user agrees.';
 
 export const AGENT_RULES = `## MindStream notes (MCP)
 
@@ -27,8 +38,11 @@ MindStream keeps this project's notes: what is pending, what is in progress, and
 - ${USER_FIRST_RULE}
 - Always pass the absolute path of your project root as \`workspace\`. If a tool answers WORKSPACE_NOT_OPEN, tell the user; do not guess another path. If it answers WORKSPACE_NOT_RESPONDING, read the note again before retrying a write: the first call may have been applied.
 - Before working with the notes, call \`project_summary\` to see their state.
-- When you notice a problem outside the task you must not fix now, record it with \`add_note\`, linked to the exact lines with \`codeLocation\`, instead of leaving it in the chat.
-- When you change code that you could not verify, record a "verify by hand" note with \`add_note\` in a verification category (check \`list_types_and_categories\`; create it with \`add_category\` if it is missing), with one task per manual check.
+- Suggest, do not record on your own. The notes are the user's. When something comes up that is worth keeping and is outside the task at hand (a problem you found, a decision, a piece of information, or work for later), tell the user what you would write and suggest recording it as a note. Call \`add_note\` only after the user agrees.
+- Fit each note to the user's own structure: read \`list_types_and_categories\` and choose the type and category that match what the note is (a plan goes where plans are kept). If nothing fits, suggest a new category or type and ask before creating it with \`add_category\`.
+- ${HANDOFF_RULE}
+- When a note is about specific code, link it with \`codeLocation\` (the exact lines). When you changed code that you could not verify, suggest a "verify by hand" note with one task per manual check.
+- If the user has told you when, where, and how to record notes (names, format, tasks), follow that instead of these defaults.
 - To add findings to a note, use \`update_note\` with \`appendDescription\`: it never overwrites. To replace a description or a task list, read the note with \`get_note\` and pass its \`updatedAt\` as \`expectedUpdatedAt\`. On CONFLICT, redo your change on the current note the error returns.
 - Statuses, with \`set_note_status\`: ${STATUS_RULE}
 - If a write is refused with WORK_PAUSED, do not retry, and do not ask the user to resume so that you can write: tell the user that work is paused. Only the user resumes work, by their own decision.

@@ -7,7 +7,7 @@
 
 import * as assert from "assert";
 import { ERROR_CODES } from "../src/domainError";
-import { AGENT_RULES, SERVER_INSTRUCTIONS } from "../src/mcp/agentRules";
+import { AGENT_RULES, HANDOFF_RULE, SERVER_INSTRUCTIONS } from "../src/mcp/agentRules";
 import { PROMPTS, findPrompt } from "../src/mcp/prompts";
 import { MCP_TOOLS } from "../src/mcp/tools";
 import { STATUS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "../src/mcp/toolKit";
@@ -198,9 +198,27 @@ describe("the agent rules snippet", () => {
   });
 
   it("never tells the agent to write the Work Pause note or ties it to sessions", () => {
+    const rest = AGENT_RULES.split(HANDOFF_RULE).join("");
     assert.ok(!AGENT_RULES.includes("save_work_pause_note"));
-    assert.ok(!SESSION_WORDS.test(AGENT_RULES), AGENT_RULES.match(SESSION_WORDS)?.[0]);
-    assert.ok(!/session/i.test(withoutSessionDenial(AGENT_RULES)));
+    assert.ok(!SESSION_WORDS.test(rest), rest.match(SESSION_WORDS)?.[0]);
+    assert.ok(!/session/i.test(withoutSessionDenial(rest)));
+  });
+
+  it("makes suggesting a note the agent's job and recording it the user's decision, in general terms", () => {
+    assert.ok(AGENT_RULES.includes("Suggest, do not record on your own"));
+    assert.ok(AGENT_RULES.includes("only after the user agrees"));
+    assert.ok(AGENT_RULES.includes("list_types_and_categories"));
+    assert.ok(AGENT_RULES.includes("follow that instead of these defaults"));
+    // No fixed category list: the user's own structure decides (the hand-off name is only an example).
+    assert.ok(AGENT_RULES.includes('"Hand-Off"'));
+    assert.ok(!/call `add_note` (when|whenever|every)/i.test(AGENT_RULES));
+  });
+
+  it("keeps the hand-off an ordinary note: it needs the user's agreement and never names the Work Pause note", () => {
+    assert.ok(AGENT_RULES.includes(HANDOFF_RULE));
+    assert.ok(HANDOFF_RULE.includes("only after the user agrees"));
+    assert.ok(!/work pause|get_work_pause_note/i.test(HANDOFF_RULE));
+    assert.ok(!SESSION_WORDS.test(SERVER_INSTRUCTIONS));
   });
 
   it("says the task list is optional, and tells the agent how the user reconnects after a token change", () => {

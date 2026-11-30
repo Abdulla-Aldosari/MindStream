@@ -39,9 +39,8 @@ _A thought strikes mid-code. One shortcut later, it's a saved note, without ever
 - **Your notes, your files.** Everything lives in one JSON file inside your
   project. Commit it to share it with your team, or ignore it to keep it
   private. No account, no cloud, no telemetry.
-- **A memory for your AI agent.** Coding agents forget everything between
-  sessions. Through MCP they can read what is pending and in progress, and
-  record their own findings as notes you review.
+- **Your agent can work with your notes.** Through MCP it can read them and,
+  when you ask, add or update them. You decide what it records and how.
 - **Built not to lose data.** A refused or failed save changes nothing, a note
   edited elsewhere is never silently overwritten, and a damaged data file is
   never replaced.
@@ -71,7 +70,7 @@ _A thought strikes mid-code. One shortcut later, it's a saved note, without ever
 | [Types, Categories, and Views](#types-categories-and-views)   | Your own labels, icons, filters, grouping, and sort   |
 | [Task Checklists](#task-checklists)                           | A checklist with a progress bar inside any note       |
 | [Work Pause Note](#work-pause-note)                           | A hand-off note to yourself before a long break       |
-| [AI Agent Memory (MCP)](#ai-agent-memory-mcp)                 | Your coding agent reads and records notes             |
+| [Work with Your AI Agent (MCP)](#work-with-your-ai-agent-mcp) | Your agent reads and edits notes when you ask         |
 | [Priority Levels](#priority-levels)                           | Critical, High, Medium, Low, in the style you choose  |
 | [Description in an Editor Tab](#description-in-an-editor-tab) | Write long descriptions in a full editor              |
 | [Weekly Report](#weekly-report)                               | What you created, finished, and archived this week    |
@@ -240,25 +239,27 @@ stopped and what comes next. When you come back, it is the first thing you see.
 > note, or `✓ Work paused - click to resume` in the **More** menu. See the
 > [Work Pause FAQ](docs/faqs.md#work-pause).
 
-## AI Agent Memory (MCP)
+## Work with Your AI Agent (MCP)
 
 <!-- asset: mcp-agent.gif -->
 
-![An AI agent adding a note through MCP while the note appears in the sidebar](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![You ask your AI agent to record a note, it suggests one, and the note appears in the sidebar linked to the line](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
 
-Your coding agent forgets everything between sessions. MindStream gives it a
-memory that you can see and edit.
+These are your notes. Your coding agent can read and edit them too, but only
+when you ask. It never reads, writes, or moves a note on its own.
 
-- The agent reads what is pending, in progress, or important, and the code each
-  note points to.
-- It records its own findings and "verify by hand" items as notes, linked to
-  the exact lines.
-- It moves a note to **In Progress** when you ask it to work on it, and asks you
-  before marking anything done.
+- Ask it to continue from your notes, and it reads what is pending, in
+  progress, or important, and the code each note points to.
+- Ask it to record something, and it adds a note linked to the exact lines. When
+  it finds a problem, a decision, or work for later in the middle of a task, it
+  suggests a note and waits for your answer.
+- Ask it to work on a note, and it moves the note to **In Progress**. It asks
+  you before marking anything done.
 - It cannot delete anything, and it never writes your Work Pause note.
 
-MindStream makes no model call of its own: the intelligence is whatever model
-your agent already runs. Setup takes one command; see
+You lead: tell it when to record a note, where, and how. MindStream makes no
+model call of its own: the intelligence is whatever model your agent already
+runs. Setup takes one command; see
 [Use MindStream with AI Agents (MCP)](#use-mindstream-with-ai-agents-mcp).
 
 ## Priority Levels
@@ -364,12 +365,13 @@ See [what to do when a save is refused](docs/faqs.md#data-safety).
 
 ## Use MindStream with AI Agents (MCP)
 
-MindStream is the project's memory for your coding agent. The agent knows the
-code, the git history, and the current conversation, but it forgets everything
-between sessions. Through the Model Context Protocol (MCP) it can read what is
-pending, what is in progress, and what must be verified by hand, and it can
-record its own findings. MindStream adds no AI client and makes no model call:
-the intelligence is whatever model your agent already runs.
+MindStream's notes are yours, and your coding agent can work with them too. The
+agent knows the code, the git history, and the current conversation; through the
+Model Context Protocol (MCP) it can also read your notes (what is pending, what
+is in progress, and what must be verified by hand) and, when you ask, add or
+update them. It never reads, writes, or moves a note on its own: you decide.
+MindStream adds no AI client and makes no model call: the intelligence is
+whatever model your agent already runs.
 
 It is always on. In every VS Code window that has a folder open, MindStream
 serves that folder's notes on `127.0.0.1`, with no setting to turn on. It adds
@@ -403,7 +405,17 @@ A client that uses a JSON file has two ways on its page: one for a file that is 
 > [!NOTE]
 > **Claude Code:** the Claude Code extension for VS Code does not put the `claude` command on your PATH, so the first way needs no terminal: type `/mcp` in the Claude Code chat, add a server, and copy the name, the address, and the header from the page. The command needs the standalone Claude Code CLI.
 > [!TIP]
-> Run **`MindStream: Copy agent rules for MCP`** and paste the result into your agent's rules file (for example `AGENTS.md`), so it records findings and verification notes on its own.
+> Run **`MindStream: Copy agent rules for MCP`** and paste the result into your agent's rules file (for example `AGENTS.md`). It tells the agent how to work with your notes: when something is worth keeping (a problem, a decision, work for later, or a hand-off to a new conversation), the agent suggests a note and you decide.
+
+### Tell your agent how you work
+
+The rules are only defaults. You know how you like your notes, so tell your agent, in the same rules file or in the chat:
+
+- **When** to suggest a note, and when never to.
+- **Where** it goes: fixed category and type names of your choice (for example plans in one category, hand-offs in another).
+- **How** it is written: the title, the format, and how tasks are added.
+
+Your instructions always come first. The agent is told that MindStream's own rules are defaults and that yours take precedence.
 
 ### One endpoint for every project
 
