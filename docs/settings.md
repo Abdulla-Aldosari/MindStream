@@ -80,7 +80,7 @@ How a note's priority is shown on its card, or `off` to turn priorities off.
 
 <!-- asset: priority-styles.png -->
 
-![The four priority display styles side by side](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![The four priority display styles side by side](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/priority-styles.png)
 
 | Value        | Effect                                              |
 | ------------ | --------------------------------------------------- |
@@ -162,7 +162,7 @@ Advanced. The local port that AI agents connect to,
 
 <!-- asset: mcp-port-address.png -->
 
-![A client page showing the address with its port, beside the settings editor on mindstream.mcp.port](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![A client page showing the address with its port, beside the settings editor on mindstream.mcp.port](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/mcp-port-address.png)
 
 - Leave it empty. Each editor then uses its own port, so two editors on one
   computer (for example VS Code and Cursor) never share one: VS Code `18741`,
@@ -193,7 +193,7 @@ connect each agent to MindStream.
 
 <!-- asset: mcp-connect-panel.png -->
 
-![The connect panel: the status strip, the list of the agents, and the two footer buttons](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![The connect panel: the status strip, the list of the agents, and the two footer buttons](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/mcp-connect-panel.png)
 
 - **Where it opens from:** the **More** menu, the Command Palette
   (**MindStream: Connect an AI agent (MCP)**), the `$(warning) MCP` status bar
