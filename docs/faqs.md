@@ -246,7 +246,7 @@ gives you into the agent's own configuration.
 
 <!-- asset: mcp-client-page.png -->
 
-![A client page: the steps, a field with a copy button, and the entry block](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![A client page: the steps, a field with a copy button, and the entry block](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/mcp-client-page.png)
 
 ### What does a client page show?
 
