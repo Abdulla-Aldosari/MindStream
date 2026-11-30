@@ -36,9 +36,21 @@ export function portProblem(value: unknown): string | undefined {
   return undefined;
 }
 
-/** The configured port, or the default when the setting is missing or not a valid port. */
-export function resolvePort(value: unknown): number {
-  return portProblem(value) === undefined ? (value as number) : DEFAULT_MCP_PORT;
+/**
+ * The port in use: the setting when the user set a valid one, otherwise the
+ * `fallback` (the port of this editor, from `portForEditor`). The setting has no
+ * default value, so "not set" is told apart from "set to 18741 on purpose".
+ */
+export function resolvePort(value: unknown, fallback: number = DEFAULT_MCP_PORT): number {
+  return portProblem(value) === undefined ? (value as number) : fallback;
+}
+
+/**
+ * Why a configured port is not used, or `undefined`: nothing is wrong when the
+ * setting is not set (the editor's own port applies) or is a valid port.
+ */
+export function configuredPortProblem(value: unknown): string | undefined {
+  return value === undefined || value === null ? undefined : portProblem(value);
 }
 
 /** A new token: 32 random bytes, base64url (43 characters, URL and header safe). */

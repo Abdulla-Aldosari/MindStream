@@ -10,6 +10,7 @@ import {
   DEFAULT_MCP_PORT,
   authHeaders,
   blockedMessage,
+  configuredPortProblem,
   copilotServers,
   endpointUrl,
   generateToken,
@@ -38,6 +39,26 @@ describe("mcp port setting", () => {
 
   it("defaults to 18741", () => {
     assert.strictEqual(DEFAULT_MCP_PORT, 18741);
+  });
+
+  it("falls back to the port of the editor, not to a fixed one, when the setting is not a valid port", () => {
+    assert.strictEqual(resolvePort(undefined, 18742), 18742);
+    assert.strictEqual(resolvePort(null, 18742), 18742);
+    assert.strictEqual(resolvePort(80, 18742), 18742);
+  });
+
+  it("prefers a valid setting to the port of the editor, even a port outside the editors' range", () => {
+    assert.strictEqual(resolvePort(18741, 18742), 18741);
+    assert.strictEqual(resolvePort(30000, 18742), 30000);
+  });
+
+  it("does not call a setting that is not set a problem, but still refuses a wrong one", () => {
+    assert.strictEqual(configuredPortProblem(undefined), undefined);
+    assert.strictEqual(configuredPortProblem(null), undefined);
+    assert.strictEqual(configuredPortProblem(18742), undefined);
+    for (const value of [0, 80, 65536, 1.5, "18741", NaN]) {
+      assert.ok(configuredPortProblem(value), String(value));
+    }
   });
 });
 

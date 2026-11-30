@@ -5,11 +5,11 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-// The Claude Code guide page (src/mcpGuidePanel.ts). It draws what the host
-// sends and nothing else: it never holds the token. A copy button sends the id
-// of a value and the host copies it; "show" asks the host for the header, and
-// the page hides it again after the time the host names. Every text is written
-// with textContent, never as HTML.
+// The connect page (src/mcpConnectPanel.ts): a list of the clients and a page
+// for each. It draws what the host sends and nothing else: it never holds the
+// token. A copy button sends the id of a value and the host copies it; the eye
+// button asks the host for the header, and the page hides it again after the
+// time the host names. Every text is written with textContent, never as HTML.
 //
 // The pure helpers at the top are exposed for Node-based unit tests; the part
 // that touches the page runs only inside a real webview (guarded by
@@ -40,13 +40,34 @@ function copyLabel(label) {
   return label ? `Copy ${label.toLowerCase()}` : "Copy";
 }
 
+/** What a block's copy button is called, by what it copies. */
+function blockLabel(copyId) {
+  const names = { command: "the command", entry: "the entry", file: "the whole file", prompt: "the prompt" };
+  return names[copyId] || "the text";
+}
+
+/** The class of the status strip for a state sent by the host; the running look for any unknown state. */
+function stripClass(state) {
+  return state === "blocked" || state === "starting" ? `strip-${state}` : "strip-running";
+}
+
+/** Whether a copy button needs the server to be ready: every one does, except the ones that copy no secret. */
+function needsToken(copyId) {
+  return copyId === "header" || copyId === "command" || copyId === "entry" || copyId === "file";
+}
+
+/** The reason a disabled button gives, for the tooltip; empty when it is not disabled. */
+function disabledReason(ready, copyId) {
+  return !ready && needsToken(copyId) ? "MindStream is not ready yet: nothing to copy until it starts" : "";
+}
+
 if (typeof document !== "undefined") {
   const vscode = acquireVsCodeApi();
   const root = document.getElementById("guide");
   const COPIED_MS = 1400;
 
-  /** What the page shows now: the data, the selected tab, and the reveal timer. */
-  const view = { data: null, tab: 0, revealTimer: 0 };
+  /** What the page shows now: the list or a client, the selected tab, the strip, and the reveal timer. */
+  const view = { screen: "list", guide: null, tab: 0, status: null, ready: false, revealTimer: 0 };
   /** The elements that hold the masked header, so a shown one can be put back. */
   const secretNodes = [];
 
@@ -71,13 +92,77 @@ if (typeof document !== "undefined") {
     return button;
   }
 
-  function copyButton(id, label) {
-    const button = iconButton("copy", copyLabel(label), () => vscode.postMessage({ type: "copy", id }));
-    button.dataset.copyId = id;
+  /** A text button of the footer or the back button: a visible word, not only an icon. */
+  function textButton(icon, label, onClick) {
+    const button = el("button", "guide-text-btn");
+    button.type = "button";
+    button.appendChild(el("span", `codicon codicon-${icon}`));
+    button.appendChild(el("span", "", label));
+    button.addEventListener("click", onClick);
     return button;
   }
 
-  function buildField(field) {
+  function copyButton(clientId, copyId, label) {
+    const reason = disabledReason(view.ready, copyId);
+    const button = iconButton("copy", reason || copyLabel(label), () => vscode.postMessage({ type: "copy", client: clientId, id: copyId }));
+    button.dataset.copyId = copyId;
+    if (reason) {
+      button.disabled = true;
+    }
+    return button;
+  }
+
+  /** Moves the keyboard focus to the title of the page that was just drawn. */
+  function focusTitle() {
+    const title = root.querySelector(".guide-title");
+    if (title) {
+      title.tabIndex = -1;
+      title.focus();
+    }
+  }
+
+  function buildStrip() {
+    const strip = el("p", `guide-strip ${stripClass(view.status ? view.status.state : "")}`);
+    strip.setAttribute("role", "status");
+    strip.appendChild(el("span", "codicon codicon-circle-filled guide-strip-dot"));
+    strip.appendChild(el("span", "", view.status ? view.status.message : ""));
+    return strip;
+  }
+
+  function buildFooter() {
+    const footer = el("div", "guide-footer-buttons");
+    const rules = textButton("copy", "Copy agent rules", () => vscode.postMessage({ type: "copyRules" }));
+    rules.dataset.copyId = "rules";
+    footer.appendChild(rules);
+    footer.appendChild(textButton("refresh", "Regenerate MCP token", () => vscode.postMessage({ type: "regenerate" })));
+    return footer;
+  }
+
+  function renderList(clients) {
+    secretNodes.length = 0;
+    root.replaceChildren();
+    root.appendChild(el("h1", "guide-title", "Connect an AI agent"));
+    root.appendChild(el("p", "guide-intro", "Pick the agent you use. MindStream shows how to set it up and gives you the values to copy."));
+    root.appendChild(buildStrip());
+    const list = el("ul", "guide-clients");
+    clients.forEach((client) => {
+      const item = el("li");
+      const row = el("button", "guide-client");
+      row.type = "button";
+      row.dataset.client = client.id;
+      row.appendChild(el("span", "guide-client-name", client.label));
+      row.appendChild(el("span", "guide-client-note", client.description));
+      row.appendChild(el("span", "codicon codicon-chevron-right"));
+      row.addEventListener("click", () => vscode.postMessage({ type: "open", client: client.id }));
+      item.appendChild(row);
+      list.appendChild(item);
+    });
+    root.appendChild(list);
+    root.appendChild(buildFooter());
+    focusTitle();
+  }
+
+  function buildField(field, clientId) {
     const row = el("div", "guide-field");
     row.appendChild(el("span", "guide-field-label", field.label));
     const value = el("span", "guide-field-value", field.shown);
@@ -85,22 +170,27 @@ if (typeof document !== "undefined") {
     const actions = el("span", "guide-field-actions");
     if (field.secret) {
       secretNodes.push({ node: value, masked: field.shown });
-      actions.appendChild(iconButton("eye", "Show the header for 15 seconds", () => vscode.postMessage({ type: "reveal" })));
+      const eye = iconButton("eye", "Show the header for 15 seconds", () => vscode.postMessage({ type: "reveal", client: clientId }));
+      if (!view.ready) {
+        eye.disabled = true;
+        eye.dataset.tooltip = disabledReason(false, "header");
+      }
+      actions.appendChild(eye);
     }
     if (field.copy) {
-      actions.appendChild(copyButton(field.copy, field.label));
+      actions.appendChild(copyButton(clientId, field.copy, field.label));
     }
     row.appendChild(actions);
     return row;
   }
 
-  function buildBlock(block) {
+  function buildBlock(block, clientId) {
     const wrap = el("div", "guide-block");
     const code = el("pre", "guide-block-code", block.shown);
     code.setAttribute("tabindex", "0");
     wrap.appendChild(code);
     const actions = el("div", "guide-block-actions");
-    actions.appendChild(copyButton(block.copy, block.copy === "json" ? "the JSON entry" : "the command"));
+    actions.appendChild(copyButton(clientId, block.copy, blockLabel(block.copy)));
     wrap.appendChild(actions);
     return wrap;
   }
@@ -126,7 +216,7 @@ if (typeof document !== "undefined") {
     return item;
   }
 
-  function buildMethod(method, index) {
+  function buildMethod(method, index, clientId) {
     const panel = el("section", "guide-panel");
     panel.id = `guide-panel-${index}`;
     panel.setAttribute("role", "tabpanel");
@@ -138,11 +228,11 @@ if (typeof document !== "undefined") {
     panel.appendChild(steps);
     if (method.fields.length) {
       const fields = el("div", "guide-fields");
-      method.fields.forEach((field) => fields.appendChild(buildField(field)));
+      method.fields.forEach((field) => fields.appendChild(buildField(field, clientId)));
       panel.appendChild(fields);
     }
     if (method.block) {
-      panel.appendChild(buildBlock(method.block));
+      panel.appendChild(buildBlock(method.block, clientId));
     }
     if (method.result) {
       panel.appendChild(buildExample(method.result));
@@ -187,17 +277,42 @@ if (typeof document !== "undefined") {
     return tabs;
   }
 
-  function render(data) {
-    view.data = data;
+  function renderClient(guide) {
     secretNodes.length = 0;
     window.clearTimeout(view.revealTimer);
     root.replaceChildren();
-    root.appendChild(el("h1", "guide-title", data.title));
-    root.appendChild(el("p", "guide-intro", data.intro));
-    root.appendChild(buildTabs(data.methods));
-    data.methods.forEach((method, index) => root.appendChild(buildMethod(method, index)));
-    root.appendChild(el("p", "guide-footer", data.footer));
-    selectTab(Math.min(view.tab, data.methods.length - 1));
+    const bar = el("div", "guide-bar");
+    bar.appendChild(textButton("arrow-left", "Back", () => vscode.postMessage({ type: "back" })));
+    root.appendChild(bar);
+    root.appendChild(el("h1", "guide-title", guide.label));
+    // Tabs only when the client has more than one way.
+    if (guide.methods.length > 1) {
+      root.appendChild(buildTabs(guide.methods));
+    }
+    guide.methods.forEach((method, index) => root.appendChild(buildMethod(method, index, guide.id)));
+    root.appendChild(
+      el(
+        "p",
+        "guide-footer",
+        "The token is a password for the notes of this computer. MindStream shows it hidden and never writes it into a file of your project. A VS Code window with your project folder must stay open."
+      )
+    );
+    selectTab(Math.min(view.tab, guide.methods.length - 1));
+    focusTitle();
+  }
+
+  /** Draws the screen the host named, keeping the tab only while the same client stays open. */
+  function render(screen, guide, clients) {
+    if (screen === "client") {
+      view.tab = view.guide && view.guide.id === guide.id ? view.tab : 0;
+      view.guide = guide;
+      view.screen = "client";
+      renderClient(guide);
+    } else {
+      view.guide = null;
+      view.screen = "list";
+      renderList(clients);
+    }
   }
 
   /** Puts the masked header back in every place that showed the real one. */
@@ -233,8 +348,13 @@ if (typeof document !== "undefined") {
     if (!message || typeof message.type !== "string") {
       return;
     }
-    if (message.type === "guide") {
-      render(message.data);
+    if (message.type === "status" && message.status) {
+      view.status = message.status;
+      view.ready = message.ready === true;
+    } else if (message.type === "list" && Array.isArray(message.clients)) {
+      render("list", null, message.clients);
+    } else if (message.type === "client" && message.guide) {
+      render("client", message.guide, null);
     } else if (message.type === "copied" && typeof message.id === "string") {
       flashCopied(message.id);
     } else if (message.type === "revealed" && typeof message.header === "string") {
@@ -248,5 +368,5 @@ if (typeof document !== "undefined") {
 // Exposes the pure helpers to Node-based unit tests. This branch never runs in
 // a browser, where `module` is undefined.
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { tabAfterKey, copyLabel };
+  module.exports = { tabAfterKey, copyLabel, blockLabel, stripClass, needsToken, disabledReason };
 }

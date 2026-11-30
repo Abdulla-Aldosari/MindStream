@@ -8,7 +8,8 @@
 import * as http from "node:http";
 import { AddressInfo } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { expect, runCommand, type Session } from "./helpers";
+import type { Frame } from "@playwright/test";
+import { expect, guideFrame, runCommand, type Session } from "./helpers";
 
 /** What the result of a tool call looks like to a test. */
 export interface AgentAnswer {
@@ -57,22 +58,27 @@ export async function waitForMcp(port: number): Promise<void> {
 
 export const readClipboard = (session: Session) => session.app.evaluate(({ clipboard }) => clipboard.readText());
 
-/** The address and token a user gets from "Connect an AI agent (MCP)" with the Generic client. */
-export async function connectionOf(session: Session): Promise<{ url: string; token: string }> {
+/** Opens the connect panel from the Command Palette and returns its frame. */
+export async function openConnectPanel(session: Session): Promise<Frame> {
   await runCommand(session.page, "MindStream: Connect an AI agent (MCP)");
-  const entry = session.page.locator(".quick-input-list .quick-input-list-entry", { hasText: "Generic" }).first();
-  await entry.waitFor();
-  await entry.click();
-  await expect.poll(() => readClipboard(session), { timeout: 30_000 }).toMatch(/Bearer \S+/);
-  const copied = await readClipboard(session);
-  const url = /URL: (\S+)/.exec(copied)?.[1];
-  const token = /Authorization: Bearer (\S+)/.exec(copied)?.[1];
-  if (!url || !token) {
-    throw new Error(`The copied text has no address or token: ${copied}`);
-  }
-  return { url, token };
+  return guideFrame(session.page);
 }
 
+/**
+ * The address and token a user gets from the connect panel, the way a user gets
+ * them: open the page of Any other agent and press its copy buttons.
+ */
+export async function connectionOf(session: Session): Promise<{ url: string; token: string }> {
+  const panel = await openConnectPanel(session);
+  await panel.locator(`.guide-client[data-client="other"]`).click();
+  await panel.locator('#guide-panel-0 [data-copy-id="url"]').click();
+  await expect.poll(() => readClipboard(session), { timeout: 30_000 }).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+  const url = await readClipboard(session);
+  await panel.locator('#guide-panel-0 [data-copy-id="header"]').click();
+  await expect.poll(() => readClipboard(session), { timeout: 30_000 }).toMatch(/^Authorization: Bearer \S+$/);
+  const token = (await readClipboard(session)).replace("Authorization: Bearer ", "");
+  return { url, token };
+}
 /** An agent: the official v2 client connected with what the user copied. Close it when done. */
 export class Agent {
   private constructor(

@@ -378,32 +378,36 @@ when another program holds its port.
 
 ### Connect an agent, once
 
-1. Run **`MindStream: Connect an AI agent (MCP)`** (Command Palette or the **More** menu).
-2. Pick your agent. MindStream copies its configuration to the clipboard and tells you where to paste it.
-3. Paste it once. It is a single global entry, the same for every project: you never configure a project separately.
+1. Run **`MindStream: Connect an AI agent (MCP)`** (Command Palette or the **More** menu). A panel opens with the list of the agents.
+2. Click your agent. Its page shows how to set it up, the values to copy, and where they go, with a copy button for each one.
+3. Do it once. It is a single global entry named `mindstream`, the same for every project: you never configure a project separately.
 
-| Agent            | What you do                                                                              |
-| ---------------- | ---------------------------------------------------------------------------------------- |
-| GitHub Copilot   | Nothing. VS Code lists MindStream by itself (`MCP: List Servers`).                       |
-| Claude Code      | Follow the guide that opens: three ways, with a copy button for every value.             |
-| Cursor           | Add the entry to `~/.cursor/mcp.json`.                                                   |
-| Cline            | Paste the entry inside `mcpServers` of Cline's MCP settings (`cline_mcp_settings.json`). |
-| Codex            | Add the table to `~/.codex/config.toml`.                                                 |
-| Zed              | Add the entry under `context_servers` in the settings.                                   |
-| Gemini CLI       | Add the entry to `~/.gemini/settings.json`.                                              |
-| Any other client | Use the copied address and `Authorization` header (Streamable HTTP).                     |
+| Agent              | What you do                                                                                                    |
+| ------------------ | -------------------------------------------------------------------------------------------------------------- |
+| GitHub Copilot     | Nothing in VS Code: it lists MindStream by itself (`MCP: List Servers`). For the Copilot CLI, one command.     |
+| Claude Code        | Three ways: the chat's `/mcp` form, the `claude mcp add` command, or an entry in `~/.claude.json`.             |
+| Cursor             | Add the entry to `~/.cursor/mcp.json`.                                                                         |
+| Cline              | Add the entry inside `mcpServers` of Cline's MCP settings (`cline_mcp_settings.json`).                         |
+| Codex              | Add the table to `~/.codex/config.toml`.                                                                       |
+| Mistral Vibe       | Add the table to `~/.vibe/config.toml`.                                                                        |
+| Kilo Code          | Add the entry inside `mcp` of `~/.config/kilo/kilo.jsonc`.                                                     |
+| Zoo Code           | Settings, MCP Servers, **Edit Global MCP**, then add the entry.                                                |
+| Google Antigravity | Add the entry inside `mcpServers` of `~/.gemini/config/mcp_config.json`.                                       |
+| Any other agent    | Give your agent the prompt on the page, or enter the address and the `Authorization` header (Streamable HTTP). |
 
-MindStream never edits another tool's file, and never writes the token into a file of your project, because such a file can be committed.
+A client that uses a JSON file has two ways on its page: one for a file that is empty or new (the whole text) and one for a file that already has content (only the entry). MindStream never edits another tool'"'"'s file, and never writes the token into a file of your project, because such a file can be committed.
 
 > [!NOTE]
-> **Claude Code:** choosing it opens a guide tab instead of copying one text. The Claude Code extension for VS Code does not put the `claude` command on your PATH, so the guide's first way needs no terminal: type `/mcp` in the Claude Code chat, add a server, copy the name, the address, and the header from the guide, and pick transport `HTTP` and scope `User` in the form. The other two ways are the `claude mcp add` command, which needs the standalone Claude Code CLI, and an entry to paste inside the `mcpServers` object of `~/.claude.json`. The token stays hidden on the page until you press the eye button, and it is never written to a file.
+> **The token stays hidden on the page** until you press the eye button, and it is never written to a file. A copy button always copies the current token, so after **Regenerate MCP token** the next copy is the new one. The panel opens even while MindStream is starting or another program holds the port: a strip at the top says which, and the buttons that copy the token wait until it is ready.
 
+> [!NOTE]
+> **Claude Code:** the Claude Code extension for VS Code does not put the `claude` command on your PATH, so the first way needs no terminal: type `/mcp` in the Claude Code chat, add a server, and copy the name, the address, and the header from the page. The command needs the standalone Claude Code CLI.
 > [!TIP]
 > Run **`MindStream: Copy agent rules for MCP`** and paste the result into your agent's rules file (for example `AGENTS.md`), so it records findings and verification notes on its own.
 
 ### One endpoint for every project
 
-The address is always `http://127.0.0.1:18741/mcp`. Every tool takes a required `workspace`: the absolute path of the project root the agent works in. One window holds the port and routes each call to the window that has that folder open, so one entry serves every project you have open. A folder that is not open in VS Code is refused with `WORKSPACE_NOT_OPEN`: open it, and MindStream serves it while its window is open. If another program uses port 18741, change the [MCP port](docs/settings.md#mcp-port) and copy the configuration again.
+The address is `http://127.0.0.1:<port>/mcp`, and the connect panel shows it with the port filled in. Each editor has its own port, so VS Code and Cursor on one computer never fight over one: VS Code uses `18741`, Cursor `18742`, and so on. Every tool takes a required `workspace`: the absolute path of the project root the agent works in. One window holds the port and routes each call to the window that has that folder open, so one entry serves every project you have open. A folder that is not open in VS Code is refused with `WORKSPACE_NOT_OPEN`: open it, and MindStream serves it while its window is open. If another program uses the port of your editor, change the [MCP port](docs/settings.md#mcp-port) and copy the configuration again. An agent connects to the editor whose address you gave it: to use two editors, add each one with its own address.
 
 ### What an agent can do
 
@@ -424,7 +428,7 @@ How the connection is protected is described in [Privacy & Security](#privacy--s
 
 MindStream runs on the machine of the window, so the agent and the project must be on the same machine: this is the normal case. It has been tried locally, in WSL, and over SSH. All windows share one token, but each machine has its own set of open folders and its own port, and the `workspace` path is that machine's own: for a WSL project the agent inside WSL sends a Linux path such as `/var/www/html/app`, while an agent on Windows would send `C:\...` for a Windows project. That is why the same kind of project can have two different `workspace` values on two machines.
 
-- An agent on Windows cannot reach a project inside WSL while a Windows window holds port 18741.
+- An agent on Windows cannot reach a project inside WSL while a Windows window of the same editor holds its port.
 - An agent on your computer reaching an SSH project may see a different forwarded port.
 - With WSL mirrored networking, Windows and WSL share the port, so the side that does not hold it is not reachable.
 
@@ -478,8 +482,8 @@ several lines are selected.
 | `MindStream: Export Weekly Report`      | **More** menu                     |
 | `MindStream: Pause work and show note`  | **More** menu                     |
 | `MindStream: Connect an AI agent (MCP)` | **More** menu                     |
-| `MindStream: Copy agent rules for MCP`  | **More** menu                     |
-| `MindStream: Regenerate MCP token`      |                                   |
+| `MindStream: Copy agent rules for MCP`  | Connect panel footer              |
+| `MindStream: Regenerate MCP token`      | Connect panel footer              |
 
 > [!NOTE]
 > While work is paused, every command that changes notes is unavailable. Resume
@@ -499,7 +503,7 @@ Each setting is explained, with examples, in the
 | [`mindstream.priority.style`](docs/settings.md#priority-style)                         | `chip`  | How priority is shown on cards, or `off` to turn it off |
 | [`mindstream.descriptionTab.onClose`](docs/settings.md#description-tab-close-behavior) | `keep`  | What closing the description tab does with your edits   |
 | [`mindstream.noteForm.onCloseWithChanges`](docs/settings.md#note-form-close-behavior)  | `ask`   | Ask, or discard, when closing a changed note form       |
-| [`mindstream.mcp.port`](docs/settings.md#mcp-port)                                     | `18741` | The local port AI agents connect to (advanced)          |
+| [`mindstream.mcp.port`](docs/settings.md#mcp-port)                                     | (none)  | The local port AI agents connect to (advanced)          |
 
 ## Data and Storage
 

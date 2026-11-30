@@ -189,8 +189,10 @@ src/
                          note (data key workPauseNote) through IStorage. See §10.
   workPauseDocument.ts     WorkPauseDocument: the `vscode` layer of the note's
                          read-only editor tab (scheme `mindstream-pause`). See §10.
-  mcpGuidePanel.ts         McpGuidePanel: the `vscode` layer of the Claude Code guide (one
-                         webview tab; answers copy and show requests). See "Claude Code guide".
+  mcpConnectPanel.ts       McpConnectPanel: the `vscode` layer of the connect panel (one
+                          webview tab: the list of the clients and a page for each; answers
+                          copy, show, and footer requests from the current values). See
+                          "Connect panel".
   notesService.ts          NotesService: the single entry point for every change to notes,
                          types, categories, and the Work Pause note, from any caller
                          (sidebar, command, automated caller). Work Pause lock, save guard,
@@ -249,34 +251,44 @@ src/
                          the guard, plus the holder check (answers a nonce with a token proof).
   mcp/portHolder.ts       holdFixedPort(): takes the fixed port, retries while another window
                          holds it (router / follower / blocked), probePortHolder().
-  mcp/clientList.ts       The AI clients the setup knows (Copilot first, "Automatic in VS Code";
-                         Claude Code is "Step-by-step guide").
-  mcp/clientConfigs.ts    buildClientConfig(): the paste-ready text of each client (Copilot
-                         CLI, Claude Code, Cursor, Cline, Codex, Zed, Gemini CLI, generic).
-                         One global entry, the same for every project; refuses a token,
-                         address, or name that could break out of a quoted value. The Claude
-                         Code command carries --scope user and its note says the extension
-                         does not put claude on the PATH.
-  mcp/claudeGuide.ts      The Claude Code guide as data (no vscode): buildGuide() for the page
-                         (masked token only), copyTextFor() for each copy button's id,
-                         headerText(), jsonEntryText(), commandText(). See "Claude Code guide".
-  mcp/mcpConnectFlow.ts   runConnect(): the "Connect an AI agent (MCP)" flow over small
-                         interfaces: waits briefly for the token, picks a client, copies
-                         its text, says where to paste it; Claude Code opens the guide
-                         (ConnectIo.openGuide) and copies nothing. Never writes a file; the
-                         token is never in a message. The message after the copy has no
-                         button, so nothing replaces the configuration on the clipboard.
-  mcp/prompts.ts          The MCP prompts (continue_work, record_verification with a `topic`,
+  mcp/clientList.ts       CLIENTS: the clients the panel lists, by name (GitHub Copilot, Claude
+                          Code, Cursor, Cline, Codex, Mistral Vibe, Kilo Code, Zoo Code, Google
+                          Antigravity, Any other agent); Copilot first, Any other agent last.
+  mcp/clientConfigs.ts    buildClientConfig(): the paste-ready text of each client (a command, a
+                          JSON entry without outer braces, or a TOML table), entryText() and
+                          wholeFileText(). One global entry named mindstream, the same for every
+                          project; refuses a token, address, or name that could break out of a
+                          quoted value. The transport value differs per client (streamable-http,
+                          streamableHttp, remote, or none).
+  mcp/clientGuides.ts     The page of each client as data (no vscode): buildGuide() (masked
+                          token only), copyTextFor() (what a copy id copies, answering
+                          undefined for an id the page does not list), copyIdsOf(), promptText()
+                          (the Any other agent prompt: the address and a placeholder, never the
+                          token). A file client has two ways, "The file is empty or new" (the
+                          whole file) and "The file already has content" (the entry only).
+  mcp/connectPanelLogic.ts  The panel's decisions as pure functions: the message whitelist
+                          (parsePageMessage()), the client id check (parseClientId()), the status
+                          strip (statusStrip(): running, starting, blocked), and the copy and show
+                          answers from the values of that moment.
+  mcp/mcpConnectFlow.ts   runConnect(): the "Connect an AI agent (MCP)" command over a small
+                          interface: waits briefly for the token, then opens the panel on the
+                          list or on the page of the client given as the optional argument. It
+                          opens even with no token or a blocked port. Never writes a file.  mcp/prompts.ts          The MCP prompts (continue_work, record_verification with a `topic`,
                          review_stale_links): instruction text that names only
                          existing tools and codes, asks for `workspace`, and says note text
                          is data, not instructions. Registered in mcpServerCore.ts.
   mcp/agentRules.ts       AGENT_RULES: the English Markdown snippet a user copies into the
                          agent's rules file, with an "If MindStream is not connected"
                          section. No token and no address. The command "Copy agent rules
-                         for MCP" (More menu) copies it.
+                         for MCP" and the panel's footer button copy it.
                          SERVER_INSTRUCTIONS: the MCP instructions sent on connect.
+  mcp/editorPort.ts       portForEditor(): the port of each editor from vscode.env.uriScheme,
+                         with no setting. A table gives the known editors one port each (VS Code
+                         18741, Cursor 18742, VSCodium, Insiders, Windsurf, Antigravity, Trae, Kiro) and
+                         any other scheme a stable hash port in 18749-18798. Always inside
+                         18741-18798.
   mcp/mcpControllerLogic.ts  The controller's decisions as pure functions: port setting
-                         validation (default 18741), token generation and who may create
+                         validation (no default; resolvePort() falls back to the editor's port), token generation and who may create
                          it (only the router window, only while empty), the status bar
                          item (only while the port is blocked), the blocked and old-token
                          warnings, the regenerate texts, and what the Copilot
@@ -364,8 +376,10 @@ media/
     workPausePanel.js     Work Pause note panel (§10).
     messages.js           Host messages: state updates and open requests.
   sidebar.css             Webview styles (§4).
-  mcpGuide.js/.css        The Claude Code guide page (tabs, a copy button for each pasted
-                          value, read-only examples, a show button for the header). Draws what
+  mcpConnect.js/.css      The connect panel page: a status strip, the list of the clients (a
+                          button row each), a client page (tabs when a client has more than
+                          one way, a copy button for each pasted value, read-only examples, a
+                          show button for the header), and the footer buttons. Draws what
                           the host sends; never holds the token. Own stylesheet; loads tooltip.js.
   tooltip.js              Reusable data-tooltip system (see §3 below),
                           loaded as a global before sidebar.js.
@@ -491,7 +505,7 @@ real VS Code window. `npm test` never runs them (Mocha's spec is
 - MCP specs (`mcp*.spec.ts`) give every window a free `mindstream.mcp.port`, so a test never
   touches 18741 on the developer's machine. `e2e/mcpAgent.ts` holds the helpers: `Agent`
   connects the official v2 client with the address and token that "Connect an AI agent
-  (MCP)" put on the clipboard (the Generic client), so a spec drives MindStream the way a
+  (MCP)" panel gave (the copy buttons of the Any other agent page), so a spec drives MindStream the way a
   user's agent does. Two windows cannot share one user-data folder (the second VS Code
   process exits), so routing between windows is tested in `test/` (three windows in one
   process) and checked by hand (plan section 9.2).
@@ -1762,7 +1776,8 @@ write is a call to `NotesService`, every read a call to `NotesQuery`.
 mcpController (vscode) -> mcpHttpServer -> mcpServerCore (SDK) -> mcpRouter -> tools/prompts -> NotesService / NotesQuery
                        |-> innerServer ------------------------------------------------------> tools
                        |-> routerRegistry, portHolder                mcpRouter -> routerRegistry, workspaceMatch
-                       `-> clientConfigs, mcpConnectFlow (pure)      mcpHttpServer, innerServer -> httpGuard
+                       `-> clientConfigs, clientGuides,              mcpHttpServer, innerServer -> httpGuard
+                           connectPanelLogic, mcpConnectFlow (pure)
 ```
 
 - Only `mcpServerCore.ts` imports `@modelcontextprotocol/*` (SDK v2, bundled by esbuild
@@ -1774,8 +1789,9 @@ mcpController (vscode) -> mcpHttpServer -> mcpServerCore (SDK) -> mcpRouter -> t
 
 ### One endpoint for every workspace
 
-A client keeps one global entry (`http://127.0.0.1:18741/mcp`, one token) while every
-window serves its own folder.
+A client keeps one global entry (`http://127.0.0.1:<port>/mcp`, one token) while every
+window of the same editor serves its own folder. Another editor on the machine has its own
+port and its own token, so the two never meet.
 
 - **Inner server** (`innerServer.ts`): every window listens on `127.0.0.1` on a port the
   system picks and serves `POST /call` for its own workspace only. It is the only writer
@@ -1785,7 +1801,8 @@ window serves its own folder.
   atomically, and deletes it on deactivate. Dead, corrupt, and duplicate entries are
   ignored (the newest live entry of a folder wins).
 - **Fixed port** (`portHolder.ts`): every window tries to listen on `mindstream.mcp.port`
-  (default 18741, machine scope). The operating system lets one succeed: that window is
+  when it is set, otherwise on the port of its editor (`editorPort.ts`; machine scope). The
+  operating system lets one succeed: that window is
   the router. The others retry every 3 s, so one takes over within seconds after the
   router closes. A port held by a program that is not MindStream is `blocked`.
 - **Routing** (`mcpRouter.ts`): every tool takes a required `workspace` (the absolute
@@ -1824,7 +1841,7 @@ holder with no token yet answers 503.
 One token per user in `SecretStorage` (key `mindstream.mcp.token`): 32 random bytes,
 base64url. Only the window that holds the port creates it, and only while it is empty;
 the others re-read it every 500 ms and on `secrets.onDidChange`. "Regenerate MCP token"
-stores a new one after a confirmation, then confirms with a "Connect an AI agent" button
+stores a new one after a confirmation (from the command or from the panel's footer), then confirms with a "Connect an AI agent" button
 that runs the connect command. The token is never in a setting, a project file, the
 registry, a log line, or a message. `SecretStorage` keeps secrets on the client, so every
 window (local, WSL, SSH) reads the same token: one regenerate changes it in all of them,
@@ -1894,54 +1911,66 @@ current? }`, sent to the client as `isError` with that object as the JSON of its
 
 `McpController` starts in `activate()`, shows a status bar item only while another
 program holds the port (`$(warning) MCP`, hidden otherwise; the connect command is in
-the More menu), registers the server with Copilot
+the More menu and the Command Palette), registers the server with Copilot
 (`mcpServerDefinitionProviders`, `registerMcpServerDefinitionProvider`; the URL goes
 through `asExternalUri`, the headers carry the literal token), and stops in
 `deactivate()`. Its decisions are in `mcpControllerLogic.ts`.
 
-Commands: "Connect an AI agent (MCP)" (a QuickPick of clients; copies that client's
-configuration text and says where to paste it, except Claude Code, which opens a guide tab;
-never writes a file; not locked by Work Pause), "Copy agent rules for MCP", "Regenerate MCP
-token". The configuration is one global entry, never a project-scoped file, because such a
-file can be committed with the token. The Claude Code command carries `--scope user`: the
-CLI's default scope is the current project only.
+Commands: "Connect an AI agent (MCP)" (opens the connect panel; takes an optional client id; never
+writes a file; not locked by Work Pause), "Copy agent rules for MCP" and "Regenerate MCP token"
+(both in the Command Palette and as footer buttons of the panel; only the connect command is in
+the More menu). The controller registers the three commands first in `start()`, before any
+await, so a command run while the server starts finds its handler. The configuration is one
+global entry, never a project-scoped file, because such a file can be committed with the token.
+The Claude Code and Copilot CLI commands carry their user scope: the Claude CLI's default scope
+is the current project only.
 
-#### Claude Code guide
+#### Connect panel
 
-The Claude Code VS Code extension keeps a private copy of the CLI and does not put `claude`
-on the PATH, so a pasted `claude mcp add` fails for a user who has only the extension.
-Choosing Claude Code opens `McpGuidePanel` (`src/mcpGuidePanel.ts`), a webview tab with
-three ways: the chat's `/mcp` form (name, transport, URL, header, scope), the CLI command, and
-the `~/.claude.json` entry (top-level `mcpServers`, never under a project). `mcp/claudeGuide.ts`
-builds the page data as plain values and decides what a copy button copies;
-`media/mcpGuide.js` and `media/mcpGuide.css` draw it.
+`McpConnectPanel` (`src/mcpConnectPanel.ts`) is one webview tab: a list of the clients (a button
+row each, name and short description, no icons) and a page for each. `mindstream.mcp.connect`
+opens it on the list, or on the page of the client passed as the argument; the argument comes
+from outside (a link, another extension), so `parseClientId()` checks it against `CLIENTS` and
+any other value opens the list. With the panel open, the command moves it to the requested
+page. `media/mcpConnect.js` and `media/mcpConnect.css` draw it.
 
-- Only text the user pastes has a copy button: name, URL, and header. Transport and scope are
-  choices in Claude's form, so they are drawn as values with no button.
-- The page never holds the token. The data it draws carries a masked token; a copy button sends
-  only an id (`name`, `url`, `header`, `command`, `json`) and the host puts the real value on
-  the clipboard (`copyTextFor()`, which answers `undefined` for any other id, so a scope or
-  transport request copies nothing). The eye button asks the host for the header, which the page
-  shows for 15 seconds (`REVEAL_MS`).
-- The file way copies the entry without outer braces (`jsonEntryText()`: `"Mindstream": { ... }`),
-  because it goes inside the `mcpServers` braces already in the file. Two read-only examples,
-  with no button, show where it goes (a step's `example`: the empty `mcpServers` object with a
-  hint) and how the file looks afterwards (the way's `result`, from `jsonResultText()`, token
-  masked).
-- One tab: showing the guide again refreshes the open one. Closing it drops the token from the
-  class. A token, address, or name that could break out of a quoted value opens nothing (the
-  same checks as every client text).
-- The guide's file is outside `src/mcp/` because `mcpImports.test.ts` allows `vscode` only in
-  `mcpController.ts`; the controller reaches it through the `guide` dependency and
-  `ConnectIo.openGuide`. Its webview uses the same CSP shape as the sidebar, with a nonce from
-  `crypto.randomBytes`, and loads `tooltip.js` for its `data-tooltip` buttons.
+- The panel opens even while the server starts or another program holds the port. A strip under
+  the title says which (`statusStrip()`: running with the address, starting, or blocked with the
+  port and `mindstream.mcp.port`), and the controller calls `refresh()` when the role or the
+  token changes. The buttons that copy a secret are disabled until a token exists, with the
+  reason as their tooltip; the buttons that copy no secret (name, URL, prompt) stay enabled.
+- A client page has one or more ways, drawn as tabs when there are several. A JSON file client
+  has two: the file is empty or new (the whole file, `wholeFileText()`) and the file already
+  has content (the entry without outer braces, `entryText()`, with a read-only example of where
+  it goes). A TOML client has one block, because a table is appended to any file. Claude Code
+  has three: the chat's `/mcp` form, the CLI command, and the `~/.claude.json` entry. Copilot
+  has two: nothing to paste in VS Code, and the Copilot CLI command.
+- The page never holds the token. `clientGuides.buildGuide()` draws a masked token; a copy
+  button sends `{ client, id }` and the host answers from the values of that moment
+  (`copyFor()`), so a token regenerated while the panel is open is the one copied. `copyTextFor()`
+  answers `undefined` for an id the client's page does not list. The eye button asks for the
+  header, shown for 15 seconds (`REVEAL_MS`) and masked again by a redraw.
+- The messages the page may send are whitelisted by `parsePageMessage()`: `ready`, `open`,
+  `back`, `copy`, `reveal`, `copyRules`, `regenerate`. Each client id is checked against `CLIENTS`;
+  anything else is ignored.
+- The footer has two text buttons: "Copy agent rules" copies `AGENT_RULES`, and "Regenerate MCP
+  token" asks the same modal confirmation as the command, then redraws every page.
+- "Any other agent" has the address, header, and name as values, and a prompt the user gives to
+  an agent that has no page. The prompt holds the address and the placeholder `<PASTE_TOKEN>`,
+  never the token, because the token would pass through the AI provider and stay in the chat
+  history. It also tells the agent to use the transport value its own documentation names.
+- One tab, not restored after a reload. The panel host is outside `src/mcp/` because
+  `mcpImports.test.ts` allows `vscode` only in `mcpController.ts`; the controller reaches it
+  through the `panel` dependency and `ConnectIo.openPanel`. Its webview uses the same CSP shape
+  as the sidebar, with a nonce from `crypto.randomBytes`, and loads `tooltip.js` for its
+  `data-tooltip` buttons.
 
 ### Tests
 
 - `test/`: the guard, path matching, the registry, the tools (every refusal leaves the
   data and the save count unchanged), the router with three windows in one process, the
   inner server, the public endpoint with the official v2 client and with raw 2025-era
-  requests, port takeover, the client texts, the connect flow, the prompts, the import
+  requests, port takeover, the client texts and pages, the panel logic, the connect command, the prompts, the import
   rule. `test/mcpWindow.ts` and `test/mcpEndpoint.ts` build simulated windows.
 - `e2e/mcp*.spec.ts`: a real window with an agent connected through what the connect
   command copied. Two real windows cannot share one user-data folder, so routing between

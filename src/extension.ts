@@ -28,7 +28,7 @@ import { normalizeTabCloseBehavior } from "./noteFormSettings";
 import { WORK_PAUSE_CONTEXT_KEY, guardWhenWorkPaused } from "./workPause";
 import { resolveWorkspaceFolder } from "./workspaceFolder";
 import { McpController } from "./mcp/mcpController";
-import { McpGuidePanel } from "./mcpGuidePanel";
+import { McpConnectPanel } from "./mcpConnectPanel";
 import { NotesQuery } from "./mcp/notesQuery";
 
 /** Milliseconds to coalesce bursts of filesystem-watcher events (e.g. the
@@ -209,15 +209,20 @@ export function activate(context: vscode.ExtensionContext): void {
   registerLinkTracking(context, folder, linkTracker, () => sidebar?.refresh());
 
   // Agents reach the notes through MCP, always on, with no user action. A failure here never stops the window from working.
-  const mcpGuide = new McpGuidePanel(context.extensionUri);
-  context.subscriptions.push(mcpGuide);
+  // The panel reads the controller at every copy, so the controller is created after it and looked up through `mcp`.
+  const mcpPanel = new McpConnectPanel(context.extensionUri, {
+    current: () => mcp?.currentValues() ?? { url: "", token: "", serverName: "mindstream", role: undefined, port: 0 },
+    copyRules: async () => void (await mcp?.copyAgentRules()),
+    regenerateToken: async () => void (await mcp?.regenerateToken()),
+  });
+  context.subscriptions.push(mcpPanel);
   mcp = new McpController({
     context,
     folder,
     notes,
     query: new NotesQuery({ storage, items, types, categories, workPause, links: linkTracker, files: linkFiles, priorityEnabled: notesPriorityEnabled }),
     output: outputChannel,
-    guide: mcpGuide,
+    panel: mcpPanel,
   });
   context.subscriptions.push(mcp);
   mcp.start().catch((err: unknown) => outputChannel.appendLine(`[mcp] could not start: ${err instanceof Error ? err.message : String(err)}`));

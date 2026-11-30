@@ -6,8 +6,8 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
-import { buildClientConfig } from "../src/mcp/clientConfigs";
-import { CLIENTS, COPILOT_AUTOMATIC_MESSAGE, ClientId } from "../src/mcp/clientList";
+import { buildClientConfig, entryText, wholeFileText } from "../src/mcp/clientConfigs";
+import { CLIENTS, ClientId } from "../src/mcp/clientList";
 import { endpointUrl } from "../src/mcp/mcpControllerLogic";
 
 const URL_TEXT = endpointUrl(18741);
@@ -15,26 +15,31 @@ const TOKEN = "Zk3-test_token-not-a-real-secret-0123456789";
 const HEADER = `Bearer ${TOKEN}`;
 
 const build = (client: ClientId) => buildClientConfig(client, { url: URL_TEXT, token: TOKEN, serverName: "mindstream" });
-const parse = (client: ClientId) => JSON.parse(build(client).text) as Record<string, Record<string, Record<string, unknown>>>;
+/** The entry of a client as an object: its text has no outer braces, so it is wrapped to be parsed. */
+const entry = (client: ClientId) => (JSON.parse(`{${build(client).text}}`) as Record<string, Record<string, unknown>>).mindstream;
 
 describe("the client list", () => {
-  it("lists every client once, Copilot first and described as automatic", () => {
+  it("lists every client once, Copilot first and Any other agent last", () => {
     const ids = CLIENTS.map((c) => c.id);
     assert.strictEqual(new Set(ids).size, ids.length);
-    assert.deepStrictEqual([...ids].sort(), ["claude-code", "cline", "codex", "copilot", "cursor", "gemini", "generic", "zed"]);
+    assert.deepStrictEqual([...ids].sort(), ["antigravity", "claude-code", "cline", "codex", "copilot", "cursor", "kilo", "other", "vibe", "zoo"]);
     assert.strictEqual(ids[0], "copilot");
+    assert.strictEqual(ids[ids.length - 1], "other");
     assert.strictEqual(CLIENTS[0].description, "Automatic in VS Code");
   });
 
-  it("explains that Copilot needs nothing pasted", () => {
-    assert.ok(COPILOT_AUTOMATIC_MESSAGE.includes("nothing needs to be pasted"));
+  it("does not list a client that was removed", () => {
+    for (const gone of ["zed", "gemini", "generic"]) {
+      assert.ok(!CLIENTS.some((c) => (c.id as string) === gone), gone);
+    }
   });
 });
 
 describe("buildClientConfig: the text of each client", () => {
-  it("Copilot CLI: mcpServers with type http, the url and the bearer header", () => {
-    assert.deepStrictEqual(parse("copilot").mcpServers.mindstream, { type: "http", url: URL_TEXT, headers: { Authorization: HEADER } });
-    assert.strictEqual(build("copilot").language, "json");
+  it("Copilot CLI: the add command with --transport http and the header", () => {
+    const config = build("copilot");
+    assert.strictEqual(config.language, "shell");
+    assert.strictEqual(config.text, `copilot mcp add --transport http --header "Authorization: ${HEADER}" mindstream ${URL_TEXT}`);
   });
 
   it("Claude Code: a command with --transport http, --scope user, the url, and the header", () => {
@@ -49,19 +54,35 @@ describe("buildClientConfig: the text of each client", () => {
     assert.ok(where.includes("does not add claude to your PATH"));
     assert.ok(where.includes("standalone Claude Code CLI"));
     assert.ok(where.includes("/mcp"));
-    assert.ok(!where.includes("any terminal"));
   });
 
-  it("Cursor: mcpServers with the url and headers, and no type", () => {
-    assert.deepStrictEqual(parse("cursor").mcpServers.mindstream, { url: URL_TEXT, headers: { Authorization: HEADER } });
+  it("Cursor: the url and headers, and no type", () => {
+    assert.deepStrictEqual(entry("cursor"), { url: URL_TEXT, headers: { Authorization: HEADER } });
   });
 
-  it("Cline: one entry with type streamableHttp (a missing type means the legacy SSE), to put inside mcpServers", () => {
-    const config = build("cline");
-    const entry = (JSON.parse(`{${config.text}}`) as { mindstream: Record<string, unknown> }).mindstream;
-    assert.deepStrictEqual(entry, { type: "streamableHttp", url: URL_TEXT, headers: { Authorization: HEADER }, disabled: false, autoApprove: [] });
-    assert.ok(config.text.trimStart().startsWith('"mindstream"'), "an entry, never a whole file");
-    assert.ok(config.where.includes("inside the existing mcpServers object"));
+  it("Cline: type streamableHttp (a missing type means the legacy SSE)", () => {
+    assert.deepStrictEqual(entry("cline"), { type: "streamableHttp", url: URL_TEXT, headers: { Authorization: HEADER }, disabled: false, autoApprove: [] });
+  });
+
+  it("Kilo Code: type remote (the usual values are refused), url and headers", () => {
+    assert.deepStrictEqual(entry("kilo"), { type: "remote", url: URL_TEXT, headers: { Authorization: HEADER } });
+  });
+
+  it("Zoo Code: type streamable-http (not streamableHttp)", () => {
+    assert.deepStrictEqual(entry("zoo"), { type: "streamable-http", url: URL_TEXT, headers: { Authorization: HEADER }, disabled: false, alwaysAllow: [] });
+  });
+
+  it("Google Antigravity: url (not serverUrl) and headers", () => {
+    const value = entry("antigravity");
+    assert.deepStrictEqual(value, { url: URL_TEXT, headers: { Authorization: HEADER } });
+    assert.strictEqual("serverUrl" in value, false);
+  });
+
+  it("every JSON entry has no outer braces: it starts at the name", () => {
+    for (const id of ["cursor", "cline", "kilo", "zoo", "antigravity"] as ClientId[]) {
+      const { text } = build(id);
+      assert.ok(text.startsWith('"mindstream": {') && text.endsWith("}"), id);
+    }
   });
 
   it("Codex: a TOML table with url and http_headers, line by line", () => {
@@ -70,19 +91,39 @@ describe("buildClientConfig: the text of each client", () => {
     assert.deepStrictEqual(config.text.split("\n"), ["[mcp_servers.mindstream]", `url = "${URL_TEXT}"`, `http_headers = { "Authorization" = "${HEADER}" }`]);
   });
 
-  it("Zed: context_servers with the url and headers", () => {
-    assert.deepStrictEqual(parse("zed").context_servers.mindstream, { url: URL_TEXT, headers: { Authorization: HEADER } });
+  it("Mistral Vibe: [[mcp_servers]] with streamable-http and a headers table, and no tool permission", () => {
+    const config = build("vibe");
+    assert.strictEqual(config.language, "toml");
+    assert.deepStrictEqual(config.text.split("\n"), [
+      "[[mcp_servers]]",
+      'name = "mindstream"',
+      'transport = "streamable-http"',
+      `url = "${URL_TEXT}"`,
+      "",
+      "[mcp_servers.headers]",
+      `Authorization = "${HEADER}"`,
+    ]);
+    assert.ok(!config.text.includes("permission") && !config.text.includes("[tools"));
   });
 
-  it("Gemini CLI: mcpServers with httpUrl (not url) and headers", () => {
-    const entry = parse("gemini").mcpServers.mindstream;
-    assert.deepStrictEqual(entry, { httpUrl: URL_TEXT, headers: { Authorization: HEADER } });
-    assert.strictEqual("url" in entry, false);
-  });
-
-  it("Generic: the address and the exact header", () => {
-    const config = build("generic");
+  it("Any other agent: the address and the exact header", () => {
+    const config = build("other");
     assert.strictEqual(config.language, "text");
     assert.deepStrictEqual(config.text.split("\n"), [`URL: ${URL_TEXT}`, `Header: Authorization: ${HEADER}`]);
+  });
+});
+
+describe("entryText and wholeFileText", () => {
+  it("an entry joins another entry by a comma and the file stays valid", () => {
+    const other = '"other": { "url": "http://x" }';
+    const file = JSON.parse(`{ "mcpServers": { ${other}, ${build("cursor").text} } }`) as { mcpServers: Record<string, unknown> };
+    assert.deepStrictEqual(Object.keys(file.mcpServers), ["other", "mindstream"]);
+  });
+
+  it("a whole file is valid JSON holding the same entry under the given key", () => {
+    const body = { url: URL_TEXT, headers: { Authorization: HEADER } };
+    const file = JSON.parse(wholeFileText("mcpServers", "mindstream", body)) as Record<string, Record<string, unknown>>;
+    assert.deepStrictEqual(file, { mcpServers: { mindstream: body } });
+    assert.deepStrictEqual(JSON.parse(`{${entryText("mindstream", body)}}`), { mindstream: body });
   });
 });

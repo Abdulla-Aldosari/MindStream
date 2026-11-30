@@ -15,10 +15,11 @@ import { createDispatcher } from "./mcpRouter";
 import { createMindStreamMcpHandler, createNodeMcpHandler } from "./mcpServerCore";
 import { PortHold, PortRole, holdFixedPort } from "./portHolder";
 import { RouterRegistry, processExists } from "./routerRegistry";
-import { CLIENTS, COPILOT_AUTOMATIC_MESSAGE } from "./clientList";
-import { runConnect } from "./mcpConnectFlow";
+import { ClientId } from "./clientList";
+import { runConnect, SERVER_NAME } from "./mcpConnectFlow";
 import { AGENT_RULES, AGENT_RULES_COPIED_MESSAGE } from "./agentRules";
 import { currentPlatform } from "./workspaceMatch";
+import { portForEditor } from "./editorPort";
 import {
   BLOCKED_WARNING_DELAY_MS,
   CONNECT_NOW_BUTTON,
@@ -34,7 +35,7 @@ import {
   copilotServers,
   endpointUrl,
   generateToken,
-  portProblem,
+  configuredPortProblem,
   resolvePort,
   shouldCreateToken,
   statusView,
@@ -48,8 +49,8 @@ export interface McpControllerDeps {
   query: NotesQuery;
   /** The existing "MindStream" output channel. */
   output: vscode.OutputChannel;
-  /** Opens the Claude Code guide for a token and address (a tab of its own). */
-  guide: { show(input: { url: string; token: string; serverName: string }): void };
+  /** The connect panel: one tab with the list of the clients and a page for each. */
+  panel: { show(client: ClientId | undefined): void; refresh(): void };
 }
 
 /** The Node handler of the SDK takes structural request types; this adapts it to `http` without a cast. */
@@ -121,7 +122,7 @@ export class McpController implements vscode.Disposable {
 
   /** The fixed port: the setting's value, the same in every window; the default when it is not a valid port. */
   get port(): number {
-    return resolvePort(vscode.workspace.getConfiguration("mindstream").get<unknown>("mcp.port"));
+    return resolvePort(vscode.workspace.getConfiguration("mindstream").get<unknown>("mcp.port"), portForEditor(vscode.env.uriScheme));
   }
 
   /** The token, or an empty text until the window that holds the port has created it. */
@@ -154,6 +155,12 @@ export class McpController implements vscode.Disposable {
   /** Starts everything: the inner server, the registry entry, the token, the port, and the Copilot registration. */
   async start(): Promise<void> {
     const { context, folder } = this.deps;
+    // The commands are registered first, before any await: a command run while the server is still starting must find a handler. The panel opens anyway and its strip says "starting".
+    this.disposables.push(
+      vscode.commands.registerCommand("mindstream.mcp.regenerateToken", () => this.regenerateToken()),
+      vscode.commands.registerCommand("mindstream.mcp.connect", (client?: unknown) => this.connect(client)),
+      vscode.commands.registerCommand("mindstream.mcp.copyRules", () => this.copyAgentRules())
+    );
     this.registry.watch();
     const innerPort = await this.inner.start();
     this.registry.register(folder.uri.fsPath, innerPort);
@@ -174,16 +181,13 @@ export class McpController implements vscode.Disposable {
         if (event.affectsConfiguration("mindstream.mcp.port")) {
           void this.restartHold();
         }
-      }),
-      vscode.commands.registerCommand("mindstream.mcp.regenerateToken", () => this.regenerateToken()),
-      vscode.commands.registerCommand("mindstream.mcp.connect", () => this.connect()),
-      vscode.commands.registerCommand("mindstream.mcp.copyRules", () => this.copyAgentRules())
+      })
     );
     this.refreshStatus();
   }
 
   private beginHold(): void {
-    const problem = portProblem(vscode.workspace.getConfiguration("mindstream").get<unknown>("mcp.port"));
+    const problem = configuredPortProblem(vscode.workspace.getConfiguration("mindstream").get<unknown>("mcp.port"));
     if (problem) {
       this.log(`${problem}; using ${this.port}`);
     }
@@ -215,6 +219,7 @@ export class McpController implements vscode.Disposable {
       this.warnBlockedLater(port);
     }
     this.refreshStatus();
+    this.deps.panel.refresh();
   }
 
   /** Creates the token when this is the router window and none exists; otherwise reads the stored one. */
@@ -229,11 +234,13 @@ export class McpController implements vscode.Disposable {
       this.token = stored ?? "";
     }
     this.definitionsChanged.fire();
+    this.deps.panel.refresh();
   }
 
   private async readToken(): Promise<void> {
     this.token = (await this.deps.context.secrets.get(TOKEN_SECRET_KEY)) ?? "";
     this.definitionsChanged.fire();
+    this.deps.panel.refresh();
   }
 
   /** A window that is not the router re-reads an empty token until the router window has created it. */
@@ -251,11 +258,16 @@ export class McpController implements vscode.Disposable {
     this.tokenTimer = setTimeout(() => void tick(), TOKEN_WAIT_MS);
   }
 
-  /** "Connect an AI agent (MCP)": picks a client and copies its configuration. It never writes a file, and a read does not need work to be running. */
-  private connect(): Promise<string | undefined> {
+  /** What the connect panel reads at every copy and every redraw: the values now, never a snapshot. */
+  currentValues(): { url: string; token: string; serverName: string; role: PortRole | undefined; port: number } {
+    return { url: this.url, token: this.token, serverName: SERVER_NAME, role: this.role, port: this.port };
+  }
+
+  /** "Connect an AI agent (MCP)": opens the panel, on the list or on the page of a client. It never writes a file, and a read does not need work to be running. */
+  private connect(client?: unknown): Promise<void> {
     return runConnect(
       {
-        state: () => ({ token: this.token, role: this.role, port: this.port, url: this.url }),
+        token: () => this.token,
         waitForToken: async () => {
           for (let waited = 0; !this.token && waited < CONNECT_TOKEN_WAIT_MS; waited += TOKEN_WAIT_MS) {
             await new Promise((resolve) => setTimeout(resolve, TOKEN_WAIT_MS));
@@ -263,31 +275,20 @@ export class McpController implements vscode.Disposable {
           }
           return this.token;
         },
-        pickClient: async (clients) =>
-          (
-            await vscode.window.showQuickPick(
-              clients.map((c) => ({ label: c.label, description: c.description, id: c.id })),
-              { title: "Connect an AI agent (MCP)", placeHolder: "Which agent do you use?" }
-            )
-          )?.id,
-        copy: (text) => Promise.resolve(vscode.env.clipboard.writeText(text)),
-        openGuide: async (input) => this.deps.guide.show(input),
-        info: async (message, ...buttons) => vscode.window.showInformationMessage(message, ...buttons),
-        warn: async (message, ...buttons) => vscode.window.showWarningMessage(message, ...buttons),
+        openPanel: (id) => this.deps.panel.show(id),
       },
-      CLIENTS,
-      COPILOT_AUTOMATIC_MESSAGE
+      client
     );
   }
 
   /** Copies the rules snippet for the agent's rules file. It carries no token and no address, so it is the same for every project. */
-  private async copyAgentRules(): Promise<void> {
+  async copyAgentRules(): Promise<void> {
     await vscode.env.clipboard.writeText(AGENT_RULES);
     void vscode.window.showInformationMessage(AGENT_RULES_COPIED_MESSAGE);
   }
 
   /** Replaces the token; every configured client then gets 401 until its entry is updated. */
-  private async regenerateToken(): Promise<void> {
+  async regenerateToken(): Promise<void> {
     const choice = await vscode.window.showWarningMessage(REGENERATE_CONFIRMATION, { modal: true }, "Regenerate");
     if (choice !== "Regenerate") {
       return;

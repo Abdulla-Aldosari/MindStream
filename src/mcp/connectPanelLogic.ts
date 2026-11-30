@@ -1,0 +1,126 @@
+/*-------------------------------------------------
+ * MindStream — VS Code Extension
+ * Copyright (c) 2026 Abdulla Aldosari
+ * Licensed under MIT
+ * See LICENSE in the project root for details.
+ *-------------------------------------------------*/
+
+import { CLIENTS, ClientId } from "./clientList";
+import { ClientGuide, GuideInput, buildGuide, copyTextFor, headerText } from "./clientGuides";
+import { PortRole } from "./portHolder";
+
+/**
+ * The decisions of the connect panel as pure functions (no `vscode` import), so
+ * the message whitelist, the status strip, and the copy rules are unit-tested.
+ * The page never holds the token: it asks for a copy by id, and the host
+ * answers from the values it reads at that moment.
+ */
+
+/** What the host sends to the page. */
+export type HostMessage =
+  | { type: "list"; clients: { id: ClientId; label: string; description: string }[] }
+  | { type: "client"; guide: ClientGuide }
+  | { type: "status"; status: StatusStrip }
+  | { type: "copied"; id: string }
+  | { type: "revealed"; header: string; ms: number };
+
+/** What the page may send. Anything else is ignored. */
+export type PageMessage =
+  | { type: "ready" }
+  | { type: "open"; client: ClientId }
+  | { type: "back" }
+  | { type: "copy"; client: ClientId; id: string }
+  | { type: "reveal"; client: ClientId }
+  | { type: "copyRules" }
+  | { type: "regenerate" };
+
+/** The three states of the strip at the top of the list. */
+export type StatusStrip = { state: "running"; message: string } | { state: "starting"; message: string } | { state: "blocked"; message: string };
+
+/** How long the shown header stays visible before the page hides it again. */
+export const REVEAL_MS = 15_000;
+
+/** The client id of a value that came from outside (a command argument, a page message), or `undefined`. */
+export function parseClientId(value: unknown): ClientId | undefined {
+  return typeof value === "string" ? CLIENTS.find((c) => c.id === value)?.id : undefined;
+}
+
+/** A page message, or `undefined` for anything that is not exactly one the page may send. */
+export function parsePageMessage(value: unknown): PageMessage | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const m = value as Record<string, unknown>;
+  switch (m.type) {
+    case "ready":
+    case "back":
+    case "copyRules":
+    case "regenerate":
+      return { type: m.type };
+    case "open": {
+      const client = parseClientId(m.client);
+      return client ? { type: "open", client } : undefined;
+    }
+    case "reveal": {
+      const client = parseClientId(m.client);
+      return client ? { type: "reveal", client } : undefined;
+    }
+    case "copy": {
+      const client = parseClientId(m.client);
+      return client && typeof m.id === "string" ? { type: "copy", client, id: m.id } : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** The state of the strip. It only reads the role, the token, and the port; its sentences have one source here. */
+export function statusStrip(role: PortRole | undefined, token: string, url: string, port: number): StatusStrip {
+  if (role === "blocked") {
+    return { state: "blocked", message: `Port ${port} is used by another program. Set mindstream.mcp.port to a free port.` };
+  }
+  if (!token) {
+    return { state: "starting", message: "Starting... the copy buttons work in a few seconds." };
+  }
+  return { state: "running", message: `Running on ${url}` };
+}
+
+/** The list the page draws: the id, the label, and the short description of each client. */
+export function listMessage(): HostMessage {
+  return { type: "list", clients: CLIENTS.map((c) => ({ id: c.id, label: c.label, description: c.description })) };
+}
+
+/** What the host knows at this moment. A copy reads it every time, so a regenerated token is never copied stale. */
+export interface Current {
+  url: string;
+  token: string;
+  serverName: string;
+}
+
+/** The page of a client for the values now. With no token the page is built with a placeholder, and its copy buttons stay disabled. */
+export function clientMessage(client: ClientId, current: Current): HostMessage {
+  return { type: "client", guide: buildGuide(client, forDrawing(current)) };
+}
+
+/** A token that is never real, so a page built before the token exists still draws a mask. */
+const NO_TOKEN_STAND_IN = "no-token-yet";
+
+function forDrawing(current: Current): GuideInput {
+  return { url: current.url, token: current.token || NO_TOKEN_STAND_IN, serverName: current.serverName };
+}
+
+/** What a copy button puts on the clipboard, or `undefined` when there is no token or the id is not one of the page. */
+export function copyFor(client: ClientId, id: unknown, current: Current): string | undefined {
+  if (!current.token) {
+    return undefined;
+  }
+  return copyTextFor(client, id, current);
+}
+
+/** The header the eye button shows, or `undefined` when there is no token. */
+export function revealFor(client: ClientId, current: Current): string | undefined {
+  if (!current.token || !CLIENTS.some((c) => c.id === client)) {
+    return undefined;
+  }
+  return headerText(current.token);
+}

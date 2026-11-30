@@ -25,7 +25,7 @@ Changes take effect at once; the panel does not need to be reopened.
 | [`mindstream.priority.style`](#priority-style)                         | `chip`  | User and Workspace |
 | [`mindstream.descriptionTab.onClose`](#description-tab-close-behavior) | `keep`  | User and Workspace |
 | [`mindstream.noteForm.onCloseWithChanges`](#note-form-close-behavior)  | `ask`   | User and Workspace |
-| [`mindstream.mcp.port`](#mcp-port)                                     | `18741` | Machine            |
+| [`mindstream.mcp.port`](#mcp-port)                                     | (none)  | Machine            |
 
 Also see [Preferences that are not settings](#preferences-that-are-not-settings).
 
@@ -151,21 +151,27 @@ open. A form you did not change always closes at once.
 
 ## MCP port
 
-`mindstream.mcp.port` · `integer` from 1024 to 65535 · default `18741` · Machine
+`mindstream.mcp.port` · `integer` from 1024 to 65535 · no default · Machine
 
-Advanced. The one local port that AI agents connect to,
+Advanced. The local port that AI agents connect to,
 `http://127.0.0.1:<port>/mcp`. See
 [Use MindStream with AI Agents (MCP)](../README.md#use-mindstream-with-ai-agents-mcp).
 
-- Change it only when another program already uses port 18741; MindStream then
-  shows `$(warning) MCP` in the status bar.
-- It is a machine setting: one value for every VS Code window on the computer,
-  so all windows agree on the same port. A remote machine (WSL, SSH) has its
-  own value.
+- Leave it empty. Each editor then uses its own port, so two editors on one
+  computer (for example VS Code and Cursor) never share one: VS Code `18741`,
+  Cursor `18742`, VSCodium `18743`, VS Code Insiders `18744`, Windsurf `18745`,
+  Antigravity `18746`, Trae `18747`, Kiro `18748`, and any other editor a stable
+  port from `18749` to `18798`.
+- Set it only when another program already uses the port of your editor;
+  MindStream then shows `$(warning) MCP` in the status bar. A port you set is
+  used as it is, even outside that range.
+- It is a machine setting: one value for every window of the same editor on the
+  computer, so all its windows agree on the same port. A remote machine (WSL,
+  SSH) has its own value.
 
 > [!IMPORTANT]
-> After changing the port, run **MindStream: Connect an AI agent (MCP)** and
-> paste the new entry into every agent: their entries still hold the old port.
+> After changing the port, open **MindStream: Connect an AI agent (MCP)** and
+> copy the entry again for every agent: their entries still hold the old port.
 
 ```json
 {

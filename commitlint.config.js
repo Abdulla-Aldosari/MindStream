@@ -53,8 +53,8 @@ const baseScopes = [
 
   [
     "mcp",
-    "MCP server for AI agents: read layer, tools, prompts, workspace router, HTTP transport and its security checks, client configuration, the extension controller, and the Claude Code guide tab (its host class and its page under media/mcpGuide.*)",
-    ["src/mcp/", "src/mcpGuidePanel.ts", "media/mcpGuide.js", "media/mcpGuide.css"],
+    "MCP server for AI agents: read layer, tools, prompts, workspace router, HTTP transport and its security checks, client configuration, the extension controller, and the connect panel (its host class and its page under media/mcpConnect.*)",
+    ["src/mcp/", "src/mcpConnectPanel.ts", "media/mcpConnect.js", "media/mcpConnect.css"],
   ],
 
   // Tests, docs, and assets

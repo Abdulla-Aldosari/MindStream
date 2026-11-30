@@ -54,11 +54,11 @@ describe("buildClientConfig: what every text has in common", () => {
     }
   });
 
-  it("uses the server name given, except the generic text, which is only an address and a header", () => {
-    for (const id of all.filter((client) => client !== "generic")) {
+  it("uses the server name given, except the Any other agent text, which is only an address and a header", () => {
+    for (const id of all.filter((client) => client !== "other")) {
       assert.ok(buildClientConfig(id, { ...INPUT, serverName: "notes-memory" }).text.includes("notes-memory"), id);
     }
-    assert.ok(!buildClientConfig("generic", { ...INPUT, serverName: "notes-memory" }).text.includes("notes-memory"));
+    assert.ok(!buildClientConfig("other", { ...INPUT, serverName: "notes-memory" }).text.includes("notes-memory"));
   });
 });
 

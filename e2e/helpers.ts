@@ -187,7 +187,7 @@ export async function sidebarFrame(page: Page, timeoutMs = 30_000): Promise<Fram
   throw new Error("The MindStream sidebar did not appear.");
 }
 
-/** The frame of the Claude Code guide tab, once its page has been drawn. */
+/** The frame of the connect panel tab, once its page has been drawn. */
 export async function guideFrame(page: Page, timeoutMs = 30_000): Promise<Frame> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -203,7 +203,7 @@ export async function guideFrame(page: Page, timeoutMs = 30_000): Promise<Frame>
     }
     await page.waitForTimeout(250);
   }
-  throw new Error("The Claude Code guide did not appear.");
+  throw new Error("The connect panel did not appear.");
 }
 
 /** Opens the sidebar and returns its frame. */
