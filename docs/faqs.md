@@ -265,9 +265,9 @@ and each copy button asks MindStream to copy the real value at that moment, so
 the token is never stored in the page. After **Regenerate MCP token**, the next
 copy is the new token.
 
-<!-- asset: mcp-token-eye.png -->
+<!-- asset: mcp-token-eye.gif -->
 
-![The Headers row masked, and shown after the eye button](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![The Headers row masked, shown after the eye button, and hidden again after 15 seconds](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/mcp-token-eye.gif)
 
 ### What if the panel says the server is starting or the port is used?
 
