@@ -243,7 +243,7 @@ stopped and what comes next. When you come back, it is the first thing you see.
 
 <!-- asset: mcp-agent.gif -->
 
-![You ask your AI agent to record a note, it suggests one, and the note appears in the sidebar linked to the line](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![You ask your AI agent to record a note, it suggests one, and the note appears in the sidebar linked to the line](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/mcp-agent.gif)
 
 These are your notes. Your coding agent can read and edit them too, but only
 when you ask. It never reads, writes, or moves a note on its own.
