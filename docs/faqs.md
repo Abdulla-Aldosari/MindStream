@@ -105,7 +105,7 @@ note to this line**. The file must be inside the project folder. See
 
 <!-- asset: link-badge-states.png -->
 
-![A code link badge in its changed and missing states](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![A code link badge in its changed and missing states](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/link-badge-states.png)
 
 - **Changed:** the linked code was edited or removed, so MindStream could not
   find it again. The badge keeps the last known position and warns you.
