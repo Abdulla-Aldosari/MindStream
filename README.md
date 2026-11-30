@@ -266,7 +266,7 @@ runs. Setup takes one command; see
 
 <!-- asset: priority-styles.png -->
 
-![The four priority display styles: dot, edge stripe, chip, and type-badge stripe](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![The four priority display styles: dot, edge stripe, chip, and type-badge stripe](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/priority-styles.png)
 
 Give each note a priority: **Critical**, **High**, **Medium**, or **Low** (new
 notes start at Low). Choose how it is shown on cards: a dot before the title, a
