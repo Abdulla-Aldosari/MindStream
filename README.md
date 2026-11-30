@@ -264,19 +264,36 @@ runs. Setup takes one command; see
 
 ## Priority Levels
 
+### Choose how it looks
+
 <!-- asset: priority-styles.png -->
 
 ![The four priority display styles: dot, edge stripe, chip, and type-badge stripe](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/priority-styles.png)
 
 Give each note a priority: **Critical**, **High**, **Medium**, or **Low** (new
-notes start at Low). Choose how it is shown on cards: a dot before the title, a
-stripe on the card edge, a chip next to the status, or a stripe on the type
-badge. Sort or group by priority from the **View** menu, or hide the levels you
-do not want to see.
+notes start at Low). Sort or group by priority from the **View** menu, or hide
+the levels you do not want to see.
+
+### Priority style setting
+
+How a priority is shown on a card is the
+[`mindstream.priority.style`](docs/settings.md#priority-style) setting. Open
+**Settings**, search for `mindstream.priority.style`, and pick one of the four
+styles (the default is `chip`):
+
+| Value        | How a card shows its priority                   |
+| ------------ | ----------------------------------------------- |
+| `dot`        | A colored dot before the title.                 |
+| `stripe`     | A colored stripe on the edge of the card.       |
+| `chip`       | A dot and the priority name next to the status. |
+| `typeStripe` | A colored stripe on the edge of the type badge. |
+
+The cards redraw as soon as you change it, with no reload.
 
 > [!TIP]
-> Not using priorities? Set [Priority style](docs/settings.md#priority-style)
-> to `off`. Saved priorities are kept and come back when you turn it on again.
+> Not using priorities? Set `mindstream.priority.style` to `off`. Saved
+> priorities are kept and come back when you choose a style again. See
+> [Priority style](docs/settings.md#priority-style).
 
 ## Description in an Editor Tab
 
