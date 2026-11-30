@@ -139,7 +139,7 @@ back. See [Work Pause Note](../README.md#work-pause-note).
 
 <!-- asset: work-pause-locked.png -->
 
-![The locked panel showing the Work Pause note with its Resume work button](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/coming-soon-image-pending.png)
+![The locked panel showing the Work Pause note with its Resume work button](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/work-pause-locked.png)
 
 Use one of these:
 
