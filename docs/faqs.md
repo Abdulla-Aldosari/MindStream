@@ -57,7 +57,7 @@ used.
 ### How do I mark a note as canceled?
 
 `Ctrl+Shift+Click` (`Cmd+Shift+Click` on macOS) its status badge. Do it again to
-return it to **None**. Canceled is kept out of the normal click cycle so it is
+return it to **Pending**. Canceled is kept out of the normal click cycle so it is
 never set by accident. See
 [Statuses and Archive](../README.md#statuses-and-archive).
 

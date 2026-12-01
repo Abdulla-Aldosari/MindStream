@@ -50,9 +50,9 @@ describe("toNoteSummary", () => {
     assert.deepStrictEqual(s.category, { id: "gone2", label: "(Deleted category)" });
   });
 
-  it("counts done tasks, and reports the outcome times and link state", () => {
-    const s = toNoteSummary(note({ priority: "high", status: "done", completedAt: "d", tasks: twoTasks, link }), types, categories);
-    assert.deepStrictEqual(s.tasks, { done: 1, total: 2 });
+  it("counts completed tasks, and reports the outcome times and link state", () => {
+    const s = toNoteSummary(note({ priority: "high", status: "completed", completedAt: "d", tasks: twoTasks, link }), types, categories);
+    assert.deepStrictEqual(s.tasks, { completed: 1, total: 2 });
     assert.strictEqual(s.priority, "high");
     assert.strictEqual(s.completedAt, "d");
     assert.strictEqual(s.linkState, "changed");

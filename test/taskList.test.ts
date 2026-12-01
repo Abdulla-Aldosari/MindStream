@@ -12,7 +12,7 @@ type Task = { title: string; completed: boolean };
 
 const TaskList = require("../media/taskList.js") as {
   isTaskGroup(item: unknown): boolean;
-  progress(tasks: unknown): { done: number; total: number; percent: number };
+  progress(tasks: unknown): { completed: number; total: number; percent: number };
   move<T>(list: T[], from: number, to: number): T[];
   focusAvailable(count: unknown): boolean;
   FOCUS_MIN_TASKS: number;
@@ -32,22 +32,22 @@ describe("TaskList.isTaskGroup", () => {
 
 describe("TaskList.progress", () => {
   it("is zero for no tasks", () => {
-    assert.deepStrictEqual(TaskList.progress([]), { done: 0, total: 0, percent: 0 });
-    assert.deepStrictEqual(TaskList.progress(undefined), { done: 0, total: 0, percent: 0 });
+    assert.deepStrictEqual(TaskList.progress([]), { completed: 0, total: 0, percent: 0 });
+    assert.deepStrictEqual(TaskList.progress(undefined), { completed: 0, total: 0, percent: 0 });
   });
 
   it("counts completed tasks whatever their order", () => {
-    assert.deepStrictEqual(TaskList.progress([t("A"), t("B"), t("C", true)]), { done: 1, total: 3, percent: 33 });
-    assert.deepStrictEqual(TaskList.progress([t("A", true), t("B"), t("C")]), { done: 1, total: 3, percent: 33 });
+    assert.deepStrictEqual(TaskList.progress([t("A"), t("B"), t("C", true)]), { completed: 1, total: 3, percent: 33 });
+    assert.deepStrictEqual(TaskList.progress([t("A", true), t("B"), t("C")]), { completed: 1, total: 3, percent: 33 });
   });
 
-  it("rounds the percentage and reaches 100 when all are done", () => {
+  it("rounds the percentage and reaches 100 when all are completed", () => {
     assert.strictEqual(TaskList.progress([t("A", true), t("B", true), t("C")]).percent, 67);
     assert.strictEqual(TaskList.progress([t("A", true), t("B", true)]).percent, 100);
   });
 
   it("counts only completed === true", () => {
-    assert.strictEqual(TaskList.progress([{ title: "A", completed: "yes" }, null]).done, 0);
+    assert.strictEqual(TaskList.progress([{ title: "A", completed: "yes" }, null]).completed, 0);
   });
 });
 

@@ -21,7 +21,7 @@ test("notes from the data file are shown as cards with their status", async ({ l
     data: buildData([
       { title: "Fix login redirect", status: "in-progress", priority: "critical" },
       { title: "Write release notes", description: "Before the next tag", priority: "low" },
-      { title: "Refactor storage", status: "done" },
+      { title: "Refactor storage", status: "completed" },
     ]),
   });
   const sidebar = await showSidebar(page);
@@ -29,6 +29,7 @@ test("notes from the data file are shown as cards with their status", async ({ l
   await expect(sidebar.locator(".card")).toHaveCount(3);
   await expect(sidebar.locator(".card", { hasText: "Fix login redirect" }).locator(".status")).toHaveText("In Progress");
   await expect(sidebar.locator(".card", { hasText: "Write release notes" })).toContainText("Before the next tag");
-  await expect(sidebar.locator(".card", { hasText: "Refactor storage" }).locator(".status")).toHaveText("Done");
+  await expect(sidebar.locator(".card", { hasText: "Refactor storage" }).locator(".status")).toHaveText("Completed");
+  await expect(sidebar.locator(".card", { hasText: "Write release notes" }).locator(".status")).toHaveText("Pending");
   await expect(sidebar.locator("#empty")).toBeHidden();
 });

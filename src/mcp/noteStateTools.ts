@@ -14,7 +14,7 @@ export const setNoteStatus = defineTool({
   name: "set_note_status",
   title: "Set a note's status",
   description: [
-    "Moves a note to a status: pending, in-progress, done or canceled (canceled means the work was dropped).",
+    "Moves a note to a status: pending, in-progress, completed or canceled (canceled means the work was dropped).",
     "It applies at once and returns the previous status. Archived notes are read-only (NOTE_ARCHIVED).",
     STATUS_RULE,
     WRITE_RULE,
@@ -51,7 +51,7 @@ export const setTaskCompleted = defineTool({
   idempotent: true,
   run: (args, { notes, query }) => {
     const { note, previous } = notes.setTaskCompleted(args.id, args.index, args.title, args.completed);
-    const state = args.completed === true ? "done" : "not done";
+    const state = args.completed === true ? "completed" : "not completed";
     const already = previous === args.completed ? " (it already was)" : "";
     return { summary: `Task ${String(args.index)} of "${note.title}" is ${state}${already}.`, data: { note: query.noteDetailOf(note), previous } };
   },

@@ -60,10 +60,10 @@ function assertStatus(status: unknown): asserts status is MindStreamStatus {
 
 /**
  * Keeps the outcome timestamps in step with `status`: `completedAt` exists
- * only while "done", `canceledAt` only while "canceled".
+ * only while "completed", `canceledAt` only while "canceled".
  */
 function applyOutcomeTime(item: MindStreamItem, status: MindStreamStatus, now: string): void {
-  if (status === "done") {
+  if (status === "completed") {
     item.completedAt = now;
   } else {
     delete item.completedAt;
@@ -242,7 +242,7 @@ export class ItemsStore {
   }
 
   /**
-   * Changes status. `completedAt` exists only while "done" and `canceledAt`
+   * Changes status. `completedAt` exists only while "completed" and `canceledAt`
    * only while "canceled". Throws for an unknown status and
    * `ArchivedNoteError` for an archived note, before changing anything.
    */

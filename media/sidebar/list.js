@@ -183,7 +183,7 @@ function markTruncatedCards() {
 }
 
 // group: { key, label, level, items } from ViewOptions.buildGroups().
-// `key` is scoped ("status:done", "priority:high") so collapse state never
+// `key` is scoped ("status:completed", "priority:high") so collapse state never
 // leaks between grouping modes.
 function buildGroupHeader(group) {
   const header = document.createElement("div");

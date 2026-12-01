@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import * as vscode from "vscode";
-import { MindStreamLink, MindStreamStatus } from "./models";
+import { MindStreamLink, STATUS_LABEL } from "./models";
 import { LinkTracker } from "./linkTracker";
 import { ItemsStore } from "./itemsStore";
 import { TypesRegistry } from "./typesRegistry";
@@ -30,13 +30,6 @@ export const VIEW_TYPE = "mindstream.sidebar";
 
 /** Upper bound for waiting on a never-opened panel before giving up on "Add note to this line". */
 const VIEW_READY_TIMEOUT_MS = 5000;
-
-const STATUS_LABEL: Record<MindStreamStatus, string> = {
-  pending: "None",
-  "in-progress": "In Progress",
-  done: "Done",
-  canceled: "Canceled",
-};
 
 /**
  * Sidebar view provider (WebviewView).
@@ -770,7 +763,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
       <pre id="work-pause-example-raw" class="work-pause-example-sheet work-pause-example-raw" tabindex="0" dir="ltr" hidden></pre>
       <ul class="work-pause-example-legend">
         <li><code class="work-pause-code"># </code> at the start of a line: a heading</li>
-        <li><code class="work-pause-code">- [ ]</code> or <code class="work-pause-code">- [x]</code>: an open or a done task (<code class="work-pause-code">*</code> works too)</li>
+        <li><code class="work-pause-code">- [ ]</code> or <code class="work-pause-code">- [x]</code>: an open or a completed task (<code class="work-pause-code">*</code> works too)</li>
         <li><code class="work-pause-code">\`text\`</code>: inline code</li>
         <li><code class="work-pause-code">---</code> alone on a line: a divider</li>
       </ul>

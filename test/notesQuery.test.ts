@@ -59,9 +59,9 @@ describe("NotesQuery.listNotes filters", () => {
     const otherType = types.add("Other");
     const cat = categories.add("Cat");
     items.create({ typeId, title: "pending-high", priority: "high" });
-    items.create({ typeId: otherType.id, title: "typed", status: "done" });
+    items.create({ typeId: otherType.id, title: "typed", status: "completed" });
     items.create({ typeId, title: "categorized", categoryId: cat.id, priority: "low" });
-    assert.deepStrictEqual(titles(query.listNotes({ status: ["done"] })), ["typed"]);
+    assert.deepStrictEqual(titles(query.listNotes({ status: ["completed"] })), ["typed"]);
     assert.deepStrictEqual(titles(query.listNotes({ typeId: otherType.id })), ["typed"]);
     assert.deepStrictEqual(titles(query.listNotes({ categoryId: cat.id })), ["categorized"]);
     assert.deepStrictEqual(titles(query.listNotes({ priority: ["high"] })), ["pending-high"]);
@@ -94,11 +94,11 @@ describe("NotesQuery.listNotes filters", () => {
 
   it("combines filters (every one must match)", () => {
     const { query, items, typeId } = setup();
-    items.create({ typeId, title: "A", status: "done", priority: "high" });
-    items.create({ typeId, title: "B", status: "done", priority: "low" });
+    items.create({ typeId, title: "A", status: "completed", priority: "high" });
+    items.create({ typeId, title: "B", status: "completed", priority: "low" });
     items.create({ typeId, title: "C", status: "pending", priority: "high" });
-    assert.deepStrictEqual(titles(query.listNotes({ status: ["done"], priority: ["high"] })), ["A"]);
-    assert.deepStrictEqual(titles(query.listNotes({ status: ["done"], priority: ["high"], text: "b" })), []);
+    assert.deepStrictEqual(titles(query.listNotes({ status: ["completed"], priority: ["high"] })), ["A"]);
+    assert.deepStrictEqual(titles(query.listNotes({ status: ["completed"], priority: ["high"], text: "b" })), []);
   });
 });
 
@@ -143,7 +143,7 @@ describe("NotesQuery.listNotes order, paging, and input", () => {
   it("refuses every invalid filter field with INVALID_INPUT", () => {
     const { query } = setup();
     const bad: Record<string, unknown>[] = [
-      { status: "done" },
+      { status: "completed" },
       { status: [] },
       { status: ["finished"] },
       { typeId: 5 },
@@ -298,11 +298,11 @@ describe("NotesQuery types, categories, work pause note, and summary", () => {
     const { query, items, typeId, linkAt, files } = setup();
     files.files.set("a.ts", ["x", "y"]);
     items.create({ typeId, title: "A", priority: "critical" });
-    items.create({ typeId, title: "B", status: "done", priority: "low", link: linkAt("a.ts", 1) });
+    items.create({ typeId, title: "B", status: "completed", priority: "low", link: linkAt("a.ts", 1) });
     items.create({ typeId, title: "C", status: "in-progress", link: { ...linkAt("a.ts", 2), state: "missing" } });
     items.setArchived(items.create({ typeId, title: "D", link: linkAt("a.ts", 1) }).id, true);
     const s = query.projectSummary();
-    assert.deepStrictEqual(s.statusCounts, { pending: 1, "in-progress": 1, done: 1, canceled: 0 });
+    assert.deepStrictEqual(s.statusCounts, { pending: 1, "in-progress": 1, completed: 1, canceled: 0 });
     assert.deepStrictEqual(s.priorityCounts, { critical: 1, high: 0, medium: 0, low: 1, none: 1 });
     assert.strictEqual(s.archivedCount, 1);
     assert.deepStrictEqual(s.linkStateCounts, { ok: 1, changed: 0, missing: 1 });

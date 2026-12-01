@@ -81,7 +81,7 @@ function renderViewTasks(item) {
     if (readOnly) {
       delete check.dataset.tooltip;
     } else {
-      check.dataset.tooltip = task.completed ? "Mark as not done" : "Mark as done";
+      check.dataset.tooltip = task.completed ? "Mark as not completed" : "Mark as completed";
     }
   });
 }

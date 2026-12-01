@@ -113,7 +113,7 @@ describe("NoteForm: a note changed elsewhere while its form is open", () => {
 
   it("changedFields names the fields that changed, ignoring the status and line endings", () => {
     const opened = NF.baseOf(stored);
-    assert.deepStrictEqual(NF.changedFields(opened, NF.baseOf({ ...stored, status: "done", updatedAt: "y" })), []);
+    assert.deepStrictEqual(NF.changedFields(opened, NF.baseOf({ ...stored, status: "completed", updatedAt: "y" })), []);
     assert.deepStrictEqual(NF.changedFields(opened, NF.baseOf({ ...stored, description: "text".replace("t", "t") })), []);
     assert.deepStrictEqual(NF.changedFields(opened, NF.baseOf({ ...stored, description: "more", tasks: [{ title: "a", completed: true }] })), ["description", "tasks"]);
     assert.deepStrictEqual(NF.changedFields(opened, NF.baseOf({ ...stored, typeId: "t2", categoryId: "c2" })), ["type", "category"]);

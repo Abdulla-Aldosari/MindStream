@@ -21,7 +21,7 @@
 const ViewOptions = (() => {
   const GROUP_BY = ["none", "status", "priority"];
   const SORT_BY = ["date", "fixed", "status", "priority"];
-  const STATUS_ORDER = ["pending", "in-progress", "done", "canceled"];
+  const STATUS_ORDER = ["pending", "in-progress", "completed", "canceled"];
   /** Status groups listed only when they have notes (the rest are always listed). */
   const OPTIONAL_STATUS_GROUPS = ["canceled"];
   const GROUP_LABEL = { none: "None", status: "Status", priority: "Priority" };
@@ -81,7 +81,7 @@ const ViewOptions = (() => {
     return { groupBy, sortBy, hiddenPriorities: [...new Set(hidden)] };
   }
 
-  /** Collapsed-group keys are scoped ("status:done"). */
+  /** Collapsed-group keys are scoped ("status:completed"). */
   function restoreCollapsed(saved) {
     const result = {};
     if (!saved || typeof saved !== "object") {

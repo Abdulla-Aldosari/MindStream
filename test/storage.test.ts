@@ -228,7 +228,7 @@ describe("normalizeData", () => {
           typeId: "t",
           categoryId: "general",
           title: "A",
-          status: "done",
+          status: "completed",
           createdAt: "2020-01-01T00:00:00.000Z",
         },
       ],

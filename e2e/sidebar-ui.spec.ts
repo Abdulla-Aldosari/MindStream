@@ -18,7 +18,7 @@ import { answerDialog, buildData, expect, notification, readData, runCommand, sh
 function seededData(): MindStreamData {
   const data = buildData([
     { title: "Alpha note", status: "pending", priority: "high" },
-    { title: "Bravo note", status: "done", priority: "low" },
+    { title: "Bravo note", status: "completed", priority: "low" },
     { title: "Charlie note", status: "in-progress", priority: "medium" },
   ]);
   data.categories.push({ id: "work", label: "Work", order: 1, createdAt: "2026-11-01T10:00:00.000Z" });
@@ -74,11 +74,12 @@ test("status groups collapse, and the View menu changes grouping and hides prior
 
   // Default view: grouped by status.
   await expect(sidebar.locator(".group-header")).toHaveCount(3);
-  const doneHeader = sidebar.locator(".group-header", { hasText: "Done" });
-  await doneHeader.click();
+  await expect(sidebar.locator(".group-header", { hasText: "Pending" })).toHaveCount(1);
+  const completedHeader = sidebar.locator(".group-header", { hasText: "Completed" });
+  await completedHeader.click();
   await expect(card(sidebar, "Bravo note")).toHaveCount(0);
-  await expect(sidebar.locator(".group-header", { hasText: "Done" })).toHaveClass(/collapsed/);
-  await sidebar.locator(".group-header", { hasText: "Done" }).click();
+  await expect(sidebar.locator(".group-header", { hasText: "Completed" })).toHaveClass(/collapsed/);
+  await sidebar.locator(".group-header", { hasText: "Completed" }).click();
   await expect(card(sidebar, "Bravo note")).toBeVisible();
 
   await sidebar.locator("#view-options-btn").click();

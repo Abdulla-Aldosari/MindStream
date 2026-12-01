@@ -16,8 +16,8 @@ describe("isStatus", () => {
     for (const status of MINDSTREAM_STATUSES) {
       assert.strictEqual(isStatus(status), true);
     }
-    assert.deepStrictEqual([...MINDSTREAM_STATUSES], ["pending", "in-progress", "done", "canceled"]);
-    for (const value of ["cancelled", "Canceled", "", undefined, null, 3, {}]) {
+    assert.deepStrictEqual([...MINDSTREAM_STATUSES], ["pending", "in-progress", "completed", "canceled"]);
+    for (const value of ["cancelled", "Canceled", "done", "Completed", "none", "", undefined, null, 3, {}]) {
       assert.strictEqual(isStatus(value), false);
     }
   });
@@ -48,12 +48,12 @@ describe("ItemsStore", () => {
       description: "Desc",
       categoryId: "cat-x",
       tags: ["a", "b"],
-      status: "done",
+      status: "completed",
     });
     assert.strictEqual(item.description, "Desc");
     assert.strictEqual(item.categoryId, "cat-x");
     assert.deepStrictEqual(item.tags, ["a", "b"]);
-    assert.strictEqual(item.status, "done");
+    assert.strictEqual(item.status, "completed");
     assert.strictEqual(item.completedAt, item.createdAt);
   });
 
@@ -108,14 +108,14 @@ describe("ItemsStore", () => {
     assert.strictEqual(items.get(item.id)!.description, "Keep");
   });
 
-  it("changeStatus sets completedAt on done and removes it on any other status", () => {
+  it("changeStatus sets completedAt on completed and removes it on any other status", () => {
     const { items, typeId } = setup();
     const item = items.create({ typeId, title: "Task" });
     items.changeStatus(item.id, "in-progress");
     assert.ok(!("completedAt" in items.get(item.id)!));
-    items.changeStatus(item.id, "done");
+    items.changeStatus(item.id, "completed");
     const updated = items.get(item.id)!;
-    assert.strictEqual(updated.status, "done");
+    assert.strictEqual(updated.status, "completed");
     assert.ok(updated.completedAt);
     items.changeStatus(item.id, "pending");
     assert.ok(!("completedAt" in items.get(item.id)!));
@@ -131,10 +131,10 @@ describe("ItemsStore", () => {
   it("archiving does not change the status and saves archivedAt", () => {
     const { items, typeId } = setup();
     const item = items.create({ typeId, title: "Task" });
-    items.changeStatus(item.id, "done");
+    items.changeStatus(item.id, "completed");
     items.setArchived(item.id, true);
     const updated = items.get(item.id)!;
-    assert.strictEqual(updated.status, "done");
+    assert.strictEqual(updated.status, "completed");
     assert.strictEqual(updated.archived, true);
     assert.ok(updated.archivedAt);
   });
@@ -299,7 +299,7 @@ describe("ItemsStore tasks", () => {
       const { items, typeId } = setup();
       const item = items.create({ typeId, title: "Idea" });
 
-      items.changeStatus(item.id, "done");
+      items.changeStatus(item.id, "completed");
       assert.ok(items.get(item.id)!.completedAt);
       assert.ok(!("canceledAt" in items.get(item.id)!));
 
@@ -368,7 +368,7 @@ describe("ItemsStore tasks", () => {
 
     it("changeStatus throws, even for the same status, and changes nothing", () => {
       const { items, id, unchanged } = archivedSetup();
-      assert.throws(() => items.changeStatus(id, "done"), ArchivedNoteError);
+      assert.throws(() => items.changeStatus(id, "completed"), ArchivedNoteError);
       assert.throws(() => items.changeStatus(id, "pending"), ArchivedNoteError);
       unchanged();
     });
@@ -395,7 +395,7 @@ describe("ItemsStore tasks", () => {
     it("an unknown id is still a silent no-op", () => {
       const { items, unchanged } = archivedSetup();
       items.update("nope", { title: "X" });
-      items.changeStatus("nope", "done");
+      items.changeStatus("nope", "completed");
       assert.strictEqual(items.setTaskCompleted("nope", 0, "One", true), false);
       unchanged();
     });
@@ -416,11 +416,11 @@ describe("ItemsStore tasks", () => {
       const { items, id } = archivedSetup();
       items.setArchived(id, false);
       items.update(id, { title: "Thawed" });
-      items.changeStatus(id, "done");
+      items.changeStatus(id, "completed");
       assert.strictEqual(items.setTaskCompleted(id, 0, "One", true), true);
       const note = items.get(id)!;
       assert.strictEqual(note.title, "Thawed");
-      assert.strictEqual(note.status, "done");
+      assert.strictEqual(note.status, "completed");
       assert.strictEqual(note.tasks?.[0].completed, true);
     });
   });

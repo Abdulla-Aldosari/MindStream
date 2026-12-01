@@ -49,7 +49,7 @@ describe("WorkPause draft preview and formatting example", () => {
     assert.ok(html.includes('class="work-pause-h1"'), "heading");
     assert.ok(html.includes('class="work-pause-divider"'), "divider");
     assert.ok(html.includes('class="work-pause-code"'), "inline code");
-    assert.ok(html.includes("<svg"), "done task");
+    assert.ok(html.includes("<svg"), "completed task");
     assert.ok(html.includes('<span class="work-pause-check" aria-hidden="true"></span>'), "open task");
     assert.ok(html.includes('class="work-pause-list-start"'), "task group spacing");
     assert.ok(/^- \[x\] /m.test(WP.EXAMPLE_NOTE) && /^\* \[ \] /m.test(WP.EXAMPLE_NOTE), "both list markers");

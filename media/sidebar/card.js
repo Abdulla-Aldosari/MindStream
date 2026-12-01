@@ -17,7 +17,7 @@ import { buildProgressBar } from "./taskProgress.js";
 
 // "canceled" is deliberately outside the click cycle: only Ctrl+Shift+Click
 // moves a note into or out of it, so a dropped idea is never set by accident.
-const STATUS_CYCLE = ["pending", "in-progress", "done"];
+const STATUS_CYCLE = ["pending", "in-progress", "completed"];
 
 function buildCardBase(item) {
   const t = typeOf(item.typeId);
@@ -179,16 +179,16 @@ function btnIcon(codicon, title, onClick, danger) {
 function statusTooltip(status) {
   const cancel = "Ctrl+Shift+Click: Change to 'Canceled'";
   if (status === "pending") {
-    return `Change status to 'In Progress'\nCtrl+Click: Change to 'Done'\n${cancel}`;
+    return `Change status to 'In Progress'\nCtrl+Click: Change to 'Completed'\n${cancel}`;
   }
   if (status === "in-progress") {
-    return `Change status to 'Done'\nCtrl+Click: Change to 'None'\n${cancel}`;
+    return `Change status to 'Completed'\nCtrl+Click: Change to 'Pending'\n${cancel}`;
   }
   if (status === "canceled") {
-    return "Canceled: this note will not be done\nCtrl+Shift+Click: Change to 'None'";
+    return "Canceled: this note will not be completed\nCtrl+Shift+Click: Change to 'Pending'";
   }
-  // done
-  return `Change status to 'None'\n${cancel}`;
+  // completed
+  return `Change status to 'Pending'\n${cancel}`;
 }
 
 function cycleStatus(item, event) {
@@ -207,11 +207,11 @@ function cycleStatus(item, event) {
     const i = STATUS_CYCLE.indexOf(item.status);
     next = STATUS_CYCLE[(i + 1) % STATUS_CYCLE.length];
   } else if (item.status === "pending") {
-    next = "done";
+    next = "completed";
   } else if (item.status === "in-progress") {
     next = "pending";
   } else {
-    // done + Ctrl+Click: no-op
+    // completed + Ctrl+Click: no-op
     return;
   }
 

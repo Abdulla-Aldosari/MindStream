@@ -22,8 +22,8 @@ const TaskList = (() => {
   function progress(tasks) {
     const list = Array.isArray(tasks) ? tasks : [];
     const total = list.length;
-    const done = list.filter((t) => t && t.completed === true).length;
-    return { done, total, percent: total ? Math.round((done / total) * 100) : 0 };
+    const completed = list.filter((t) => t && t.completed === true).length;
+    return { completed, total, percent: total ? Math.round((completed / total) * 100) : 0 };
   }
 
   /**

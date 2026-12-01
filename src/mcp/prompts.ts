@@ -86,7 +86,7 @@ export const PROMPTS: readonly PromptDefinition[] = [
         '1. Call `list_notes` with `linkState: ["changed", "missing"]`.',
         "2. For each note, call `get_note` and read its description and the excerpt of the linked code. Look at the code yourself to judge whether the problem is already fixed, still valid, or no longer applies.",
         TASKS_RULE,
-        "3. Propose, for each note, one action: keep it, move it to another status with `set_note_status`, or close it as done or canceled. Wait for the user's answer before you change anything.",
+        "3. Propose, for each note, one action: keep it, move it to another status with `set_note_status`, or close it as completed or canceled. Wait for the user's answer before you change anything.",
         STATUS_RULE,
         "4. Never archive a note without asking the user, and there is no tool that deletes one.",
         DATA_RULE,

@@ -52,7 +52,7 @@ describe("NotesService refusals change nothing", () => {
       () => notes.addNote({ title: "B" }),
       () => notes.updateNote(id, { title: "B" }),
       () => notes.updateNote(id, { appendDescription: "x" }),
-      () => notes.changeStatus(id, "done"),
+      () => notes.changeStatus(id, "completed"),
       () => notes.setTaskCompleted(id, 0, "T", true),
       () => notes.deleteNote(id),
       () => notes.addCategory("D"),
@@ -93,7 +93,7 @@ describe("NotesService refusals change nothing", () => {
     storage.problem = BLOCKED;
     const unchanged = snapshot();
     assert.throws(() => notes.addNote({ title: "B" }), StorageError);
-    assert.throws(() => notes.changeStatus(id, "done"), code("STORAGE_BLOCKED"));
+    assert.throws(() => notes.changeStatus(id, "completed"), code("STORAGE_BLOCKED"));
     assert.throws(() => notes.addCategory("C"), code("STORAGE_BLOCKED"));
     await assert.rejects(notes.setArchived(id, true), code("STORAGE_BLOCKED"));
     unchanged();
@@ -103,7 +103,7 @@ describe("NotesService refusals change nothing", () => {
     const { notes, snapshot } = setup();
     const unchanged = snapshot();
     assert.throws(() => notes.updateNote("gone", { title: "X" }), code("NOT_FOUND"));
-    assert.throws(() => notes.changeStatus("gone", "done"), code("NOT_FOUND"));
+    assert.throws(() => notes.changeStatus("gone", "completed"), code("NOT_FOUND"));
     assert.throws(() => notes.setTaskCompleted("gone", 0, "T", true), code("NOT_FOUND"));
     assert.throws(() => notes.deleteNote("gone"), code("NOT_FOUND"));
     assert.throws(() => notes.addNote({ title: "X", typeId: "gone" }), code("NOT_FOUND"));
@@ -121,7 +121,7 @@ describe("NotesService refusals change nothing", () => {
     const id = items.create({ typeId, title: "Frozen", tasks: [{ title: "T", completed: false }] }).id;
     items.setArchived(id, true);
     assert.throws(() => notes.updateNote(id, { title: "X" }), ArchivedNoteError);
-    assert.throws(() => notes.changeStatus(id, "done"), code("NOTE_ARCHIVED"));
+    assert.throws(() => notes.changeStatus(id, "completed"), code("NOTE_ARCHIVED"));
     assert.throws(() => notes.setTaskCompleted(id, 0, "T", true), code("NOTE_ARCHIVED"));
     await notes.setArchived(id, false);
     assert.strictEqual(items.get(id)!.archived, false);
@@ -229,11 +229,23 @@ describe("NotesService notes", () => {
   it("changeStatus reports the status it replaced and writes nothing when it is the same", () => {
     const { notes, items, typeId, snapshot } = setup();
     const id = items.create({ typeId, title: "A" }).id;
-    assert.strictEqual(notes.changeStatus(id, "done").previous, "pending");
+    assert.strictEqual(notes.changeStatus(id, "completed").previous, "pending");
     const unchanged = snapshot();
-    assert.strictEqual(notes.changeStatus(id, "done").previous, "done");
+    assert.strictEqual(notes.changeStatus(id, "completed").previous, "completed");
     unchanged();
     assert.throws(() => notes.changeStatus(id, "rejected"), code("INVALID_INPUT"));
+  });
+
+  it("refuses the old status names done and none, and changes nothing", () => {
+    const { notes, items, typeId, snapshot } = setup();
+    const id = items.create({ typeId, title: "A" }).id;
+    const unchanged = snapshot();
+    for (const old of ["done", "none", "Done", "None"]) {
+      assert.throws(() => notes.changeStatus(id, old), code("INVALID_INPUT"));
+      assert.throws(() => notes.addNote({ title: "B", status: old }), code("INVALID_INPUT"));
+    }
+    unchanged();
+    assert.strictEqual(items.get(id)!.status, "pending");
   });
 
   it("setArchived re-finds the code of a note when it is unarchived", async () => {
@@ -325,7 +337,7 @@ describe("NotesService concurrency", () => {
       reloads++;
       return reloads === 1;
     };
-    notes.changeStatus(id, "done");
+    notes.changeStatus(id, "completed");
     assert.strictEqual(reloads, 1);
     // One notice for the outside change, one for the write.
     assert.strictEqual(changes(), 2);

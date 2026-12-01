@@ -5,7 +5,7 @@
   --radius-lg: 8px;
   --gap: 8px;
   --status-in-progress-color: var(--vscode-charts-orange, #cd861a);
-  --status-done-color: var(--vscode-charts-green, #4fb84f);
+  --status-completed-color: var(--vscode-charts-green, #4fb84f);
   --priority-critical: #e81224;
   --priority-high: #f7630c;
   --priority-medium: #3794ff;
@@ -764,9 +764,9 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   border-color: color-mix(in srgb, var(--status-in-progress-color) 40%, transparent);
 }
 
-.status.done {
-  color: var(--status-done-color);
-  border-color: color-mix(in srgb, var(--status-done-color) 40%, transparent);
+.status.completed {
+  color: var(--status-completed-color);
+  border-color: color-mix(in srgb, var(--status-completed-color) 40%, transparent);
 }
 
 .status.canceled {
@@ -1303,7 +1303,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
 }
 
 .task-progress.complete .task-progress-fill {
-  background: var(--status-done-color);
+  background: var(--status-completed-color);
 }
 
 .task-progress-label {
@@ -1384,7 +1384,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   border-radius: 3px;
   /* Darkest area in dark themes, lightest in light themes. */
   background: color-mix(in srgb, var(--task-row-bg) var(--ms-task-check-background-color-mix), var(--ms-deep-color, #000));
-  color: var(--status-done-color);
+  color: var(--status-completed-color);
   cursor: pointer;
 }
 

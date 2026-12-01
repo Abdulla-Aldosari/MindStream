@@ -15,7 +15,7 @@ const stringList = (description: string) => ({ type: "array", items: { type: "st
 /** One sentence about a note's tasks; with none, it points at the description so an empty list is never read as "no plan". */
 export function tasksLine(tasks: readonly { completed: boolean }[], description: string): string {
   if (tasks.length) {
-    return `Tasks: ${tasks.filter((t) => t.completed).length} of ${tasks.length} done.`;
+    return `Tasks: ${tasks.filter((t) => t.completed).length} of ${tasks.length} completed.`;
   }
   return description ? `No tasks: the task list is optional, and any plan or steps are in the description (${description.length} characters).` : "No tasks and no description.";
 }

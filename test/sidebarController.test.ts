@@ -336,8 +336,8 @@ describe("SidebarController.handleMessage", () => {
   it("changeStatus updates the status", async () => {
     const { items, controller, typeId } = setup();
     const item = items.create({ typeId, title: "A" });
-    await controller.handleMessage({ type: "changeStatus", id: item.id, status: "done" });
-    assert.strictEqual(items.get(item.id)!.status, "done");
+    await controller.handleMessage({ type: "changeStatus", id: item.id, status: "completed" });
+    assert.strictEqual(items.get(item.id)!.status, "completed");
   });
 
   it("changeStatus moves a note to canceled and back", async () => {
@@ -661,7 +661,7 @@ describe("SidebarController Work Pause", () => {
         { type: "addItem", title: "New", typeId },
         { type: "updateItem", id, title: "Changed" },
         { type: "deleteItem", id },
-        { type: "changeStatus", id, status: "done" },
+        { type: "changeStatus", id, status: "completed" },
         { type: "toggleArchive", id, archived: true },
         { type: "addCategory", label: "C" },
         { type: "addType", label: "T" },
@@ -890,13 +890,13 @@ describe("SidebarController note editor save answer", () => {
     const note = items.create({ typeId, title: "Frozen", tasks: [{ title: "One", completed: false }] });
     items.setArchived(note.id, true);
     const before = JSON.stringify(storage.getData());
-    await assert.rejects(controller.handleMessage({ type: "changeStatus", id: note.id, status: "done" }), ArchivedNoteError);
+    await assert.rejects(controller.handleMessage({ type: "changeStatus", id: note.id, status: "completed" }), ArchivedNoteError);
     await assert.rejects(controller.handleMessage({ type: "setTaskCompleted", id: note.id, index: 0, title: "One", completed: true }), ArchivedNoteError);
     assert.strictEqual(JSON.stringify(storage.getData()), before);
     // Unarchiving is the way back, and makes the note editable again.
     await controller.handleMessage({ type: "toggleArchive", id: note.id, archived: false });
-    await controller.handleMessage({ type: "changeStatus", id: note.id, status: "done" });
-    assert.strictEqual(items.get(note.id)?.status, "done");
+    await controller.handleMessage({ type: "changeStatus", id: note.id, status: "completed" });
+    assert.strictEqual(items.get(note.id)?.status, "completed");
   });
 
   describe("a note changed elsewhere while its form was open", () => {

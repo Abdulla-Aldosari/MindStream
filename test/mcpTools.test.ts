@@ -139,12 +139,13 @@ describe("MCP tool definitions", () => {
       "Reading, explaining, evaluating, or planning a note is not carrying it out",
       "each one when you start on it",
       "If a note is not pending, do not move it",
-      "Never change the status of a done note",
-      "Never mark a note done or canceled on your own",
-      "still need to be marked done",
+      "Never change the status of a completed note",
+      "Never mark a note completed or canceled on your own",
+      "still need to be marked completed",
     ]) {
       assert.ok(STATUS_RULE.includes(phrase), phrase);
     }
+    assert.ok(!/\bdone\b/.test(STATUS_RULE), "STATUS_RULE uses the status names, never 'done'");
     const addStatus = (findTool("add_note")!.inputSchema.properties as Record<string, { description: string }>).status.description;
     assert.ok(addStatus.includes("only when the user asks"));
   });
@@ -168,7 +169,7 @@ describe("MCP tool definitions", () => {
   });
 
   it("summarizes a note's tasks, and points at the description when there are none", () => {
-    assert.strictEqual(tasksLine([{ completed: true }, { completed: false }], "x"), "Tasks: 1 of 2 done.");
+    assert.strictEqual(tasksLine([{ completed: true }, { completed: false }], "x"), "Tasks: 1 of 2 completed.");
     assert.ok(tasksLine([], "Phase 1").includes("any plan or steps are in the description (7 characters)"));
     assert.strictEqual(tasksLine([], ""), "No tasks and no description.");
   });
@@ -199,10 +200,11 @@ describe("MCP read tools", () => {
   it("project_summary reports the counts and a one-sentence summary", async () => {
     const { call, items, typeId } = setup();
     items.create({ typeId, title: "A" });
-    items.create({ typeId, title: "B", status: "done" });
+    items.create({ typeId, title: "B", status: "completed" });
     const result = await call("project_summary", {});
-    assert.deepStrictEqual(at(result, "statusCounts"), { pending: 1, "in-progress": 0, done: 1, canceled: 0 });
+    assert.deepStrictEqual(at(result, "statusCounts"), { pending: 1, "in-progress": 0, completed: 1, canceled: 0 });
     assert.ok(ok(result).summary.includes("1 pending"));
+    assert.ok(ok(result).summary.includes("1 completed"));
   });
 
   it("list_notes lists, filters, and refuses a bad filter as a result", async () => {
@@ -216,6 +218,11 @@ describe("MCP read tools", () => {
       ["Fix save"]
     );
     refused(await call("list_notes", { status: ["finished"] }), "INVALID_INPUT");
+    // The old status names are gone: an agent that sends them is told the real ones.
+    for (const old of ["done", "none"]) {
+      const result = await call("list_notes", { status: [old] });
+      refused(result, "INVALID_INPUT");
+    }
     refused(await call("list_notes", { limt: 5 }), "INVALID_INPUT");
   });
 
@@ -368,7 +375,7 @@ describe("MCP write tools refuse and change nothing", () => {
     const writes: [string, unknown][] = [
       ["add_note", { title: "B" }],
       ["update_note", { id: note.id, title: "B" }],
-      ["set_note_status", { id: note.id, status: "done" }],
+      ["set_note_status", { id: note.id, status: "completed" }],
       ["set_task_completed", { id: note.id, index: 0, title: "T", completed: true }],
       ["set_note_archived", { id: note.id, archived: true }],
       ["add_category", { label: "C" }],
@@ -390,7 +397,7 @@ describe("MCP write tools refuse and change nothing", () => {
     const writes: [string, unknown][] = [
       ["add_note", { title: "B" }],
       ["update_note", { id: note.id, title: "B" }],
-      ["set_note_status", { id: note.id, status: "done" }],
+      ["set_note_status", { id: note.id, status: "completed" }],
       ["set_task_completed", { id: note.id, index: 0, title: "T", completed: true }],
       ["set_note_archived", { id: note.id, archived: true }],
       ["add_category", { label: "C" }],
@@ -406,7 +413,7 @@ describe("MCP write tools refuse and change nothing", () => {
     const { call, snapshot } = setup();
     const unchanged = snapshot();
     refused(await call("update_note", { id: "gone", title: "X" }), "NOT_FOUND");
-    refused(await call("set_note_status", { id: "gone", status: "done" }), "NOT_FOUND");
+    refused(await call("set_note_status", { id: "gone", status: "completed" }), "NOT_FOUND");
     refused(await call("set_task_completed", { id: "gone", index: 0, title: "T", completed: true }), "NOT_FOUND");
     refused(await call("set_note_archived", { id: "gone", archived: true }), "NOT_FOUND");
     refused(await call("add_note", { title: "X", typeId: "gone" }), "NOT_FOUND");
@@ -419,7 +426,7 @@ describe("MCP write tools refuse and change nothing", () => {
     items.setArchived(id, true);
     const unchanged = snapshot();
     refused(await call("update_note", { id, title: "B" }), "NOTE_ARCHIVED");
-    refused(await call("set_note_status", { id, status: "done" }), "NOTE_ARCHIVED");
+    refused(await call("set_note_status", { id, status: "completed" }), "NOTE_ARCHIVED");
     unchanged();
   });
 
@@ -432,6 +439,8 @@ describe("MCP write tools refuse and change nothing", () => {
     refused(await call("add_note", { title: "B", tags: ["x"] }), "INVALID_INPUT");
     refused(await call("add_note", {}), "INVALID_INPUT");
     refused(await call("set_note_status", { id, status: "finished" }), "INVALID_INPUT");
+    refused(await call("set_note_status", { id, status: "done" }), "INVALID_INPUT");
+    refused(await call("add_note", { title: "B", status: "done" }), "INVALID_INPUT");
     refused(await call("update_note", { id, priority: "urgent" }), "INVALID_INPUT");
     refused(await call("update_note", { id, link: { filePath: "x" } }), "INVALID_INPUT");
     refused(await call("add_category", { label: "" }), "INVALID_INPUT");

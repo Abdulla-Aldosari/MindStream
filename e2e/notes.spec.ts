@@ -70,13 +70,14 @@ test("clicking the status moves a note through the cycle and records the complet
   const sidebar = await showSidebar(session.page);
   const status = sidebar.locator(".card", { hasText: "Cycle me" }).locator(".status");
 
-  await expect(status).toHaveText("None");
+  await expect(status).toHaveText("Pending");
   await status.click();
   await expect(status).toHaveText("In Progress");
   await status.click();
-  await expect(status).toHaveText("Done");
+  await expect(status).toHaveText("Completed");
+  await expect(status).toHaveClass(/(^|\s)completed(\s|$)/);
 
-  await waitForData(session, (d) => d.items[0].status === "done");
+  await waitForData(session, (d) => d.items[0].status === "completed");
   expect(readData(session).items[0].completedAt).toBeTruthy();
 });
 
@@ -128,9 +129,9 @@ test("only Ctrl+Shift+Click moves a note into and out of Canceled", async ({ lau
   await expect(status).toHaveText("Canceled");
   expect(readData(session).items[0].status).toBe("canceled");
 
-  // Ctrl+Shift+Click again brings it back to None.
+  // Ctrl+Shift+Click again brings it back to Pending.
   await status.click({ modifiers: ["Control", "Shift"] });
-  await expect(status).toHaveText("None");
+  await expect(status).toHaveText("Pending");
   await expect(card).not.toHaveClass(/(^|\s)canceled(\s|$)/);
   await waitForData(session, (d) => d.items[0].status === "pending");
   expect(readData(session).items[0].canceledAt).toBeUndefined();
@@ -141,7 +142,7 @@ test("the Canceled group appears only while it has notes", async ({ launch }) =>
   const sidebar = await showSidebar(session.page);
   const canceledGroup = sidebar.locator('.group-header[data-group="status:canceled"]');
 
-  await expect(sidebar.locator('.group-header[data-group="status:done"]')).toBeVisible();
+  await expect(sidebar.locator('.group-header[data-group="status:completed"]')).toBeVisible();
   await expect(canceledGroup).toHaveCount(0);
   await sidebar
     .locator(".card", { hasText: "Drop" })

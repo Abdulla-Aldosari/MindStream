@@ -9,10 +9,21 @@
  * Core data models for the MindStream extension.
  */
 
-/** Every note status, in display order. "done" and "canceled" are final outcomes. */
-export const MINDSTREAM_STATUSES = ["pending", "in-progress", "done", "canceled"] as const;
+/**
+ * Every note status, in display order. "completed" and "canceled" are final outcomes.
+ * Each id reads like its label, so a user and an agent use the same word.
+ */
+export const MINDSTREAM_STATUSES = ["pending", "in-progress", "completed", "canceled"] as const;
 
 export type MindStreamStatus = (typeof MINDSTREAM_STATUSES)[number];
+
+/** The one label of each status, shown in the sidebar and written in exports. */
+export const STATUS_LABEL: Record<MindStreamStatus, string> = {
+  pending: "Pending",
+  "in-progress": "In Progress",
+  completed: "Completed",
+  canceled: "Canceled",
+};
 
 /** Guards values from untrusted callers (the webview, an imported or hand-edited file). */
 export function isStatus(value: unknown): value is MindStreamStatus {
@@ -84,11 +95,11 @@ export interface MindStreamItem {
    * absent key always means "unassigned", never an implicit default.
    */
   priority?: MindStreamPriority;
-  /** Time of the last transition to "done". Absent while the status is not "done". */
+  /** Time of the last transition to "completed". Absent while the status is not "completed". */
   completedAt?: string;
   /**
    * Time of the last transition to "canceled" (the work was dropped and will
-   * not be done; the note is kept for reference). Absent while the status is
+   * not be completed; the note is kept for reference). Absent while the status is
    * not "canceled".
    */
   canceledAt?: string;

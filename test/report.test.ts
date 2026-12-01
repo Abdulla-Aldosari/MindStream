@@ -31,8 +31,8 @@ describe("buildWeeklyReport", () => {
     const now = new Date();
 
     items.create({ typeId: "t", title: "New" });
-    const doneNow = items.create({ typeId: "t", title: "Done" });
-    items.changeStatus(doneNow.id, "done");
+    const completedNow = items.create({ typeId: "t", title: "Completed" });
+    items.changeStatus(completedNow.id, "completed");
     const inProg = items.create({ typeId: "t", title: "WIP" });
     items.changeStatus(inProg.id, "in-progress");
     const archNow = items.create({ typeId: "t", title: "Arch" });
@@ -55,9 +55,9 @@ describe("buildWeeklyReport", () => {
     const items = makeStore();
     const now = new Date();
 
-    const oldDone = items.create({ typeId: "t", title: "Old done" });
-    items.changeStatus(oldDone.id, "done");
-    const stored = items.get(oldDone.id)!;
+    const oldCompleted = items.create({ typeId: "t", title: "Old completed" });
+    items.changeStatus(oldCompleted.id, "completed");
+    const stored = items.get(oldCompleted.id)!;
     stored.completedAt = "2000-01-01T00:00:00.000Z";
 
     const report = buildWeeklyReport(items, now);

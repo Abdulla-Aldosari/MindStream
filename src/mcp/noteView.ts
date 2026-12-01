@@ -43,7 +43,7 @@ export interface NoteBase {
 
 export interface NoteSummary extends NoteBase {
   /** Present only when the note has tasks. */
-  tasks?: { done: number; total: number };
+  tasks?: { completed: number; total: number };
 }
 
 export interface NoteTaskView {
@@ -113,7 +113,7 @@ function toNoteBase(item: MindStreamItem, types: LabelLookup, categories: LabelL
 export function toNoteSummary(item: MindStreamItem, types: LabelLookup, categories: LabelLookup): NoteSummary {
   const summary: NoteSummary = toNoteBase(item, types, categories);
   if (item.tasks?.length) {
-    summary.tasks = { done: item.tasks.filter((t) => t.completed).length, total: item.tasks.length };
+    summary.tasks = { completed: item.tasks.filter((t) => t.completed).length, total: item.tasks.length };
   }
   return summary;
 }

@@ -191,7 +191,7 @@ function buildRow(task) {
 }
 
 function updateCheckTooltip(check, completed) {
-  check.dataset.tooltip = completed ? "Mark as not done" : "Mark as done";
+  check.dataset.tooltip = completed ? "Mark as not completed" : "Mark as completed";
 }
 
 function focusTitle(index) {

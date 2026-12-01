@@ -137,7 +137,10 @@ src/
                          wiring of all services, builds the injected CommandsDeps.
   models.ts              Core data types: MindStreamItem, MindStreamLink, MindStreamTypeDef,
                          MindStreamCategoryDef, MindStreamWorkPauseNote, MindStreamData,
-                         statuses (MINDSTREAM_STATUSES, isStatus), constants.
+                         statuses (MINDSTREAM_STATUSES: pending, in-progress, completed,
+                         canceled; isStatus; STATUS_LABEL, the one label per status used
+                         by the sidebar and the exports), constants. Each status id reads
+                         like its label, so the user and an agent use the same word.
   storage.ts              StorageService (IStorage impl): loads/saves the JSON file
                          safely (write to .tmp then rename), default data creation,
                          normalizeData() for incomplete or hand-edited data (a file
@@ -151,7 +154,7 @@ src/
                          the sidebar's linked-location opener; multi-root support changes
                          only this function. No vscode import.
   itemsStore.ts           ItemsStore: CRUD for notes, status changes (unknown statuses refused;
-                         completedAt exists only while done, canceledAt only while canceled),
+                         completedAt exists only while completed, canceledAt only while canceled),
                          archiving independent of status, permanent deletion, and host-side code link
                          tracking (setLink, mapLinks with persist false, save). Archived notes are
                          read-only (ArchivedNoteError); see "Archived notes are read-only".
@@ -357,9 +360,9 @@ media/
                           the archive toggle.
     list.js               Filtering, empty state, groups, FLIP animation.
     card.js               Note cards and their footer actions (archived cards:
-                          no status cycle, no Edit). Status click: None → In
-                          Progress → Done; Ctrl+Click skips; Ctrl+Shift+Click is
-                          the only way into and out of Canceled (back to None).
+                          no status cycle, no Edit). Status click: Pending → In
+                          Progress → Completed; Ctrl+Click skips; Ctrl+Shift+Click is
+                          the only way into and out of Canceled (back to Pending).
     linkBadge.js          Code-link badge and its fit-to-width observer (§9).
     noteEditor.js         New/edit note modal, the Save round trip, and the
                           description editor tab link (§12).
@@ -937,10 +940,10 @@ magic numbers:
   `border-radius` values in the file use one of these instead of a literal
   pixel value.
 - `--gap` - shared spacing unit for flex gaps/padding.
-- `--status-in-progress-color` / `--status-done-color` - resolve to
+- `--status-in-progress-color` / `--status-completed-color` - resolve to
   `var(--vscode-charts-orange)` / `var(--vscode-charts-green)` (with a fixed
   hex fallback only for very old VS Code builds that predate those
-  variables), so the pending/done status colors stay theme-aware instead of
+  variables), so the in-progress/completed status colors stay theme-aware instead of
   being hardcoded hex values that can fail contrast in some themes.
 - `--ms-status-canceled-color` / `--ms-status-canceled-border-color` - the
   Canceled card title, card border, and status badge. They are defined on
@@ -1226,10 +1229,10 @@ The toolbar `#view-options-btn` opens a `DropdownMenu` built from
 into the next view. The view `{ groupBy, sortBy, hiddenPriorities }` is
 persisted with `vscode.setState` (default `status` + `priority`).
 
-- `groupBy`: `none | status | priority`. None, In Progress, and Done groups
+- `groupBy`: `none | status | priority`. Pending, In Progress, and Completed groups
   are always listed; Canceled (ranked last) only when it has notes;
   priority groups list every visible level (even empty) plus `Unassigned` only
-  when it has notes. Group keys are scoped (`status:done`, `priority:high`),
+  when it has notes. Group keys are scoped (`status:completed`, `priority:high`),
   and collapse state is stored per key.
 - `sortBy` is a comparator chain; the grouped key (and `priority` while
   disabled) is removed from it. Ties keep the file order.
@@ -1589,11 +1592,11 @@ updated at the wrong position. Work Pause blocks it like every other mutation.
 ### Webview
 
 - `media/taskList.js` (global `TaskList`, unit-tested): `isTaskGroup()`,
-  `progress()` (`{ done, total, percent }`), `move()` (returns a new array), and
+  `progress()` (`{ completed, total, percent }`), `move()` (returns a new array), and
   `focusAvailable(count)` (true above `FOCUS_MIN_TASKS`, 5).
 - `buildProgressBar()` (`media/sidebar/taskProgress.js`): a `role="progressbar"`
   row with a checklist icon, the bar (fill width from the `--task-progress`
-  custom property), and a `done/total` label. It turns green when complete.
+  custom property), and a `completed/total` label. It turns green when complete.
 - **Viewer**: `#view-tasks` sits under the description. Clicking anywhere in
   a task row toggles its checkbox (rows are not text-selectable and show a
   pointer cursor). Each toggle updates the row and the bar at once, then posts
@@ -1894,9 +1897,9 @@ already says it.
   instructions): when the user asks to carry out a note, in any words, the agent moves
   it from pending to in-progress before changing anything for it, one note at a time as
   it starts each; reading, explaining, evaluating, or planning a note leaves its status
-  as it is; a note that is not pending is not moved; a done note is never changed
+  as it is; a note that is not pending is not moved; a completed note is never changed
   unless the user asks; an agent never marks a note
-  done or canceled on its own, but asks when the work seems finished and leaves it
+  completed or canceled on its own, but asks when the work seems finished and leaves it
   in-progress otherwise; asked whether everything is finished, it lists the notes still
   in progress.
 - `USER_FIRST_RULE` (rules snippet and server instructions): these are defaults, and the
@@ -1916,7 +1919,7 @@ current? }`, sent to the client as `isError` with that object as the JSON of its
 - The task list is optional: `TASKS_RULE` says an empty list says nothing about the work,
   in the descriptions of `get_note`, `add_note`, and `update_note`, the prompts
   `continue_work` and `review_stale_links`, the rules snippet, and the server instructions.
-  `get_note`'s summary ends with `tasksLine()`: the done count, or, with no tasks, that any
+  `get_note`'s summary ends with `tasksLine()`: the completed count, or, with no tasks, that any
   plan is in the description (with its length).
 - The server sends `SERVER_INSTRUCTIONS` (`agentRules.ts`) as the MCP `instructions` on
   connect: the user's instructions first, `workspace`, optional tasks, the status rule,

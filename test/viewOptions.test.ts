@@ -52,7 +52,7 @@ const ids = (list: Note[]) => list.map((n) => n.id);
 
 // File order n1..n6. updatedAt: n6 newest, n1 oldest.
 const notes: Note[] = [
-  { id: "n1", status: "done", priority: "critical", updatedAt: "2026-01-01T00:00:00Z" },
+  { id: "n1", status: "completed", priority: "critical", updatedAt: "2026-01-01T00:00:00Z" },
   { id: "n2", status: "pending", updatedAt: "2026-01-02T00:00:00Z" },
   { id: "n3", status: "pending", priority: "low", updatedAt: "2026-01-03T00:00:00Z" },
   { id: "n4", status: "in-progress", priority: "high", updatedAt: "2026-01-04T00:00:00Z" },
@@ -71,7 +71,7 @@ describe("viewOptions: features and saved state", () => {
   });
 
   it("keeps truthy collapsed keys and drops the rest", () => {
-    assert.deepStrictEqual(VO.restoreCollapsed({ "status:done": true, "priority:high": true, pending: false }), { "status:done": true, "priority:high": true });
+    assert.deepStrictEqual(VO.restoreCollapsed({ "status:completed": true, "priority:high": true, pending: false }), { "status:completed": true, "priority:high": true });
     assert.deepStrictEqual(VO.restoreCollapsed(undefined), {});
   });
 
@@ -115,28 +115,28 @@ describe("viewOptions: grouping", () => {
   it("status groups drop the status key from the chain and always list three groups", () => {
     const v = view("status", "priority");
     assert.deepStrictEqual(VO.sortChain(v, ON), ["priority", "date"]);
-    const groups = VO.buildGroups(VO.sortItems(notes, v, ON), v, ON, { pending: "None", "in-progress": "In Progress", done: "Done" })!;
+    const groups = VO.buildGroups(VO.sortItems(notes, v, ON), v, ON, { pending: "Pending", "in-progress": "In Progress", completed: "Completed" })!;
     assert.deepStrictEqual(
       groups.map((g) => [g.key, g.label, ids(g.items)]),
       [
-        ["status:pending", "None", ["n5", "n6", "n3", "n2"]],
+        ["status:pending", "Pending", ["n5", "n6", "n3", "n2"]],
         ["status:in-progress", "In Progress", ["n4"]],
-        ["status:done", "Done", ["n1"]],
+        ["status:completed", "Completed", ["n1"]],
       ]
     );
   });
 
   it("the Canceled status group is listed last, and only when it has notes", () => {
     const v = view("status", "priority");
-    const labels = { pending: "None", "in-progress": "In Progress", done: "Done", canceled: "Canceled" };
+    const labels = { pending: "Pending", "in-progress": "In Progress", completed: "Completed", canceled: "Canceled" };
     const withCanceled: Note[] = [...notes, { id: "n7", status: "canceled", priority: "low", updatedAt: "2026-01-07T00:00:00Z" }];
     const groups = VO.buildGroups(VO.sortItems(withCanceled, v, ON), v, ON, labels)!;
     assert.deepStrictEqual(
       groups.map((g) => [g.key, g.label, ids(g.items)]),
       [
-        ["status:pending", "None", ["n5", "n6", "n3", "n2"]],
+        ["status:pending", "Pending", ["n5", "n6", "n3", "n2"]],
         ["status:in-progress", "In Progress", ["n4"]],
-        ["status:done", "Done", ["n1"]],
+        ["status:completed", "Completed", ["n1"]],
         ["status:canceled", "Canceled", ["n7"]],
       ]
     );
@@ -152,16 +152,16 @@ describe("viewOptions: grouping", () => {
       [
         ["status:pending", 0],
         ["status:in-progress", 0],
-        ["status:done", 0],
+        ["status:completed", 0],
         ["status:canceled", 1],
       ]
     );
   });
 
-  it("status sort ranks canceled after done", () => {
+  it("status sort ranks canceled after completed", () => {
     const list: Note[] = [
       { id: "c", status: "canceled", updatedAt: "2026-01-03T00:00:00Z" },
-      { id: "d", status: "done", updatedAt: "2026-01-02T00:00:00Z" },
+      { id: "d", status: "completed", updatedAt: "2026-01-02T00:00:00Z" },
       { id: "p", status: "pending", updatedAt: "2026-01-01T00:00:00Z" },
     ];
     assert.deepStrictEqual(ids(VO.sortItems(list, view("none", "status"), OFF)), ["p", "d", "c"]);

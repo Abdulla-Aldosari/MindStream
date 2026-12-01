@@ -4,7 +4,7 @@
 
 Capture notes and ideas as they happen, link them to the exact lines of code
 they are about, organize them into your own types and categories, and track
-them from idea to done, without ever leaving the editor.
+them from idea to completion, without ever leaving the editor.
 
 <!-- asset: hero-screenshot.gif -->
 
@@ -66,7 +66,7 @@ _A thought strikes mid-code. One shortcut later, it's a saved note, without ever
 | ------------------------------------------------------------- | ----------------------------------------------------- |
 | [Quick Capture](#quick-capture)                               | A new note from anywhere with one shortcut            |
 | [Notes Linked to Code](#notes-linked-to-code)                 | Links that follow the code as it moves                |
-| [Statuses and Archive](#statuses-and-archive)                 | None, In Progress, Done, Canceled, and an archive     |
+| [Statuses and Archive](#statuses-and-archive)                 | Pending, In Progress, Completed, Canceled, an archive |
 | [Types, Categories, and Views](#types-categories-and-views)   | Your own labels, icons, filters, grouping, and sort   |
 | [Task Checklists](#task-checklists)                           | A checklist with a progress bar inside any note       |
 | [Work Pause Note](#work-pause-note)                           | A hand-off note to yourself before a long break       |
@@ -140,14 +140,14 @@ Point a note at the code it is about, and come back to that exact spot later.
 
 Every note has a status, changed with one click on its badge.
 
-| Status      | Meaning                         | How to get there                                      |
-| ----------- | ------------------------------- | ----------------------------------------------------- |
-| None        | Not started (the default)       | Click a Done note, or `Ctrl+Click` an In Progress one |
-| In Progress | Being worked on                 | Click a None note                                     |
-| Done        | Finished; the time is recorded  | Click an In Progress note, or `Ctrl+Click` a None one |
-| Canceled    | Dropped, but kept for reference | `Ctrl+Shift+Click` (again to return it to None)       |
+| Status      | Meaning                         | How to get there                                           |
+| ----------- | ------------------------------- | ---------------------------------------------------------- |
+| Pending     | Not started (the default)       | Click a Completed note, or `Ctrl+Click` an In Progress one |
+| In Progress | Being worked on                 | Click a Pending note                                       |
+| Completed   | Finished; the time is recorded  | Click an In Progress note, or `Ctrl+Click` a Pending one   |
+| Canceled    | Dropped, but kept for reference | `Ctrl+Shift+Click` (again to return it to Pending)         |
 
-- A plain click moves forward: None → In Progress → Done → None. On macOS, use
+- A plain click moves forward: Pending → In Progress → Completed → Pending. On macOS, use
   `Cmd` instead of `Ctrl`.
 - **Canceled** is never set by accident: only `Ctrl+Shift+Click` moves a note
   into or out of it.
@@ -199,8 +199,8 @@ list, all from the sidebar._
 Any note can hold an ordered checklist, so a plan and its steps stay together.
 
 - Add tasks under **Tasks (optional)** in the note form. A progress bar
-  (`done/total`) appears on the card and in the viewer, and turns green when
-  every task is done.
+  (`completed/total`) appears on the card and in the viewer, and turns green when
+  every task is completed.
 - Tick tasks in the viewer, in any order. Ticking a task never changes the
   note's status.
 - Keyboard: `Enter` adds a task below, `Backspace` in an empty task removes
@@ -254,7 +254,7 @@ when you ask. It never reads, writes, or moves a note on its own.
   it finds a problem, a decision, or work for later in the middle of a task, it
   suggests a note and waits for your answer.
 - Ask it to work on a note, and it moves the note to **In Progress**. It asks
-  you before marking anything done.
+  you before marking anything **Completed**.
 - It cannot delete anything, and it never writes your Work Pause note.
 
 You lead: tell it when to record a note, where, and how. MindStream makes no
@@ -445,7 +445,7 @@ Read the project summary, list and read notes (with an excerpt of the linked cod
 - **There is no tool that deletes anything,** and none that pauses or resumes work, writes the Work Pause note, edits a code link, imports, exports, or changes settings.
 - **The Work Pause note is yours.** It is the note you write for yourself before a long absence; an agent never writes it and reads it only when you ask.
 - **Work Pause blocks every write,** including an agent's. Reads still work. Only you can resume, and the agent is told never to ask you to.
-- **Statuses follow you.** The agent moves a note to in-progress when you ask it to carry out that note (not when you only ask it to read or evaluate it), never changes a done note unless you ask, and never marks a note done on its own: it asks you when the work seems finished.
+- **Statuses follow you.** The agent moves a note to in-progress when you ask it to carry out that note (not when you only ask it to read or evaluate it), never changes a completed note unless you ask, and never marks a note completed on its own: it asks you when the work seems finished.
 - **Your own rules come first.** The agent is told that MindStream's instructions are defaults and that yours always take precedence.
 - Every refusal comes with a stable code (`WORK_PAUSED`, `CONFLICT`, ...), a reason, and what to do. A refused write changes nothing.
 - A note you edit while an agent changes it is never overwritten: the form tells you it changed elsewhere and refuses the Save until you reopen it.
@@ -471,21 +471,21 @@ fix are in the [MCP troubleshooting FAQ](docs/faqs.md#mcp-troubleshooting).
 
 On macOS, use `Cmd` wherever `Ctrl` is shown.
 
-| Where                    | Shortcut                            | What it does                                  |
-| ------------------------ | ----------------------------------- | --------------------------------------------- |
-| Anywhere                 | `Ctrl+Alt+M`                        | New note (Quick Note)                         |
-| Editor                   | Right-click → Add note to this line | New note linked to the line or selected lines |
-| Status badge             | Click                               | Next status: None → In Progress → Done → None |
-| Status badge             | `Ctrl+Click`                        | None → Done, or In Progress → None            |
-| Status badge             | `Ctrl+Shift+Click`                  | Canceled, or back to None                     |
-| Card                     | Double-click                        | Open the note viewer                          |
-| Title, description, task | `Ctrl+Shift+/`                      | Open the emoji picker                         |
-| Title, description, task | `Ctrl+/`                            | Insert the emoji you used last                |
-| Task                     | `Enter`                             | Add a task below                              |
-| Empty task               | `Backspace`                         | Remove the task                               |
-| Task                     | `Alt+↑` / `Alt+↓`                   | Move the task up or down                      |
-| Task                     | `Ctrl+↑` / `Ctrl+↓`                 | Go to the previous or next task               |
-| Note form                | `Esc`                               | Close the form (asks first if you changed it) |
+| Where                    | Shortcut                            | What it does                                             |
+| ------------------------ | ----------------------------------- | -------------------------------------------------------- |
+| Anywhere                 | `Ctrl+Alt+M`                        | New note (Quick Note)                                    |
+| Editor                   | Right-click → Add note to this line | New note linked to the line or selected lines            |
+| Status badge             | Click                               | Next status: Pending → In Progress → Completed → Pending |
+| Status badge             | `Ctrl+Click`                        | Pending → Completed, or In Progress → Pending            |
+| Status badge             | `Ctrl+Shift+Click`                  | Canceled, or back to Pending                             |
+| Card                     | Double-click                        | Open the note viewer                                     |
+| Title, description, task | `Ctrl+Shift+/`                      | Open the emoji picker                                    |
+| Title, description, task | `Ctrl+/`                            | Insert the emoji you used last                           |
+| Task                     | `Enter`                             | Add a task below                                         |
+| Empty task               | `Backspace`                         | Remove the task                                          |
+| Task                     | `Alt+↑` / `Alt+↓`                   | Move the task up or down                                 |
+| Task                     | `Ctrl+↑` / `Ctrl+↓`                 | Go to the previous or next task                          |
+| Note form                | `Esc`                               | Close the form (asks first if you changed it)            |
 
 ## Commands
 

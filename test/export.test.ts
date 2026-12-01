@@ -12,17 +12,28 @@ import { TypesRegistry } from "../src/typesRegistry";
 import { CategoriesRegistry } from "../src/categoriesRegistry";
 import { STATUS_LABEL, buildMarkdownExport, buildWeeklyReportText, mergeData, validateImportData } from "../src/export";
 import { buildWeeklyReport } from "../src/report";
-import { GENERAL_CATEGORY_ID, MindStreamData, MindStreamItem } from "../src/models";
+import { GENERAL_CATEGORY_ID, MINDSTREAM_STATUSES, MindStreamData, MindStreamItem, STATUS_LABEL as MODEL_STATUS_LABEL } from "../src/models";
 import { InMemoryStorage } from "./helpers";
 
 describe("STATUS_LABEL", () => {
   it("maps every status to a readable label", () => {
     assert.deepStrictEqual(STATUS_LABEL, {
-      pending: "None",
+      pending: "Pending",
       "in-progress": "In Progress",
-      done: "Done",
+      completed: "Completed",
       canceled: "Canceled",
     });
+  });
+
+  it("is the same object the sidebar uses, with one label per status", () => {
+    assert.strictEqual(STATUS_LABEL, MODEL_STATUS_LABEL);
+    assert.deepStrictEqual(Object.keys(STATUS_LABEL), [...MINDSTREAM_STATUSES]);
+  });
+
+  it("each label reads like its status id", () => {
+    for (const status of MINDSTREAM_STATUSES) {
+      assert.strictEqual(STATUS_LABEL[status].toLowerCase().replace(" ", "-"), status);
+    }
   });
 });
 
@@ -49,7 +60,7 @@ describe("buildMarkdownExport", () => {
 
     const text = buildMarkdownExport(items, types, categories).join("\n");
     assert.ok(text.includes("## [Bug] Fix crash"));
-    assert.ok(text.includes("- Status: None"));
+    assert.ok(text.includes("- Status: Pending"));
     assert.ok(text.includes("- Category: General"));
     assert.ok(text.includes("- Created: 2020-01-02"));
     assert.ok(text.includes("- Archived"));
@@ -59,10 +70,10 @@ describe("buildMarkdownExport", () => {
     const { items, types, categories } = setup();
     const typeId = types.add("Fix").id;
     const item = items.create({ typeId, title: "Task", description: "Details here" });
-    items.changeStatus(item.id, "done");
+    items.changeStatus(item.id, "completed");
 
     const text = buildMarkdownExport(items, types, categories).join("\n");
-    assert.ok(text.includes("- Status: Done"));
+    assert.ok(text.includes("- Status: Completed"));
     assert.ok(text.includes("- Completed: "));
     assert.ok(text.includes("Details here"));
   });
@@ -104,8 +115,8 @@ describe("buildWeeklyReportText", () => {
 
   it("renders the summary and both lists when populated", () => {
     const items = makeItems();
-    const done = items.create({ typeId: "t", title: "Done" });
-    items.changeStatus(done.id, "done");
+    const completed = items.create({ typeId: "t", title: "Shipped" });
+    items.changeStatus(completed.id, "completed");
     const wip = items.create({ typeId: "t", title: "WIP" });
     items.changeStatus(wip.id, "in-progress");
 
@@ -115,7 +126,7 @@ describe("buildWeeklyReportText", () => {
     assert.ok(text.includes(`Week of ${report.weekLabel}`));
     assert.ok(text.includes(`Created this week:   ${report.createdCount} notes`));
     assert.ok(text.includes("Completed:"));
-    assert.ok(text.includes("- Done"));
+    assert.ok(text.includes("- Shipped"));
     assert.ok(text.includes("In progress:"));
     assert.ok(text.includes("- WIP"));
   });

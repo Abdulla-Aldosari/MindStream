@@ -14,14 +14,14 @@ const CHECK_SVG =
 // A progress bar for `tasks`: completed / total, in any completion order.
 // The fill width is the `--task-progress` custom property (no inline style).
 export function buildProgressBar(tasks) {
-  const { done, total, percent } = TaskList.progress(tasks);
+  const { completed, total, percent } = TaskList.progress(tasks);
   const wrap = document.createElement("div");
-  wrap.className = "task-progress" + (total > 0 && done === total ? " complete" : "");
+  wrap.className = "task-progress" + (total > 0 && completed === total ? " complete" : "");
   wrap.setAttribute("role", "progressbar");
   wrap.setAttribute("aria-valuemin", "0");
   wrap.setAttribute("aria-valuemax", String(total));
-  wrap.setAttribute("aria-valuenow", String(done));
-  wrap.setAttribute("aria-valuetext", `${done} of ${total} tasks completed`);
+  wrap.setAttribute("aria-valuenow", String(completed));
+  wrap.setAttribute("aria-valuetext", `${completed} of ${total} tasks completed`);
 
   // Marks the note as a task group at a glance.
   const icon = document.createElement("span");
@@ -40,7 +40,7 @@ export function buildProgressBar(tasks) {
   const label = document.createElement("span");
   label.className = "task-progress-label";
   label.setAttribute("aria-hidden", "true");
-  label.textContent = `${done}/${total}`;
+  label.textContent = `${completed}/${total}`;
   wrap.appendChild(label);
   return wrap;
 }

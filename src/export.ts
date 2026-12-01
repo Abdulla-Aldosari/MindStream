@@ -5,19 +5,13 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { MindStreamData, MindStreamStatus } from "./models";
+import { MindStreamData, STATUS_LABEL } from "./models";
 import { ItemsStore } from "./itemsStore";
 import { TypesRegistry } from "./typesRegistry";
 import { CategoriesRegistry } from "./categoriesRegistry";
 import { formatDate, WeeklyReportData } from "./report";
 
-/** Human-readable labels for each item status (used in exports). */
-export const STATUS_LABEL: Record<MindStreamStatus, string> = {
-  pending: "None",
-  "in-progress": "In Progress",
-  done: "Done",
-  canceled: "Canceled",
-};
+export { STATUS_LABEL };
 
 /** Builds the Markdown export content (a list of lines) for all notes. */
 export function buildMarkdownExport(items: ItemsStore, types: TypesRegistry, categories: CategoriesRegistry): string[] {
