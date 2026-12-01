@@ -69,6 +69,8 @@ export class TestEndpoint {
   port = 0;
   requests = 0;
   wrongTokens = 0;
+  /** Every line the server logged. */
+  readonly logs: string[] = [];
 
   /** The processes the registry believes are alive: share it with every other window of the test. */
   readonly alive = new Set<number>();
@@ -87,6 +89,7 @@ export class TestEndpoint {
       },
       token: () => this.win.token,
       onWrongToken: () => this.wrongTokens++,
+      log: (line) => this.logs.push(line),
     });
   }
 

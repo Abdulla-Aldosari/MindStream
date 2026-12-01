@@ -53,6 +53,52 @@ export function configuredPortProblem(value: unknown): string | undefined {
   return value === undefined || value === null ? undefined : portProblem(value);
 }
 
+/**
+ * What the user set for `mindstream.mcp.port`, or `undefined` when nothing set it.
+ * The setting has no default value, and the host fills an unset `integer` setting
+ * with `0`, so `get` alone cannot tell "not set" from a wrong value. `inspected`
+ * is the result of `inspect`: when no scope holds a value, the setting is unset.
+ */
+export function userPortSetting(inspected: object | undefined, effective: unknown): unknown {
+  if (!inspected) {
+    return effective;
+  }
+  const isSet = Object.entries(inspected).some(([key, value]) => key !== "defaultValue" && key.endsWith("Value") && value !== undefined);
+  return isSet ? effective : undefined;
+}
+
+export interface ShutdownSteps {
+  /** Synchronous: stops the timers and marks the window as closing. */
+  markStopped(): void;
+  /** Synchronous: removes this window's registry file. */
+  unregister(): void;
+  stopHold(): Promise<void>;
+  stopInner(): Promise<void>;
+  log(line: string): void;
+}
+
+/**
+ * The shutdown of a window, run once however many callers ask (the host calls
+ * `dispose` and `deactivate`; the second caller waits for the first one's work
+ * instead of returning at once). The registry file is removed before anything
+ * is awaited, because the host may end the process while a server is closing.
+ */
+export function createShutdown(steps: ShutdownSteps): () => Promise<void> {
+  let running: Promise<void> | undefined;
+  const run = async (): Promise<void> => {
+    steps.markStopped();
+    steps.unregister();
+    steps.log("shutdown started");
+    try {
+      await steps.stopHold();
+    } finally {
+      await steps.stopInner();
+    }
+    steps.log("stopped");
+  };
+  return () => (running ??= run());
+}
+
 /** A new token: 32 random bytes, base64url (43 characters, URL and header safe). */
 export function generateToken(random: (size: number) => Buffer = randomBytes): string {
   return random(32).toString("base64url");

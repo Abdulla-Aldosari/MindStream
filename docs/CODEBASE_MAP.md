@@ -1802,8 +1802,11 @@ port and its own token, so the two never meet.
   of its data file.
 - **Registry** (`routerRegistry.ts`): every window writes `window-<pid>.json` (protocol,
   folder, inner port, pid, start time; never the token) into `globalStorageUri/router`,
-  atomically, and deletes it on deactivate. Dead, corrupt, and duplicate entries are
-  ignored (the newest live entry of a folder wins).
+  atomically, and deletes it first thing on shutdown (`createShutdown` in
+  `mcpControllerLogic.ts`: the file is removed before any server is awaited, because the
+  host can end the process while one is closing; every caller of `shutdown()` shares the
+  same run). Dead, corrupt, and duplicate entries are ignored (the newest live entry of a
+  folder wins).
 - **Fixed port** (`portHolder.ts`): every window tries to listen on `mindstream.mcp.port`
   when it is set, otherwise on the port of its editor (`editorPort.ts`; machine scope). The
   operating system lets one succeed: that window is
@@ -1851,6 +1854,19 @@ registry, a log line, or a message. `SecretStorage` keeps secrets on the client,
 window (local, WSL, SSH) reads the same token: one regenerate changes it in all of them,
 and both texts say that every agent entry, WSL and SSH included, must be copied again.
 Each machine still has its own registry and port.
+
+Every refusal is logged with who made it (`describeCaller` in `httpGuard.ts`): method,
+path without the query, whether an `Authorization` header came (never its value), and the
+`User-Agent`. The setting `mindstream.mcp.port` has no default and the host reports `0`
+for an unset integer, so the controller reads it through `inspect` (`userPortSetting`):
+a value counts only when a scope sets it.
+
+OAuth discovery: some clients (Antigravity, a Go client) ask `GET /.well-known/...` before
+they use the configured token. The public server answers those with `404` and
+`DISCOVERY_NOTE` ("MindStream does not use OAuth, send the MindStream token as
+`Authorization: Bearer <token>`") in the body and in the log, instead of a 401 that looks like
+a wrong token. The peer checks (loopback, no Origin, Host) still apply to them; `/mcp` stays
+behind the token.
 
 A request refused with a well-formed bearer token (43 base64url characters) that is not
 the current one sets `wrongToken` on the guard result; the public server calls

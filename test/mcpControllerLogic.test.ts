@@ -12,6 +12,8 @@ import {
   blockedMessage,
   configuredPortProblem,
   copilotServers,
+  createShutdown,
+  userPortSetting,
   endpointUrl,
   generateToken,
   REGENERATE_CONFIRMATION,
@@ -59,6 +61,83 @@ describe("mcp port setting", () => {
     for (const value of [0, 80, 65536, 1.5, "18741", NaN]) {
       assert.ok(configuredPortProblem(value), String(value));
     }
+  });
+});
+
+describe("userPortSetting", () => {
+  const inspected = (extra: Record<string, unknown> = {}) => ({ key: "mindstream.mcp.port", defaultValue: undefined, ...extra });
+
+  it("reads an integer setting nobody set as not set, although the host reports 0", () => {
+    assert.strictEqual(userPortSetting(inspected(), 0), undefined);
+    assert.strictEqual(configuredPortProblem(userPortSetting(inspected(), 0)), undefined);
+    assert.strictEqual(resolvePort(userPortSetting(inspected(), 0), 18742), 18742);
+  });
+
+  it("keeps the value of every scope that sets it, a wrong one included", () => {
+    for (const scope of ["globalValue", "workspaceValue", "workspaceFolderValue", "globalLocalValue", "globalRemoteValue"]) {
+      assert.strictEqual(userPortSetting(inspected({ [scope]: 18800 }), 18800), 18800, scope);
+    }
+    assert.strictEqual(userPortSetting(inspected({ globalValue: 0 }), 0), 0);
+    assert.ok(configuredPortProblem(userPortSetting(inspected({ globalValue: 0 }), 0)));
+    assert.ok(configuredPortProblem(userPortSetting(inspected({ workspaceValue: 80 }), 80)));
+  });
+
+  it("does not take a default value for a value the user set", () => {
+    assert.strictEqual(userPortSetting(inspected({ defaultValue: 0 }), 0), undefined);
+  });
+
+  it("falls back to the plain value when the host gives no inspection", () => {
+    assert.strictEqual(userPortSetting(undefined, 18800), 18800);
+  });
+});
+
+describe("createShutdown", () => {
+  function steps(order: string[], stopHold: () => Promise<void> = async () => undefined, stopInner: () => Promise<void> = async () => undefined) {
+    return {
+      markStopped: () => order.push("marked"),
+      unregister: () => order.push("unregistered"),
+      stopHold: async () => {
+        order.push("hold");
+        await stopHold();
+      },
+      stopInner: async () => {
+        order.push("inner");
+        await stopInner();
+      },
+      log: (line: string) => order.push(`log:${line}`),
+    };
+  }
+
+  it("removes the registry file before anything is awaited", async () => {
+    const order: string[] = [];
+    const pending = createShutdown(steps(order, () => new Promise<void>(() => undefined)))();
+    assert.deepStrictEqual(order.slice(0, 3), ["marked", "unregistered", "log:shutdown started"]);
+    void pending;
+  });
+
+  it("stops the inner server even when the port holder fails", async () => {
+    const order: string[] = [];
+    const shutdown = createShutdown(
+      steps(order, async () => {
+        throw new Error("hold failed");
+      })
+    );
+    await assert.rejects(shutdown(), /hold failed/);
+    assert.ok(order.includes("inner"));
+    assert.ok(order.indexOf("unregistered") < order.indexOf("hold"));
+  });
+
+  it("runs once for any number of callers, and every caller waits for the same work", async () => {
+    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const shutdown = createShutdown(steps(order, () => new Promise<void>((resolve) => (release = resolve))));
+    const first = shutdown();
+    const second = shutdown();
+    assert.strictEqual(first, second);
+    release();
+    await Promise.all([first, second]);
+    assert.strictEqual(order.filter((line) => line === "unregistered").length, 1);
+    assert.strictEqual(order[order.length - 1], "log:stopped");
   });
 });
 

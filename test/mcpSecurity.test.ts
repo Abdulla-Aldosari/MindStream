@@ -7,6 +7,7 @@
 
 import * as assert from "assert";
 import { holderProof } from "../src/mcp/httpGuard";
+import { DISCOVERY_NOTE } from "../src/mcp/mcpHttpServer";
 import { TEST_TOKEN } from "./mcpWindow";
 import { TestEndpoint, legacyRequest, raw } from "./mcpEndpoint";
 
@@ -60,6 +61,50 @@ describe("MCP endpoint: who may call it", () => {
     await raw(endpoint.port, headers({ authorization: "Bearer guess" }), list);
     assert.strictEqual(endpoint.wrongTokens, 1);
     assert.strictEqual(endpoint.requests, 0);
+  });
+
+  it("logs who was refused: method, path, whether a token came, the client, and never the token", async () => {
+    const noAuth: Record<string, string> = { ...endpoint.headers(), "user-agent": "probe-agent/2" };
+    delete noAuth.authorization;
+    await raw(endpoint.port, noAuth, list);
+    await raw(endpoint.port, headers({ authorization: "Bearer wrong-secret-value", "user-agent": "probe-agent/2" }), list);
+    const refusals = endpoint.logs.filter((line) => line.startsWith("request refused (401)"));
+    assert.strictEqual(refusals.length, 2);
+    assert.ok(refusals[0].includes('POST /mcp, Authorization absent, User-Agent "probe-agent/2"'), refusals[0]);
+    assert.ok(refusals[1].includes("Authorization present"), refusals[1]);
+    assert.strictEqual(
+      endpoint.logs.some((line) => line.includes("wrong-secret-value") || line.includes(TEST_TOKEN)),
+      false
+    );
+  });
+
+  it("answers an OAuth discovery request with a 404 that says MindStream does not use OAuth, with no token needed", async () => {
+    const host = { host: `127.0.0.1:${endpoint.port}`, "user-agent": "Go-http-client/1.1" };
+    for (const path of ["/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server"]) {
+      const answer = await raw(endpoint.port, host, "", "GET", path);
+      assert.strictEqual(answer.status, 404, path);
+      const body = JSON.parse(answer.text) as { error: string; message: string };
+      assert.strictEqual(body.message, DISCOVERY_NOTE);
+      assert.strictEqual(answer.text.includes(TEST_TOKEN), false);
+    }
+    const lines = endpoint.logs.filter((line) => line.startsWith("OAuth discovery answered with 404"));
+    assert.strictEqual(lines.length, 3);
+    assert.ok(lines[0].includes('GET /.well-known/oauth-protected-resource/mcp, Authorization absent, User-Agent "Go-http-client/1.1"'), lines[0]);
+    assert.strictEqual(
+      endpoint.logs.some((line) => line.includes("(401)")),
+      false
+    );
+    assert.strictEqual(endpoint.wrongTokens, 0);
+    assert.strictEqual(endpoint.requests, 0);
+  });
+
+  it("still applies the peer checks to a discovery request, and keeps /mcp behind the token", async () => {
+    const path = "/.well-known/oauth-protected-resource";
+    assert.strictEqual((await raw(endpoint.port, { host: `127.0.0.1:${endpoint.port}`, origin: "https://evil.example" }, "", "GET", path)).status, 403);
+    assert.strictEqual((await raw(endpoint.port, { host: "evil.example" }, "", "GET", path)).status, 403);
+    const noAuth: Record<string, string> = { ...endpoint.headers() };
+    delete noAuth.authorization;
+    assert.strictEqual((await raw(endpoint.port, noAuth, list)).status, 401);
   });
 
   it("applies a regenerated token at once", async () => {

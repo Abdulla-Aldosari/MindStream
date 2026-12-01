@@ -36,7 +36,9 @@ import {
   endpointUrl,
   generateToken,
   configuredPortProblem,
+  createShutdown,
   resolvePort,
+  userPortSetting,
   shouldCreateToken,
   statusView,
 } from "./mcpControllerLogic";
@@ -122,7 +124,13 @@ export class McpController implements vscode.Disposable {
 
   /** The fixed port: the setting's value, the same in every window; the default when it is not a valid port. */
   get port(): number {
-    return resolvePort(vscode.workspace.getConfiguration("mindstream").get<unknown>("mcp.port"), portForEditor(vscode.env.uriScheme));
+    return resolvePort(this.configuredPort(), portForEditor(vscode.env.uriScheme));
+  }
+
+  /** The user's value of `mindstream.mcp.port`, or `undefined` when no scope sets it (the host reports `0` for an unset integer). */
+  private configuredPort(): unknown {
+    const configuration = vscode.workspace.getConfiguration("mindstream");
+    return userPortSetting(configuration.inspect<unknown>("mcp.port"), configuration.get<unknown>("mcp.port"));
   }
 
   /** The token, or an empty text until the window that holds the port has created it. */
@@ -187,7 +195,7 @@ export class McpController implements vscode.Disposable {
   }
 
   private beginHold(): void {
-    const problem = configuredPortProblem(vscode.workspace.getConfiguration("mindstream").get<unknown>("mcp.port"));
+    const problem = configuredPortProblem(this.configuredPort());
     if (problem) {
       this.log(`${problem}; using ${this.port}`);
     }
@@ -350,20 +358,25 @@ export class McpController implements vscode.Disposable {
     return Promise.all(servers.map(async (s) => new vscode.McpHttpServerDefinition(s.label, await vscode.env.asExternalUri(vscode.Uri.parse(s.url)), s.headers, this.version)));
   }
 
-  /** Stops both servers and removes this window's registry entry. Safe to call twice. */
-  async shutdown(): Promise<void> {
-    if (this.disposed) {
-      return;
-    }
-    this.disposed = true;
-    if (this.tokenTimer) {
-      clearTimeout(this.tokenTimer);
-    }
-    await this.hold?.stop();
-    await this.inner.stop();
-    this.registry.unregister();
-    this.log("stopped");
+  /** Removes this window's registry entry, then stops both servers. Safe to call twice: every caller waits for the same work. */
+  shutdown(): Promise<void> {
+    return this.runShutdown();
   }
+
+  private readonly runShutdown = createShutdown({
+    markStopped: () => {
+      this.disposed = true;
+      if (this.tokenTimer) {
+        clearTimeout(this.tokenTimer);
+      }
+    },
+    unregister: () => this.registry.unregister(),
+    stopHold: async () => {
+      await this.hold?.stop();
+    },
+    stopInner: () => this.inner.stop(),
+    log: (line) => this.log(line),
+  });
 
   dispose(): void {
     void this.shutdown();

@@ -9,7 +9,7 @@ import * as http from "http";
 import { AddressInfo } from "net";
 import { invalid } from "../noteInput";
 import { ToolContext, ToolResult } from "./mcpTypes";
-import { checkRequest } from "./httpGuard";
+import { checkRequest, describeCaller } from "./httpGuard";
 import { parseCall, readBody, sendJson, versionMismatch } from "./innerCall";
 import { PROTOCOL_VERSION } from "./routerRegistry";
 import { toToolError } from "./toolErrors";
@@ -76,7 +76,7 @@ export class InnerServer {
   private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const verdict = checkRequest({ method: req.method, headers: req.headers, remoteAddress: req.socket.remoteAddress }, this.options.token(), this.port ?? 0);
     if (!verdict.ok) {
-      this.options.log?.(`inner call refused (${verdict.status}): ${verdict.reason}`);
+      this.options.log?.(`inner call refused (${verdict.status}): ${verdict.reason} [${describeCaller(req.method, req.url, req.headers)}]`);
       sendJson(res, verdict.status, { error: verdict.reason }, verdict.challenge ? { "www-authenticate": verdict.challenge } : {});
       return;
     }

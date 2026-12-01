@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
-import { GuardRequest, NONCE_PATTERN, checkPeer, checkRequest, holderProof, tokensEqual, verifyHolderProof } from "../src/mcp/httpGuard";
+import { GuardRequest, NONCE_PATTERN, checkPeer, checkRequest, describeCaller, holderProof, tokensEqual, verifyHolderProof } from "../src/mcp/httpGuard";
 
 const TOKEN = "test-token-not-a-real-secret";
 const PORT = 18741;
@@ -127,6 +127,24 @@ describe("tokensEqual", () => {
   it("compares multi-byte text by its bytes", () => {
     assert.strictEqual(tokensEqual("é", "é"), true);
     assert.strictEqual(tokensEqual("é", "e"), false);
+  });
+});
+
+describe("describeCaller", () => {
+  it("names the method, the path without its query, whether a token came, and the client", () => {
+    const text = describeCaller("POST", "/mcp?x=1", { authorization: "Bearer secret-value", "user-agent": "agent/1.0" });
+    assert.strictEqual(text, 'POST /mcp, Authorization present, User-Agent "agent/1.0"');
+  });
+
+  it("never holds the token, and says so when none came", () => {
+    assert.strictEqual(describeCaller("GET", "/mcp", {}), 'GET /mcp, Authorization absent, User-Agent "none"');
+    assert.strictEqual(describeCaller("POST", "/mcp", { authorization: "Bearer secret-value" }).includes("secret-value"), false);
+  });
+
+  it("cuts a long or unprintable User-Agent, and fills a missing method and path", () => {
+    const text = describeCaller(undefined, undefined, { "user-agent": `a\u0000b${"x".repeat(200)}` });
+    assert.ok(text.startsWith('? /, Authorization absent, User-Agent "a?b'));
+    assert.ok(text.length < 160);
   });
 });
 

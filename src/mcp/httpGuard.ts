@@ -60,6 +60,19 @@ export function checkPeer(request: GuardRequest, port: number): GuardResult {
   return { ok: true };
 }
 
+/**
+ * A one-line description of who made a refused request, for the log: the method,
+ * the path (no query), whether an `Authorization` header came (never its value),
+ * and the client's `User-Agent` cut to printable characters. It never holds the
+ * token or the body.
+ */
+export function describeCaller(method: string | undefined, url: string | undefined, headers: GuardRequest["headers"]): string {
+  const path = (url ?? "").split("?")[0].slice(0, 100) || "/";
+  const auth = single(headers.authorization) === undefined ? "absent" : "present";
+  const agent = (single(headers["user-agent"]) ?? "none").replace(/[^\x20-\x7e]/g, "?").slice(0, 80);
+  return `${method ?? "?"} ${path}, Authorization ${auth}, User-Agent "${agent}"`;
+}
+
 /** The shape of every MindStream token (32 random bytes, base64url): only such a value counts as an old token. */
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 

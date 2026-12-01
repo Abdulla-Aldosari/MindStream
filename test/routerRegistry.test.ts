@@ -40,6 +40,13 @@ describe("RouterRegistry", () => {
     assert.strictEqual(/token/i.test(text), false);
   });
 
+  it("removes its file at once, with nothing awaited", () => {
+    const a = window(101);
+    a.register("/work/a", 5000);
+    a.unregister();
+    assert.deepStrictEqual(fs.readdirSync(dir), []);
+  });
+
   it("lists the live entries of every window", () => {
     window(101).register("/work/a", 5000);
     window(102).register("/work/b", 5001);
