@@ -332,6 +332,13 @@ tasks). To add the category, type, status, and dates to the copy, turn on
 
 ## Emoji Picker
 
+<!-- asset: emoji-picker.gif -->
+
+![Opening the emoji picker with Ctrl+Shift+/ in a title, a description, and tasks, and repeating the last emoji with Ctrl+/](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/emoji-picker.gif)
+
+_Pick an emoji from the picker, then repeat the last one with `Ctrl+/`, in a
+title, a description, and a task._
+
 In a title, a description, or a task, press `Ctrl+Shift+/` (`Cmd+Shift+/` on
 macOS) to open the emoji picker, or `Ctrl+/` (`Cmd+/`) to insert the emoji you
 used last. The emoji list is yours to edit, and **Restore original emoji list**
