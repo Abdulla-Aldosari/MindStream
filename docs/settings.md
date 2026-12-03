@@ -154,7 +154,7 @@ open. A form you did not change always closes at once.
 
 ## MCP port
 
-`mindstream.mcp.port` · `integer` from 1024 to 65535 · no default · Machine
+`mindstream.mcp.port` · `integer` from 1024 to 65535, or empty · no default · Machine
 
 Advanced. The local port that AI agents connect to,
 `http://127.0.0.1:<port>/mcp`. See

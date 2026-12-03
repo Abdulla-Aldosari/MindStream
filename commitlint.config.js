@@ -72,7 +72,7 @@ const baseScopes = [
   ["ci", "GitHub Actions pipelines for lint, test, audit, and CodeQL, and the Dependabot update schedule", [".github/workflows/", ".github/dependabot.yml"]],
   ["husky", "git hook scripts that run on commit and push", [".husky/"]],
   ["commitlint", "commit type and scope rules for this project", ["commitlint.config.js"]],
-  ["deps", "adding, removing, or bumping dependencies and package metadata or scripts", ["package.json", "package-lock.json"]],
+  ["config", "adding, removing, or bumping dependencies and package metadata or scripts", ["package.json", "package-lock.json"]],
   ["changelog", "CHANGELOG.md content and git-cliff changelog-generation configuration", ["CHANGELOG.md", "cliff.toml"]],
   ["release", "release commits: initial releases and version bumps", []],
 ];

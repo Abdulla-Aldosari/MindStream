@@ -1860,9 +1860,10 @@ Each machine still has its own registry and port.
 
 Every refusal is logged with who made it (`describeCaller` in `httpGuard.ts`): method,
 path without the query, whether an `Authorization` header came (never its value), and the
-`User-Agent`. The setting `mindstream.mcp.port` has no default and the host reports `0`
-for an unset integer, so the controller reads it through `inspect` (`userPortSetting`):
-a value counts only when a scope sets it.
+`User-Agent`. The setting `mindstream.mcp.port` has type `["integer", "null"]` and default `null`
+(a plain `integer` without a default shows `0` and a red "greater than or equal to 1024"
+error in the settings editor), so the controller reads it through `inspect`
+(`userPortSetting`): a value counts only when a scope sets it.
 
 OAuth discovery: some clients (Antigravity, a Go client) ask `GET /.well-known/...` before
 they use the configured token. The public server answers those with `404` and

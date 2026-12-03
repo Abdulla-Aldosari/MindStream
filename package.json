@@ -394,7 +394,11 @@
           "description": "What closing the description editor tab does with its edits. Either way the text only reaches the open note form; the note is stored when you click Save in the form."
         },
         "mindstream.mcp.port": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null,
           "minimum": 1024,
           "maximum": 65535,
           "scope": "machine",

@@ -6,8 +6,11 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
+import * as fs from "fs";
+import * as path from "path";
 import {
   DEFAULT_MCP_PORT,
+  MIN_MCP_PORT,
   authHeaders,
   blockedMessage,
   configuredPortProblem,
@@ -88,6 +91,25 @@ describe("userPortSetting", () => {
 
   it("falls back to the plain value when the host gives no inspection", () => {
     assert.strictEqual(userPortSetting(undefined, 18800), 18800);
+  });
+
+  it("reads the null default as not set", () => {
+    assert.strictEqual(userPortSetting(inspected({ defaultValue: null }), null), undefined);
+    assert.strictEqual(configuredPortProblem(null), undefined);
+    assert.strictEqual(resolvePort(null, 18742), 18742);
+  });
+});
+
+describe("mindstream.mcp.port manifest entry", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")) as {
+    contributes: { configuration: { properties: Record<string, { type: unknown; default?: unknown; minimum?: number }> } };
+  };
+  const entry = manifest.contributes.configuration.properties["mindstream.mcp.port"];
+
+  it("defaults to null so the settings editor shows no 'greater than or equal to 1024' error", () => {
+    assert.deepStrictEqual(entry.type, ["integer", "null"]);
+    assert.strictEqual(entry.default, null);
+    assert.strictEqual(entry.minimum, MIN_MCP_PORT);
   });
 });
 
