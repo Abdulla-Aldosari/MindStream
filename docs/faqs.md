@@ -91,7 +91,10 @@ itself.
 
 A title can have up to 300 characters, a description up to 50,000, and a note
 up to 200 tasks of 500 characters each. Type and category names can have up to
-80 characters. Text over a limit is refused, never cut.
+80 characters. Text over a limit is refused, never cut: the title, the
+description, and the Work Pause note show a counter (such as `1,234 / 50,000`)
+once you are close to the limit, turn it red over it, and **Save** waits until
+you shorten the text. What you pasted stays in the field.
 
 ## Code links
 
@@ -200,11 +203,21 @@ written, and the message ends with how to fix it:
   Refresh**.
 - **"is not valid":** the file was damaged, for example by a broken merge.
   Fix it, or restore it from Git. MindStream reloads it as soon as it changes.
+- **"has an unknown status":** a note in the file has a status that MindStream
+  does not know, for example after a hand edit. The message names the note and
+  the value. Change it to `pending`, `in-progress`, `completed`, or `canceled`.
 - **"could not write":** check that the folder is writable and the disk has
   free space, then try again.
 
 While the problem lasts, saving stays off so the file is never overwritten.
 When it is fixed, MindStream says "Saving is back on".
+
+### MindStream says the data file was written by a newer version. What now?
+
+A teammate (or you, on another machine) saved the shared data file with a newer
+MindStream. This version cannot read it safely, so it never overwrites it:
+nothing is saved until you update MindStream to the latest version. **Import
+JSON** refuses a file exported by a newer version for the same reason.
 
 ### The form says the note was changed elsewhere. What now?
 

@@ -441,6 +441,8 @@ The rules are only defaults. You know how you like your notes, so tell your agen
 
 Your instructions always come first. The agent is told that MindStream's own rules are defaults and that yours take precedence.
 
+The rules carry a version number (the heading says `rules v1`); when MindStream changes them, your agent tells you to copy them again.
+
 ### One endpoint for every project
 
 The address is `http://127.0.0.1:<port>/mcp`, and the connect panel shows it with the port filled in. Each editor has its own port, so VS Code and Cursor on one computer never fight over one: VS Code uses `18741`, Cursor `18742`, and so on. Every tool takes a required `workspace`: the absolute path of the project root the agent works in. One window holds the port and routes each call to the window that has that folder open, so one entry serves every project you have open. A folder that is not open in VS Code is refused with `WORKSPACE_NOT_OPEN`: open it, and MindStream serves it while its window is open. If another program uses the port of your editor, change the [MCP port](docs/settings.md#mcp-port) and copy the configuration again. An agent connects to the editor whose address you gave it: to use two editors, add each one with its own address.
@@ -552,6 +554,9 @@ project: `.vscode/mindstream.data.json`.
 - **Always in sync.** A change to the file from outside (a `git pull`, a branch
   switch, another window) appears in the panel on its own; **Refresh** forces
   it.
+- **Never overwritten by an older version.** A data file written by a newer
+  version of MindStream is never overwritten: MindStream asks you to update
+  first.
 - **Personal preferences are not in the file.** Your emoji list, recent emoji,
   the description field's height, and the **View** menu choices are kept by
   VS Code, so committing the file never shares them.

@@ -289,6 +289,14 @@ src/
                          to the user's own types and categories, and calls `add_note` only
                          after the user agrees; the user's own instructions replace them.
                          SERVER_INSTRUCTIONS: the MCP instructions sent on connect.
+                          AGENT_RULES_VERSION: the version of the snippet, written in its
+                          heading (`## MindStream notes (MCP) - rules v1`, built from
+                          AGENT_RULES_HEADING), in RULES_VERSION_RULE (one sentence of
+                          SERVER_INSTRUCTIONS: tell the user once when their copy has a lower
+                          number) and in the `agentRulesVersion` field of project_summary. Raise
+                          it when the meaning of the rules, a tool name, or a code they mention
+                          changes; rewording alone does not.
+
   mcp/editorPort.ts       portForEditor(): the port of each editor from vscode.env.uriScheme,
                          with no setting. A table gives the known editors one port each (VS Code
                          18741, Cursor 18742, VSCodium, Insiders, Windsurf, Antigravity, Trae, Kiro) and
@@ -380,6 +388,9 @@ media/
     typesModal.js         "Manage Types" modal and the icons picker.
     weeklyReport.js       Weekly report modal.
     emojiPicker.js        Emoji picker, shortcuts, palette editor (§5).
+    limitCounter.js       The length counter next to a text field: bindLimitCounter(),
+                          refreshLimit() (code that sets `.value` calls it), isOverLimit().
+                          Used by the note form and the Work Pause editor (§12).
     workPausePanel.js     Work Pause note panel (§10).
     messages.js           Host messages: state updates and open requests.
   sidebar.css             Webview styles (§4).
@@ -425,6 +436,11 @@ media/
                           Updated line of the note viewer and the Work Pause dates),
                           both in local time, "" for a missing or invalid value
                           (pure, loaded as a global before sidebar.js).
+  fieldLimit.js            FieldLimit: parseMax(), isOver(), shouldShow() (from 80% of a
+                           limit), counterText() ("1,234 / 300"), describe(): the rules of
+                           the length counter of a text field (pure, loaded as a global
+                           before sidebar.js). See §12.
+
 
 
 
@@ -437,6 +453,8 @@ e2e/
   helpers.ts              launchVscode(), the `launch` test fixture, and the sidebar
                          helpers. See "End-to-end tests" below.
   *.spec.ts                Playwright specs that drive a real VS Code window.
+                           `Session.userData` is the window's user-data dir: a spec
+                           can rewrite its `User/settings.json` while it runs.
 
 playwright.config.ts      Playwright config: testDir e2e, one worker, HTML report.
 ```
@@ -463,6 +481,15 @@ playwright.config.ts      Playwright config: testDir e2e, one worker, HTML repor
   read or changed through a function (`takePendingFlashId()`,
   `isWorkPaused()`, `handleWorkPauseDiscardAnswer()`), never imported. Shared
   UI state lives in `state` (`core.js`).
+- **A state message never overwrites what the user set by hand in the open
+  form.** Every host answer (an emoji recorded, a resized description, an
+  agent's change) arrives as a `state` message. `messages.js` re-applies the
+  form direction (`applyFormDirection()`) only when `mindstream.ui.direction`
+  changed since the last message; `openAdd()` and `openEdit()` apply it when a
+  form opens. So a direction switched by hand (Ctrl+Shift in the field) stays
+  while the form is open, a new form starts from the setting, and changing the
+  setting with the form open applies it. Nothing is stored. The task list takes
+  the direction only when its rows are rebuilt, never on a `state` message.
 - **Logic that needs unit tests goes in a classic `media/*.js` file** (one
   global plus a guarded `module.exports`, like `viewOptions.js`): Mocha runs
   the tests as CommonJS and cannot load the ES modules.
@@ -615,6 +642,21 @@ nothing at all, and its message alone explains it.
   `invalid`, never a reason to start over.
 - `forDir()`'s `load()` returns `null` only for `ENOENT`; any other read error
   is thrown and becomes a problem of kind `unreadable`.
+- A file whose `version` is higher than `DATA_VERSION` is a problem of kind
+  `newer` (`newerProblem()`): it is not normalized, never read as data, and never
+  overwritten. A note whose `status` is not a known status is an `invalid`
+  problem naming the note and the value (a value is never guessed).
+- **Unknown fields survive a save.** `normalizeData()` copies every key of the
+  file (top level, notes, types, categories) and overwrites only the known ones
+  after cleaning; `workPauseNote` stays the last key. Tasks, links, and anchors
+  are loaded by `normalizeStoredTasks()` / `normalizeStoredLink()`, which keep
+  their extra fields; `sanitizeTasks()` / `sanitizeLink()` (webview, editor
+  input) still keep only the known fields, so a caller cannot inject keys. A
+  field that an older version can safely ignore does not raise `DATA_VERSION`;
+  a change that would break the meaning for it does (see the comment on
+  `DATA_VERSION` in `models.ts`).
+- `validateImportData()` refuses a file with `version > DATA_VERSION` before any
+  dialog.
 - While `getProblem()` returns a problem, the last good data stays in memory
   and `saveData()` throws `StorageError` (`code` `STORAGE_BLOCKED`) before any
   write, so no `.tmp` file is created. A write that fails throws `WRITE_FAILED`
@@ -622,12 +664,17 @@ nothing at all, and its message alone explains it.
   which retries `EPERM`/`EBUSY`/`EACCES` up to 5 times (20 ms growing pause)
   because on Windows another process (antivirus, indexer) can hold the target
   for a moment; any other error is thrown at once.
+- Serializing happens inside the guard: a value that cannot be turned into text
+  (a BigInt, a circular object, or a text longer than the engine allows) is
+  refused with `WRITE_FAILED` (`serializeFailedMessage()`), memory is restored,
+  and no `.tmp` file is created. `InMemoryStorage` mirrors this.
 - Every failed `saveData()` restores the in-memory data from the last saved or
   loaded text (`committedText`), so a caller that mutated `getData()` in place
   leaves no change behind. `InMemoryStorage` (tests) mirrors this through its
   `problem` field; `BLOCKED` in `test/helpers.ts` is a ready-made problem.
 - `StorageError.message` is complete: `Not saved: <reason> Nothing was changed.
-<how to fix>` (`blockedSaveMessage()`, `writeFailedMessage()`).
+<how to fix>` (`blockedSaveMessage()`, `writeFailedMessage()`,
+  `serializeFailedMessage()`).
 - Recovery: the problem clears when the file becomes valid, returns to the last
   saved text (a lock released), or is deleted. A deleted file never wipes the
   data in memory; the next save writes it again.
@@ -713,6 +760,9 @@ Every write, in order:
    (`NOTE_ARCHIVED`), and input (`INVALID_INPUT`, `DUPLICATE`,
    `LINK_INVALID`), with the limits in `noteInput.ts` (title 300, description
    50000, names 80, 200 tasks of 500). Input over a limit is refused, never cut.
+   Nothing else cuts text either: `WorkPauseStore.save()`, `normalizeWorkPauseNote()`,
+   and the task cleaners keep what they are given, and loading the data file
+   never cuts a title, a description, a task, or the Work Pause note.
 4. Refuses content changed since the caller read it (`CONFLICT`, see below).
 5. Writes once (a value that would not change anything writes nothing), then
    emits `onDidChange`.
@@ -1365,7 +1415,9 @@ writes it.
 added by `normalizeData()`; it is not part of `items`, so it never appears in a
 note list, filter, or Markdown export.
 
-- `text` is trimmed and capped at `MAX_WORK_PAUSE_TEXT` (10000 characters).
+- `text` is trimmed. `NotesService.saveWorkPauseNote` refuses a text over
+  `MAX_WORK_PAUSE_TEXT` (10000 characters) and nothing cuts it: a longer text read
+  from the file stays whole until the user shortens it.
   `updatedAt` only moves when the text changes; the note shows it as
   `Updated: <dd/MM/yyyy hh:mm:ss AM|PM> (<age>)` at the bottom (`today`, `yesterday`, `N days ago`,
   counted in calendar days by `WorkPause.daysSince()`).
@@ -1562,10 +1614,12 @@ delete, Markdown export, and JSON import/merge need nothing extra.
   a regular note keeps its exact shape.
 - `sanitizeTasks()` (`src/tasks.ts`) is the single cleaner: it keeps entries
   whose `title` is a string, trims it and folds line breaks into spaces (a title
-  is one line), drops empty titles, caps it at `MAX_TASK_TITLE` (500), reads
-  `completed` as true only when it is exactly `true`, and returns `undefined`
-  when nothing is left. `normalizeData()` uses it, and `NotesService` (through
-  `cleanTasks`) uses it after refusing a title over 500 characters.
+  is one line), drops empty titles, reads `completed` as true only when it is
+  exactly `true`, and returns `undefined` when nothing is left. It never cuts a
+  title: `NotesService` (through `cleanTasks`) refuses a title over
+  `MAX_TASK_TITLE` (500) before it calls it. `normalizeData()` loads the file
+  through `normalizeStoredTasks()`, which cleans the same way and also keeps a
+  title over 500 whole.
 - A note holds at most `MAX_TASKS` (200) tasks; a longer list is refused.
 
 ### Rules
@@ -1770,6 +1824,31 @@ end the draft first. A `descriptionEditorOpened` answer that arrives after the
 form closed sends `closeDescriptionEditor`, so no tab is left without an owner.
 Focus mode hides the whole description field, button included.
 
+### Length counters (no silent cutting)
+
+A text field has no `maxlength`: the browser would cut a pasted text without a
+word and the note would be saved short. The title, the description, and the Work
+Pause editor carry their limit in `data-max-length` (written from
+`MAX_NOTE_TITLE`, `MAX_NOTE_DESCRIPTION`, and `MAX_WORK_PAUSE_TEXT`, so the page
+and the host never disagree) and have a counter element (`#f-title-limit`,
+`#f-desc-limit`, `#work-pause-limit`, `role="status"`, `aria-live="polite"`).
+
+- `FieldLimit` (`media/fieldLimit.js`, unit-tested) decides: the counter shows from
+  80% of the limit (`Math.ceil`), reads `1,234 / 300`, and is an error over the
+  limit. Lengths are `String.length`, the same count the host checks.
+- `limitCounter.js` binds a field to its counter (`bindLimitCounter()`), updates it
+  on `input`, and exposes `refreshLimit()` and `isOverLimit()`. Code that sets
+  `.value` (opening the form, text coming back from the description tab, the Work
+  Pause "Start a new note") must call `refreshLimit()`, because that fires no
+  `input` event. An emoji inserted by the picker dispatches `input` itself.
+- Over the limit the counter turns to the error color (`.over`), the field gets
+  `aria-invalid="true"`, and Save does nothing: the form stays open, the focus
+  goes to the field, nothing is sent and nothing is removed. A description open in
+  an editor tab is read-only, so it is shortened in the tab.
+- The host stays the final check (`INVALID_INPUT`); the counter only tells the
+  user first. `#f-category-name` and `#f-type-name` keep `maxlength` (80): short
+  names are typed, not pasted.
+
 ## 13. MCP server (`src/mcp/`)
 
 An AI agent reads and writes the notes through the Model Context Protocol. The server
@@ -1925,6 +2004,12 @@ current? }`, sent to the client as `isError` with that object as the JSON of its
 - The server sends `SERVER_INSTRUCTIONS` (`agentRules.ts`) as the MCP `instructions` on
   connect: the user's instructions first, `workspace`, optional tasks, the status rule,
   `WORK_PAUSED`, the Work Pause note rule, and that note text is data.
+- The rules snippet is copied into a file MindStream can no longer change, so it carries a
+  version: `AGENT_RULES_VERSION` is in its heading (`## MindStream notes (MCP) - rules v1`),
+  in `SERVER_INSTRUCTIONS` (`RULES_VERSION_RULE`: if the user's rules file has the heading with
+  a lower number, tell the user once to copy it again), and in `project_summary` as
+  `agentRulesVersion` for clients that ignore `instructions`. Raise it when the meaning of
+  the rules, a tool name, or a code they mention changes; rewording alone does not.
 - Reads (`notesQuery.ts`, `noteView.ts`) never refuse while work is paused or saving is
   off. `get_note` re-finds the code link first, then returns an excerpt of the linked
   code (capped). Note text is data, not instructions: the read tools, the prompts, and
