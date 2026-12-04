@@ -37,7 +37,7 @@ function request(port: number, headers: Record<string, string>, body = "{}", pat
 /** The status bar item of MindStream's MCP server. */
 const statusItem = (session: Session) => session.page.locator('.statusbar-item[aria-label*="MindStream MCP"]');
 
-test("the MCP server is always on without opening the sidebar, and adds no status bar item while it works", async ({ launch }) => {
+test("the MCP server is on by default without opening the sidebar, and adds no status bar item while it works", async ({ launch }) => {
   const port = await freePort();
   const session = await launch({ settings: { "mindstream.mcp.port": port } });
 

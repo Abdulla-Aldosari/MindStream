@@ -9,6 +9,7 @@ import * as vscode from "vscode";
 import { randomBytes } from "crypto";
 import { ClientId } from "./mcp/clientList";
 import { Current, REVEAL_MS, clientMessage, copyFor, listMessage, parsePageMessage, revealFor, statusStrip } from "./mcp/connectPanelLogic";
+import { MCP_ENABLED_SETTING } from "./mcp/mcpControllerLogic";
 import { PortRole } from "./mcp/portHolder";
 
 /**
@@ -22,7 +23,7 @@ import { PortRole } from "./mcp/portHolder";
 
 /** What the controller gives the panel: the values now, and the two actions of the footer. */
 export interface ConnectPanelHost {
-  current(): Current & { role: PortRole | undefined; port: number };
+  current(): Current & { role: PortRole | undefined; port: number; enabled: boolean };
   copyRules(): Promise<void>;
   regenerateToken(): Promise<void>;
 }
@@ -75,7 +76,7 @@ export class McpConnectPanel implements vscode.Disposable {
 
   private sendStatus(): void {
     const now = this.host.current();
-    this.post({ type: "status", status: statusStrip(now.role, now.token, now.url, now.port), ready: now.token !== "" });
+    this.post({ type: "status", status: statusStrip(now.role, now.token, now.url, now.port, now.enabled), ready: now.token !== "" });
   }
 
   private sendView(): void {
@@ -124,6 +125,9 @@ export class McpConnectPanel implements vscode.Disposable {
       case "regenerate":
         await this.host.regenerateToken();
         this.refresh();
+        return;
+      case "openSettings":
+        await vscode.commands.executeCommand("workbench.action.openSettings", MCP_ENABLED_SETTING);
         return;
     }
   }

@@ -351,7 +351,7 @@ body {
   cursor: not-allowed;
 }
 
-/* The status strip under the title: running, starting, or blocked */
+/* The status strip under the title: running, starting, blocked, or disabled */
 .guide-strip {
   display: flex;
   align-items: center;
@@ -382,6 +382,18 @@ body {
 
 .strip-blocked .guide-strip-dot {
   color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.strip-disabled .guide-strip-dot {
+  color: var(--vscode-disabledForeground, #8a8a8a);
+}
+
+.guide-strip-text {
+  flex: 1;
+}
+
+.guide-strip-action {
+  flex: none;
 }
 
 /* The list of the clients: one button row each, the name and a short note */

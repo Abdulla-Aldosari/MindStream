@@ -48,7 +48,7 @@ function blockLabel(copyId) {
 
 /** The class of the status strip for a state sent by the host; the running look for any unknown state. */
 function stripClass(state) {
-  return state === "blocked" || state === "starting" ? `strip-${state}` : "strip-running";
+  return state === "blocked" || state === "starting" || state === "disabled" ? `strip-${state}` : "strip-running";
 }
 
 /** Whether a copy button needs the server to be ready: every one does, except the ones that copy no secret. */
@@ -56,9 +56,12 @@ function needsToken(copyId) {
   return copyId === "header" || copyId === "command" || copyId === "entry" || copyId === "file";
 }
 
-/** The reason a disabled button gives, for the tooltip; empty when it is not disabled. */
-function disabledReason(ready, copyId) {
-  return !ready && needsToken(copyId) ? "MindStream is not ready yet: nothing to copy until it starts" : "";
+/** The reason a disabled button gives, for the tooltip; empty when it is not disabled. `state` is the strip's state. */
+function disabledReason(ready, copyId, state) {
+  if (ready || !needsToken(copyId)) {
+    return "";
+  }
+  return state === "disabled" ? "The MCP server is turned off: turn on mindstream.mcp.enabled to copy this" : "MindStream is not ready yet: nothing to copy until it starts";
 }
 
 if (typeof document !== "undefined") {
@@ -102,8 +105,13 @@ if (typeof document !== "undefined") {
     return button;
   }
 
+  /** The state of the strip the host sent last, or an empty text before the first one. */
+  function stripState() {
+    return view.status ? view.status.state : "";
+  }
+
   function copyButton(clientId, copyId, label) {
-    const reason = disabledReason(view.ready, copyId);
+    const reason = disabledReason(view.ready, copyId, stripState());
     const button = iconButton("copy", reason || copyLabel(label), () => vscode.postMessage({ type: "copy", client: clientId, id: copyId }));
     button.dataset.copyId = copyId;
     if (reason) {
@@ -122,10 +130,16 @@ if (typeof document !== "undefined") {
   }
 
   function buildStrip() {
-    const strip = el("p", `guide-strip ${stripClass(view.status ? view.status.state : "")}`);
+    const strip = el("p", `guide-strip ${stripClass(stripState())}`);
     strip.setAttribute("role", "status");
     strip.appendChild(el("span", "codicon codicon-circle-filled guide-strip-dot"));
-    strip.appendChild(el("span", "", view.status ? view.status.message : ""));
+    strip.appendChild(el("span", "guide-strip-text", view.status ? view.status.message : ""));
+    if (stripState() === "disabled") {
+      const open = textButton("settings-gear", "Open setting", () => vscode.postMessage({ type: "openSettings" }));
+      open.classList.add("guide-strip-action");
+      open.dataset.action = "open-setting";
+      strip.appendChild(open);
+    }
     return strip;
   }
 
@@ -173,7 +187,7 @@ if (typeof document !== "undefined") {
       const eye = iconButton("eye", "Show the header for 15 seconds", () => vscode.postMessage({ type: "reveal", client: clientId }));
       if (!view.ready) {
         eye.disabled = true;
-        eye.dataset.tooltip = disabledReason(false, "header");
+        eye.dataset.tooltip = disabledReason(false, "header", stripState());
       }
       actions.appendChild(eye);
     }

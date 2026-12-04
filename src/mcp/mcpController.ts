@@ -27,7 +27,9 @@ import {
   OLD_TOKEN_MESSAGE,
   REGENERATE_CONFIRMATION,
   REGENERATED_MESSAGE,
+  MCP_ENABLED_SETTING,
   PORT_RETRY_MS,
+  ServingSwitch,
   TOKEN_SECRET_KEY,
   TOKEN_WAIT_MS,
   authHeaders,
@@ -36,7 +38,9 @@ import {
   endpointUrl,
   generateToken,
   configuredPortProblem,
+  createServingSwitch,
   createShutdown,
+  isMcpEnabled,
   resolvePort,
   userPortSetting,
   shouldCreateToken,
@@ -61,15 +65,20 @@ function asHttpHandler(handler: ReturnType<typeof createNodeMcpHandler>): (req: 
 }
 
 /**
- * The only file of `src/mcp/` that imports `vscode`. It starts, in every window
- * with a workspace folder and with no user action: this window's inner server
- * and its registry entry, the attempt to hold the fixed port (the window that
- * holds it is the router), the one token of the user, the status bar item, and
- * the Copilot registration. Every decision it makes is a function of
- * `mcpControllerLogic.ts`, tested without VS Code.
+ * The only file of `src/mcp/` that imports `vscode`. While `mindstream.mcp.enabled`
+ * is not `false` (the default), it starts, in every window with a workspace folder
+ * and with no user action: this window's inner server and its registry entry, the
+ * attempt to hold the fixed port (the window that holds it is the router), the one
+ * token of the user, the status bar item, and the Copilot registration. Turning
+ * the setting off stops all of that at once and turning it on starts it again,
+ * without reloading the window; the commands stay registered either way. Every
+ * decision it makes is a function of `mcpControllerLogic.ts`, tested without VS Code.
  */
 export class McpController implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
+  /** What exists only while the server runs: the Copilot registration and the token listener. */
+  private servingDisposables: vscode.Disposable[] = [];
+  private readonly serving: ServingSwitch;
   private readonly registry: RouterRegistry;
   private readonly inner: InnerServer;
   private readonly server: McpHttpServer;
@@ -116,6 +125,17 @@ export class McpController implements vscode.Disposable {
     this.status.command = "mindstream.mcp.connect";
     this.version = version;
     this.disposables.push(this.status, this.definitionsChanged);
+    this.serving = createServingSwitch({
+      isEnabled: () => this.enabled,
+      isClosed: () => this.disposed,
+      start: () => this.startServing(),
+      stop: () => this.stopServing(),
+    });
+  }
+
+  /** The user's value of `mindstream.mcp.enabled`: only an explicit `false` turns the server off. */
+  get enabled(): boolean {
+    return isMcpEnabled(vscode.workspace.getConfiguration("mindstream").get<unknown>("mcp.enabled"));
   }
 
   private log(line: string): void {
@@ -160,22 +180,42 @@ export class McpController implements vscode.Disposable {
     this.status.show();
   }
 
-  /** Starts everything: the inner server, the registry entry, the token, the port, and the Copilot registration. */
+  /**
+   * Registers the commands and the setting listener, then starts everything unless
+   * the setting is off: the inner server, the registry entry, the token, the port,
+   * and the Copilot registration.
+   */
   async start(): Promise<void> {
-    const { context, folder } = this.deps;
-    // The commands are registered first, before any await: a command run while the server is still starting must find a handler. The panel opens anyway and its strip says "starting".
+    // The commands are registered first, before any await: a command run while the server is still starting must find a handler. The panel opens anyway and its strip says "starting" (or "turned off").
     this.disposables.push(
       vscode.commands.registerCommand("mindstream.mcp.regenerateToken", () => this.regenerateToken()),
       vscode.commands.registerCommand("mindstream.mcp.connect", (client?: unknown) => this.connect(client)),
-      vscode.commands.registerCommand("mindstream.mcp.copyRules", () => this.copyAgentRules())
+      vscode.commands.registerCommand("mindstream.mcp.copyRules", () => this.copyAgentRules()),
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration(MCP_ENABLED_SETTING)) {
+          this.applySetting();
+        } else if (event.affectsConfiguration("mindstream.mcp.port")) {
+          void this.restartHold();
+        }
+      })
     );
+    await this.serving.reconcile();
+  }
+
+  /** Makes the window serve as the setting says now; a failure is logged and the next change tries again. */
+  private applySetting(): void {
+    this.serving.reconcile().catch((err: unknown) => this.log(`could not apply ${MCP_ENABLED_SETTING}: ${err instanceof Error ? err.message : String(err)}`));
+  }
+
+  private async startServing(): Promise<void> {
+    const { context, folder } = this.deps;
     this.registry.watch();
     const innerPort = await this.inner.start();
     this.registry.register(folder.uri.fsPath, innerPort);
     this.log(`serving ${folder.uri.fsPath} (inner port ${innerPort})`);
     this.token = (await context.secrets.get(TOKEN_SECRET_KEY)) ?? "";
     this.beginHold();
-    this.disposables.push(
+    this.servingDisposables.push(
       vscode.lm.registerMcpServerDefinitionProvider("mindstream.mcp", {
         onDidChangeMcpServerDefinitions: this.definitionsChanged.event,
         provideMcpServerDefinitions: () => this.copilotDefinitions(),
@@ -184,14 +224,40 @@ export class McpController implements vscode.Disposable {
         if (event.key === TOKEN_SECRET_KEY) {
           void this.readToken();
         }
-      }),
-      vscode.workspace.onDidChangeConfiguration((event) => {
-        if (event.affectsConfiguration("mindstream.mcp.port")) {
-          void this.restartHold();
-        }
       })
     );
     this.refreshStatus();
+    this.deps.panel.refresh();
+  }
+
+  /**
+   * Undoes `startServing()` and leaves the window ready to start again: the
+   * registry entry and the Copilot registration go first (so nothing new reaches
+   * this window), then the port and the inner server close, and the token is
+   * forgotten, so the panel can no longer copy it. Safe after a start that failed half way.
+   */
+  private async stopServing(): Promise<void> {
+    if (this.tokenTimer) {
+      clearTimeout(this.tokenTimer);
+      this.tokenTimer = undefined;
+    }
+    this.registry.unregister();
+    for (const disposable of this.servingDisposables.splice(0)) {
+      disposable.dispose();
+    }
+    this.log("stopping the MCP server");
+    try {
+      await this.hold?.stop();
+    } finally {
+      await this.inner.stop();
+    }
+    this.hold = undefined;
+    this.role = undefined;
+    this.token = "";
+    this.blockedShown = false;
+    this.definitionsChanged.fire();
+    this.refreshStatus();
+    this.deps.panel.refresh();
   }
 
   private beginHold(): void {
@@ -208,6 +274,9 @@ export class McpController implements vscode.Disposable {
   }
 
   private async restartHold(): Promise<void> {
+    if (!this.serving.serving) {
+      return;
+    }
     await this.hold?.stop();
     this.role = undefined;
     this.blockedShown = false;
@@ -246,7 +315,9 @@ export class McpController implements vscode.Disposable {
   }
 
   private async readToken(): Promise<void> {
-    this.token = (await this.deps.context.secrets.get(TOKEN_SECRET_KEY)) ?? "";
+    const stored = (await this.deps.context.secrets.get(TOKEN_SECRET_KEY)) ?? "";
+    // While the server is off the token is not kept in memory, so no copy button can reach it.
+    this.token = this.serving.serving ? stored : "";
     this.definitionsChanged.fire();
     this.deps.panel.refresh();
   }
@@ -267,8 +338,8 @@ export class McpController implements vscode.Disposable {
   }
 
   /** What the connect panel reads at every copy and every redraw: the values now, never a snapshot. */
-  currentValues(): { url: string; token: string; serverName: string; role: PortRole | undefined; port: number } {
-    return { url: this.url, token: this.token, serverName: SERVER_NAME, role: this.role, port: this.port };
+  currentValues(): { url: string; token: string; serverName: string; role: PortRole | undefined; port: number; enabled: boolean } {
+    return { url: this.url, token: this.token, serverName: SERVER_NAME, role: this.role, port: this.port, enabled: this.enabled };
   }
 
   /** "Connect an AI agent (MCP)": opens the panel, on the list or on the page of a client. It never writes a file, and a read does not need work to be running. */
@@ -277,7 +348,7 @@ export class McpController implements vscode.Disposable {
       {
         token: () => this.token,
         waitForToken: async () => {
-          for (let waited = 0; !this.token && waited < CONNECT_TOKEN_WAIT_MS; waited += TOKEN_WAIT_MS) {
+          for (let waited = 0; this.serving.serving && !this.token && waited < CONNECT_TOKEN_WAIT_MS; waited += TOKEN_WAIT_MS) {
             await new Promise((resolve) => setTimeout(resolve, TOKEN_WAIT_MS));
             await this.readToken();
           }
@@ -303,7 +374,7 @@ export class McpController implements vscode.Disposable {
     }
     const created = generateToken();
     await this.deps.context.secrets.store(TOKEN_SECRET_KEY, created);
-    this.token = created;
+    this.token = this.serving.serving ? created : "";
     this.log("regenerated the MCP token");
     this.definitionsChanged.fire();
     // The agents still sending the old token are expected now: no extra warning for them.
@@ -380,7 +451,7 @@ export class McpController implements vscode.Disposable {
 
   dispose(): void {
     void this.shutdown();
-    for (const disposable of this.disposables.splice(0)) {
+    for (const disposable of [...this.servingDisposables.splice(0), ...this.disposables.splice(0)]) {
       disposable.dispose();
     }
   }

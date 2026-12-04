@@ -86,7 +86,32 @@ describe("connect panel: the status strip", () => {
   it("never carries the token", () => {
     for (const role of ["router", "follower", "blocked", undefined] as const) {
       assert.ok(!statusStrip(role, TOKEN, URL_TEXT, 18741).message.includes(TOKEN));
+      assert.ok(!statusStrip(role, TOKEN, URL_TEXT, 18741, false).message.includes(TOKEN));
     }
+  });
+
+  it("is disabled, with the setting to turn on, whatever the role and the token are", () => {
+    for (const role of ["router", "follower", "blocked", undefined] as const) {
+      for (const token of ["", TOKEN]) {
+        assert.deepStrictEqual(statusStrip(role, token, URL_TEXT, 18741, false), {
+          state: "disabled",
+          message: "The MCP server is turned off (mindstream.mcp.enabled).",
+        });
+      }
+    }
+  });
+
+  it("is the same as before while the setting is on, and when it is not given", () => {
+    for (const role of ["router", "follower", "blocked", undefined] as const) {
+      assert.deepStrictEqual(statusStrip(role, TOKEN, URL_TEXT, 18741, true), statusStrip(role, TOKEN, URL_TEXT, 18741));
+    }
+  });
+});
+
+describe("connect panel: the open setting message", () => {
+  it("is accepted from the page, and nothing else about it is trusted", () => {
+    assert.deepStrictEqual(parsePageMessage({ type: "openSettings" }), { type: "openSettings" });
+    assert.deepStrictEqual(parsePageMessage({ type: "openSettings", setting: "workbench.colorTheme" }), { type: "openSettings" });
   });
 });
 

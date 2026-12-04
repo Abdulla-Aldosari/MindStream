@@ -17,7 +17,7 @@ const { tabAfterKey, copyLabel, blockLabel, stripClass, needsToken, disabledReas
   blockLabel: (copyId: string) => string;
   stripClass: (state: string) => string;
   needsToken: (copyId: string) => boolean;
-  disabledReason: (ready: boolean, copyId: string) => string;
+  disabledReason: (ready: boolean, copyId: string, state?: string) => string;
 };
 
 const PAGE_SOURCE = fs.readFileSync(path.join(__dirname, "..", "media", "mcpConnect.js"), "utf8");
@@ -52,6 +52,7 @@ describe("mcpConnect page: the strip and the disabled buttons", () => {
   it("styles the strip by its state, and falls back to the running look", () => {
     assert.strictEqual(stripClass("blocked"), "strip-blocked");
     assert.strictEqual(stripClass("starting"), "strip-starting");
+    assert.strictEqual(stripClass("disabled"), "strip-disabled");
     assert.strictEqual(stripClass("running"), "strip-running");
     assert.strictEqual(stripClass("anything"), "strip-running");
     assert.strictEqual(stripClass(""), "strip-running");
@@ -78,6 +79,32 @@ describe("mcpConnect page: the strip and the disabled buttons", () => {
       assert.strictEqual(needsToken(id), false, id);
       assert.strictEqual(disabledReason(false, id), "", id);
     }
+  });
+
+  it("says the server is turned off, not 'not ready', when the strip is disabled", () => {
+    for (const id of ["header", "command", "entry", "file"]) {
+      const reason = disabledReason(false, id, "disabled");
+      assert.ok(reason.includes("turned off"), id);
+      assert.ok(reason.includes("mindstream.mcp.enabled"), id);
+      assert.ok(!reason.includes("not ready yet"), id);
+    }
+    for (const id of ["name", "url", "prompt", "rules"]) {
+      assert.strictEqual(disabledReason(false, id, "disabled"), "", id);
+    }
+  });
+
+  it("keeps the 'not ready' reason for the other states", () => {
+    for (const state of ["starting", "blocked", "running", undefined]) {
+      assert.ok(disabledReason(false, "header", state).includes("not ready yet"), String(state));
+    }
+  });
+});
+
+describe("mcpConnect page: the open-setting button of the disabled strip", () => {
+  it("is drawn only for the disabled state, and asks the host to open the setting without naming it", () => {
+    assert.ok(/stripState\(\)\s*===\s*"disabled"/.test(PAGE_SOURCE));
+    assert.ok(PAGE_SOURCE.includes('type: "openSettings"'));
+    assert.ok(!PAGE_SOURCE.includes("workbench.action.openSettings"));
   });
 });
 

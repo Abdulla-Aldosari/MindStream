@@ -32,10 +32,12 @@ export type PageMessage =
   | { type: "copy"; client: ClientId; id: string }
   | { type: "reveal"; client: ClientId }
   | { type: "copyRules" }
-  | { type: "regenerate" };
+  | { type: "regenerate" }
+  | { type: "openSettings" };
 
-/** The three states of the strip at the top of the list. */
-export type StatusStrip = { state: "running"; message: string } | { state: "starting"; message: string } | { state: "blocked"; message: string };
+/** The four states of the strip at the top of the list. */
+export type StatusStrip =
+  { state: "running"; message: string } | { state: "starting"; message: string } | { state: "blocked"; message: string } | { state: "disabled"; message: string };
 
 /** How long the shown header stays visible before the page hides it again. */
 export const REVEAL_MS = 15_000;
@@ -56,6 +58,7 @@ export function parsePageMessage(value: unknown): PageMessage | undefined {
     case "back":
     case "copyRules":
     case "regenerate":
+    case "openSettings":
       return { type: m.type };
     case "open": {
       const client = parseClientId(m.client);
@@ -74,8 +77,18 @@ export function parsePageMessage(value: unknown): PageMessage | undefined {
   }
 }
 
-/** The state of the strip. It only reads the role, the token, and the port; its sentences have one source here. */
-export function statusStrip(role: PortRole | undefined, token: string, url: string, port: number): StatusStrip {
+/** The sentence of the strip while `mindstream.mcp.enabled` is off. */
+export const DISABLED_STRIP_MESSAGE = "The MCP server is turned off (mindstream.mcp.enabled).";
+
+/**
+ * The state of the strip. It only reads the setting, the role, the token, and the
+ * port; its sentences have one source here. A server that is turned off has no
+ * role and no token, so it is checked first.
+ */
+export function statusStrip(role: PortRole | undefined, token: string, url: string, port: number, enabled = true): StatusStrip {
+  if (!enabled) {
+    return { state: "disabled", message: DISABLED_STRIP_MESSAGE };
+  }
   if (role === "blocked") {
     return { state: "blocked", message: `Port ${port} is used by another program. Set mindstream.mcp.port to a free port.` };
   }

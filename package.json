@@ -393,6 +393,12 @@
           "default": "keep",
           "description": "What closing the description editor tab does with its edits. Either way the text only reaches the open note form; the note is stored when you click Save in the form."
         },
+        "mindstream.mcp.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "markdownDescription": "Run the local MCP server that lets AI agents read and update your notes (`http://127.0.0.1:<port>/mcp`). Turn it off if you do not use AI agents: no port is opened and nothing is registered with GitHub Copilot. The change applies at once, without reloading the window."
+        },
         "mindstream.mcp.port": {
           "type": [
             "integer",

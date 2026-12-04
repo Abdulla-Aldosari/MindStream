@@ -10,12 +10,16 @@ import * as fs from "fs";
 import * as path from "path";
 import {
   DEFAULT_MCP_PORT,
+  MCP_ENABLED_SETTING,
   MIN_MCP_PORT,
   authHeaders,
   blockedMessage,
   configuredPortProblem,
   copilotServers,
+  createServingSwitch,
   createShutdown,
+  isMcpEnabled,
+  servingAction,
   userPortSetting,
   endpointUrl,
   generateToken,
@@ -110,6 +114,171 @@ describe("mindstream.mcp.port manifest entry", () => {
     assert.deepStrictEqual(entry.type, ["integer", "null"]);
     assert.strictEqual(entry.default, null);
     assert.strictEqual(entry.minimum, MIN_MCP_PORT);
+  });
+});
+
+describe("mindstream.mcp.enabled manifest entry", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")) as {
+    contributes: { configuration: { properties: Record<string, { type: unknown; default?: unknown; scope?: string; markdownDescription?: string }> } };
+  };
+  const entry = manifest.contributes.configuration.properties["mindstream.mcp.enabled"];
+
+  it("is a machine-scope boolean that is on by default, under the name the code reads", () => {
+    assert.strictEqual(MCP_ENABLED_SETTING, "mindstream.mcp.enabled");
+    assert.ok(entry, "the entry exists");
+    assert.strictEqual(entry.type, "boolean");
+    assert.strictEqual(entry.default, true);
+    assert.strictEqual(entry.scope, "machine");
+  });
+
+  it("tells the user what turning it off does", () => {
+    assert.ok(entry.markdownDescription?.includes("no port is opened"));
+    assert.ok(entry.markdownDescription?.includes("GitHub Copilot"));
+  });
+});
+
+describe("isMcpEnabled", () => {
+  it("is off only for an explicit false", () => {
+    assert.strictEqual(isMcpEnabled(false), false);
+  });
+
+  it("is on for true, for a missing value, and for a damaged one, so a bad value never stops the server silently", () => {
+    for (const value of [true, undefined, null, 0, 1, "", "false", "off", {}, []]) {
+      assert.strictEqual(isMcpEnabled(value), true, String(value));
+    }
+  });
+});
+
+describe("servingAction", () => {
+  it("starts a window that should serve and does not, stops one that serves and should not, and leaves the rest", () => {
+    assert.strictEqual(servingAction(true, false), "start");
+    assert.strictEqual(servingAction(false, true), "stop");
+    assert.strictEqual(servingAction(true, true), "none");
+    assert.strictEqual(servingAction(false, false), "none");
+  });
+});
+
+describe("createServingSwitch", () => {
+  function setup(options: { enabled?: boolean; failStarts?: number } = {}) {
+    const calls: string[] = [];
+    const state = { enabled: options.enabled ?? true, closed: false, failStarts: options.failStarts ?? 0, active: 0, maxActive: 0 };
+    const hold = { promise: undefined as Promise<void> | undefined };
+    const enter = () => {
+      state.active++;
+      state.maxActive = Math.max(state.maxActive, state.active);
+    };
+    const serving = createServingSwitch({
+      isEnabled: () => state.enabled,
+      isClosed: () => state.closed,
+      start: async () => {
+        enter();
+        try {
+          calls.push("start");
+          if (hold.promise) {
+            await hold.promise;
+          }
+          if (state.failStarts > 0) {
+            state.failStarts--;
+            throw new Error("could not start");
+          }
+        } finally {
+          state.active--;
+        }
+      },
+      stop: async () => {
+        enter();
+        calls.push("stop");
+        state.active--;
+      },
+    });
+    return { serving, calls, state, hold };
+  }
+
+  /** Lets the queued work of `reconcile()` run up to the point where it waits for something. */
+  const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+  it("starts once when the setting is on, and not again while it stays on", async () => {
+    const { serving, calls } = setup();
+    await serving.reconcile();
+    await serving.reconcile();
+    assert.deepStrictEqual(calls, ["start"]);
+    assert.strictEqual(serving.serving, true);
+  });
+
+  it("starts nothing when the setting is off at the start", async () => {
+    const { serving, calls } = setup({ enabled: false });
+    await serving.reconcile();
+    assert.deepStrictEqual(calls, []);
+    assert.strictEqual(serving.serving, false);
+  });
+
+  it("stops when the setting turns off and starts again when it turns on, in that order", async () => {
+    const { serving, calls, state } = setup();
+    await serving.reconcile();
+    state.enabled = false;
+    await serving.reconcile();
+    assert.strictEqual(serving.serving, false);
+    state.enabled = true;
+    await serving.reconcile();
+    assert.deepStrictEqual(calls, ["start", "stop", "start"]);
+    assert.strictEqual(serving.serving, true);
+  });
+
+  it("waits for a start in progress before it stops, when the setting turns off meanwhile", async () => {
+    const { serving, calls, state, hold } = setup();
+    let release: () => void = () => undefined;
+    hold.promise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = serving.reconcile();
+    await settle();
+    assert.deepStrictEqual(calls, ["start"], "the start is running");
+    state.enabled = false;
+    const second = serving.reconcile();
+    await settle();
+    assert.deepStrictEqual(calls, ["start"], "the stop waits for the start");
+    release();
+    await Promise.all([first, second]);
+    assert.deepStrictEqual(calls, ["start", "stop"]);
+    assert.strictEqual(serving.serving, false);
+    assert.strictEqual(state.maxActive, 1, "a start and a stop never ran at the same time");
+  });
+
+  it("follows the setting as it is when each queued call runs, so a quick off and on ends serving with one start", async () => {
+    const { serving, calls, state, hold } = setup();
+    let release: () => void = () => undefined;
+    hold.promise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = serving.reconcile();
+    await settle();
+    state.enabled = false;
+    const second = serving.reconcile();
+    state.enabled = true;
+    const third = serving.reconcile();
+    release();
+    await Promise.all([first, second, third]);
+    assert.deepStrictEqual(calls, ["start"]);
+    assert.strictEqual(serving.serving, true);
+    assert.strictEqual(state.maxActive, 1);
+  });
+
+  it("cleans up a start that failed, reports the failure, and lets the next call try again", async () => {
+    const { serving, calls } = setup({ failStarts: 1 });
+    await assert.rejects(serving.reconcile(), /could not start/);
+    assert.deepStrictEqual(calls, ["start", "stop"]);
+    assert.strictEqual(serving.serving, false);
+    await serving.reconcile();
+    assert.deepStrictEqual(calls, ["start", "stop", "start"]);
+    assert.strictEqual(serving.serving, true);
+  });
+
+  it("does nothing once the window is closing", async () => {
+    const { serving, calls, state } = setup();
+    state.closed = true;
+    await serving.reconcile();
+    assert.deepStrictEqual(calls, []);
+    assert.strictEqual(serving.serving, false);
   });
 });
 

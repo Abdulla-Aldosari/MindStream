@@ -28,6 +28,84 @@ export const BLOCKED_WARNING_DELAY_MS = 5000;
 /** How often a window re-reads an empty token while it waits for the router window to create it. */
 export const TOKEN_WAIT_MS = 500;
 
+/** The setting that turns the whole MCP server off. */
+export const MCP_ENABLED_SETTING = "mindstream.mcp.enabled";
+
+/**
+ * Whether the MCP server runs. Only an explicit `false` turns it off: a missing
+ * or damaged value never stops the server silently.
+ */
+export function isMcpEnabled(raw: unknown): boolean {
+  return raw !== false;
+}
+
+/** What a window does so that it serves as the setting says. */
+export type ServingAction = "start" | "stop" | "none";
+
+export function servingAction(enabled: boolean, serving: boolean): ServingAction {
+  if (enabled === serving) {
+    return "none";
+  }
+  return enabled ? "start" : "stop";
+}
+
+export interface ServingSteps {
+  /** The setting now. */
+  isEnabled(): boolean;
+  /** True once the window is closing: nothing starts after that. */
+  isClosed(): boolean;
+  /** Starts the servers, the registry entry, the port, and the Copilot registration. */
+  start(): Promise<void>;
+  /** Undoes `start()`. Safe when `start()` stopped half way, and safe to call twice. */
+  stop(): Promise<void>;
+}
+
+export interface ServingSwitch {
+  /** True from the moment a start begins until a stop begins. */
+  readonly serving: boolean;
+  /**
+   * Makes the window serve as the setting says now. Calls run one after the
+   * other, so a quick off and on never overlaps two starts. A start that fails
+   * is cleaned up, leaves the window not serving, and rejects; the next call
+   * tries again.
+   */
+  reconcile(): Promise<void>;
+}
+
+export function createServingSwitch(steps: ServingSteps): ServingSwitch {
+  let serving = false;
+  let queue: Promise<void> = Promise.resolve();
+  const apply = async (): Promise<void> => {
+    if (steps.isClosed()) {
+      return;
+    }
+    const action = servingAction(steps.isEnabled(), serving);
+    if (action === "start") {
+      serving = true;
+      try {
+        await steps.start();
+      } catch (err) {
+        serving = false;
+        await steps.stop().catch(() => undefined);
+        throw err;
+      }
+    } else if (action === "stop") {
+      serving = false;
+      await steps.stop();
+    }
+  };
+  return {
+    get serving() {
+      return serving;
+    },
+    reconcile(): Promise<void> {
+      const run = queue.then(apply);
+      queue = run.catch(() => undefined);
+      return run;
+    },
+  };
+}
+
 /** Why a configured port is not used, or `undefined` when it is a valid port. */
 export function portProblem(value: unknown): string | undefined {
   if (!Number.isInteger(value) || (value as number) < MIN_MCP_PORT || (value as number) > MAX_MCP_PORT) {
