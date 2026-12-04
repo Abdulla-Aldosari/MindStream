@@ -16,6 +16,7 @@ import { buildLinkAt } from "../src/linkResolver";
 import { ERROR_CODES, errorCodeOf } from "../src/domainError";
 import { MindStreamLink } from "../src/models";
 import { DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT, NotesQuery } from "../src/mcp/notesQuery";
+import { AGENT_RULES_VERSION } from "../src/mcp/agentRules";
 import { BLOCKED, FakeFiles, InMemoryStorage } from "./helpers";
 
 function setup(options: { priority?: boolean } = {}) {
@@ -310,6 +311,14 @@ describe("NotesQuery types, categories, work pause note, and summary", () => {
     assert.strictEqual(s.workPaused, false);
     assert.strictEqual(s.storageProblem, null);
     assert.deepStrictEqual(s.errorCodes, [...ERROR_CODES]);
+    assert.strictEqual(s.agentRulesVersion, AGENT_RULES_VERSION);
+  });
+
+  it("reports the agent rules version even while work is paused or saving is off", () => {
+    const { query, workPause, storage } = setup();
+    workPause.save("Away", true);
+    storage.problem = BLOCKED;
+    assert.strictEqual(query.projectSummary().agentRulesVersion, AGENT_RULES_VERSION);
   });
 
   it("reports that priority is off", () => {

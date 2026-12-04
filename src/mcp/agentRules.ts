@@ -31,7 +31,25 @@ export const AGENT_RULES_COPIED_MESSAGE =
 export const HANDOFF_RULE =
   'When the user wants to continue in a new conversation, suggest a note that says what was done and what comes next, in a category such as "Hand-Off". Write it only after the user agrees.';
 
-export const AGENT_RULES = `## MindStream notes (MCP)
+/**
+ * The version of the rules snippet below. The user copies the snippet into their
+ * own rules file, where MindStream can no longer change it, so a version number
+ * is the only way to tell a copy that is out of date from the current one.
+ *
+ * Raise it whenever the MEANING of the rules, a tool name, or a refusal code they
+ * mention changes. Rewording alone does not raise it. The number is in the heading
+ * of the snippet (`AGENT_RULES_HEADING`), in `SERVER_INSTRUCTIONS`, and in the
+ * `project_summary` data, so an agent can compare it with the copy it was given.
+ */
+export const AGENT_RULES_VERSION = 1;
+
+/** The start of the heading of every version of the rules snippet: an agent looks for it, then reads the number after it. */
+export const AGENT_RULES_HEADING_PREFIX = "## MindStream notes (MCP) - rules v";
+
+/** The heading of the current snippet, such as `## MindStream notes (MCP) - rules v1`. */
+export const AGENT_RULES_HEADING = `${AGENT_RULES_HEADING_PREFIX}${AGENT_RULES_VERSION}`;
+
+export const AGENT_RULES = `${AGENT_RULES_HEADING}
 
 MindStream keeps this project's notes: what is pending, what is in progress, and what must be verified by hand. Use its tools instead of keeping that in the chat.
 
@@ -61,9 +79,13 @@ If the MindStream tools are missing or every call fails (the client says "Not co
  * `instructions`). Clients that support it put this in the model's context, so
  * the core rules reach the agent without the user copying anything.
  */
+/** One sentence: the current version, and what to tell the user when the rules file they copied is older. */
+export const RULES_VERSION_RULE = `The current MindStream agent rules are v${AGENT_RULES_VERSION}. If the user's rules file has the heading "${AGENT_RULES_HEADING_PREFIX}" followed by a lower number, tell the user once that the rules are out of date and can be copied again with "MindStream: Copy agent rules for MCP".`;
+
 export const SERVER_INSTRUCTIONS = [
   "MindStream keeps this project's notes: what is pending, what is in progress, and what must be verified by hand.",
   USER_FIRST_RULE,
+  RULES_VERSION_RULE,
   "Pass the absolute path of your project root as workspace in every tool call. If a call answers WORKSPACE_NOT_OPEN, tell the user instead of guessing another path.",
   "A note's task list is optional: an empty list says nothing about the work, because the plan or steps may be written in the description. Read the description first.",
   STATUS_RULE,

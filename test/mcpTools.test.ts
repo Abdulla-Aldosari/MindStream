@@ -14,6 +14,7 @@ import { WorkPauseStore } from "../src/workPauseStore";
 import { LinkTracker } from "../src/linkTracker";
 import { NotesService } from "../src/notesService";
 import { NotesQuery } from "../src/mcp/notesQuery";
+import { AGENT_RULES_VERSION } from "../src/mcp/agentRules";
 import { MCP_TOOLS, findTool } from "../src/mcp/tools";
 import { tasksLine } from "../src/mcp/readTools";
 import { STATUS_RULE } from "../src/mcp/toolKit";
@@ -205,6 +206,8 @@ describe("MCP read tools", () => {
     assert.deepStrictEqual(at(result, "statusCounts"), { pending: 1, "in-progress": 0, completed: 1, canceled: 0 });
     assert.ok(ok(result).summary.includes("1 pending"));
     assert.ok(ok(result).summary.includes("1 completed"));
+    // The rules version reaches the agent as data too, for clients that ignore the server instructions.
+    assert.strictEqual(at(result, "agentRulesVersion"), AGENT_RULES_VERSION);
   });
 
   it("list_notes lists, filters, and refuses a bad filter as a result", async () => {

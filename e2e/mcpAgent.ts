@@ -93,6 +93,11 @@ export class Agent {
     return new Agent(client, session.workspace);
   }
 
+  /** The instructions the server sent when this agent connected (what a client puts in the model's context). */
+  instructions(): string | undefined {
+    return this.client.getInstructions();
+  }
+
   /** Calls a tool for this window's folder, or another one through `args.workspace`. */
   async call(name: string, args: Record<string, unknown> = {}): Promise<AgentAnswer> {
     return (await this.client.callTool({ name, arguments: { workspace: this.workspace, ...args } })) as AgentAnswer;

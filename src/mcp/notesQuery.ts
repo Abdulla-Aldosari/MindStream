@@ -15,6 +15,7 @@ import { LinkFiles, LinkTracker } from "../linkTracker";
 import { PRIORITIES } from "../priority";
 import { ERROR_CODES, noteNotFound } from "../domainError";
 import { invalid } from "../noteInput";
+import { AGENT_RULES_VERSION } from "./agentRules";
 import { CodeExcerpt, NoteDetail, NoteSummary, toCodeExcerpt, toNoteDetail, toNoteSummary } from "./noteView";
 
 /** Notes returned when a caller gives no `limit`. */
@@ -98,6 +99,8 @@ export interface ProjectSummary {
   storageProblem: string | null;
   /** Every code a refused write can carry. */
   errorCodes: string[];
+  /** The version of the current agent rules (the number in the heading of the snippet the user copies). */
+  agentRulesVersion: number;
 }
 
 export interface NotesQueryDeps {
@@ -362,6 +365,7 @@ export class NotesQuery {
       workPaused: workPause.isPaused(),
       storageProblem: problem ? `${problem.message} ${problem.howToFix}` : null,
       errorCodes: [...ERROR_CODES],
+      agentRulesVersion: AGENT_RULES_VERSION,
     };
   }
 }

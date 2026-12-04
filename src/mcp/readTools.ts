@@ -24,7 +24,7 @@ const projectSummary = defineTool({
   name: "project_summary",
   title: "Project summary",
   description: [
-    "Counts of notes per status, priority and code-link state, how many are archived, whether priority is turned off, whether work is paused, whether saving is off, and the list of refusal codes.",
+    "Counts of notes per status, priority and code-link state, how many are archived, whether priority is turned off, whether work is paused, whether saving is off, the list of refusal codes, and the version of the current agent rules (agentRulesVersion).",
     "Call it before working with the notes to see their state. Use list_notes for the notes themselves.",
     WORKSPACE_RULE,
   ].join(" "),

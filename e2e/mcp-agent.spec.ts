@@ -7,7 +7,8 @@
 
 import * as path from "node:path";
 import { buildData, clickMoreMenuItem, expect, expectCommandHidden, readData, runCommand, showSidebar, test, waitForData } from "./helpers";
-import { Agent, dataOf, freePort, waitForMcp } from "./mcpAgent";
+import { AGENT_RULES_HEADING, AGENT_RULES_HEADING_PREFIX, AGENT_RULES_VERSION } from "../src/mcp/agentRules";
+import { Agent, dataOf, freePort, readClipboard, waitForMcp } from "./mcpAgent";
 
 test("while work is paused an agent's write is refused and changes nothing, reads still work, and resuming lets the same call succeed", async ({ launch }) => {
   const port = await freePort();
@@ -63,6 +64,31 @@ test("a folder that is not open is refused with the open folder in the message, 
 
     const relative = await agent.call("list_notes", { workspace: "some/relative/path" });
     expect(dataOf(relative).code).toBe("INVALID_INPUT");
+  } finally {
+    await agent.close();
+  }
+});
+
+test("the agent rules version reaches a connected agent: in the instructions, in project_summary, and in the rules the user copies", async ({ launch }) => {
+  const port = await freePort();
+  const session = await launch({ settings: { "mindstream.mcp.port": port }, data: buildData() });
+  await showSidebar(session.page);
+  await waitForMcp(port);
+  const agent = await Agent.connect(session);
+  try {
+    // What a client puts in the model's context on connect.
+    expect(agent.instructions()).toContain(`The current MindStream agent rules are v${AGENT_RULES_VERSION}.`);
+    expect(agent.instructions()).toContain(AGENT_RULES_HEADING_PREFIX);
+
+    // For a client that ignores the instructions, the same number arrives as data.
+    const summary = await agent.call("project_summary");
+    expect(summary.isError).not.toBe(true);
+    expect(dataOf<{ agentRulesVersion: number }>(summary).agentRulesVersion).toBe(AGENT_RULES_VERSION);
+
+    // The rules the user copies carry the very number the agent was told about.
+    await runCommand(session.page, "MindStream: Copy agent rules for MCP");
+    await expect.poll(() => readClipboard(session), { timeout: 30_000 }).toContain(AGENT_RULES_HEADING);
+    expect((await readClipboard(session)).split("\n")[0]).toBe(AGENT_RULES_HEADING);
   } finally {
     await agent.close();
   }

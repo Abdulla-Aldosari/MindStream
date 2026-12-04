@@ -7,7 +7,7 @@
 
 import * as assert from "assert";
 import { ERROR_CODES } from "../src/domainError";
-import { AGENT_RULES, HANDOFF_RULE, SERVER_INSTRUCTIONS } from "../src/mcp/agentRules";
+import { AGENT_RULES, AGENT_RULES_HEADING, AGENT_RULES_HEADING_PREFIX, AGENT_RULES_VERSION, HANDOFF_RULE, RULES_VERSION_RULE, SERVER_INSTRUCTIONS } from "../src/mcp/agentRules";
 import { PROMPTS, findPrompt } from "../src/mcp/prompts";
 import { MCP_TOOLS } from "../src/mcp/tools";
 import { STATUS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "../src/mcp/toolKit";
@@ -231,5 +231,59 @@ describe("the agent rules snippet", () => {
   it("is English Markdown with a heading, and contains no token or path of this machine", () => {
     assert.ok(AGENT_RULES.startsWith("## MindStream notes (MCP)"));
     assert.ok(!/Bearer|127\.0\.0\.1|[A-Za-z]:\\/.test(AGENT_RULES));
+  });
+});
+
+describe("the agent rules version", () => {
+  it("is a positive whole number", () => {
+    assert.ok(Number.isInteger(AGENT_RULES_VERSION) && AGENT_RULES_VERSION >= 1);
+  });
+
+  it("is written in the first line of the snippet, built from the constant", () => {
+    assert.strictEqual(AGENT_RULES_HEADING, `## MindStream notes (MCP) - rules v${AGENT_RULES_VERSION}`);
+    assert.strictEqual(AGENT_RULES.split("\n")[0], AGENT_RULES_HEADING);
+  });
+
+  it("can be read back from a copied snippet with the prefix an agent looks for", () => {
+    const copied = `# My rules\n\n${AGENT_RULES}\n## Other section\n`;
+    // The prefix has "(" and ")" in it: escape it so the pattern matches the text, as an agent reading it would.
+    const escaped = AGENT_RULES_HEADING_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const found = copied.match(new RegExp(`^${escaped}(\\d+)$`, "m"));
+    assert.strictEqual(Number(found?.[1]), AGENT_RULES_VERSION);
+    // A copy of an older version is told apart by its lower number.
+    const older = copied.replace(AGENT_RULES_HEADING, `${AGENT_RULES_HEADING_PREFIX}0`);
+    assert.ok(Number(older.match(new RegExp(`^${escaped}(\\d+)$`, "m"))?.[1]) < AGENT_RULES_VERSION);
+  });
+
+  it("is told to the agent on connect, with the heading to look for and what to say to the user", () => {
+    assert.ok(SERVER_INSTRUCTIONS.includes(RULES_VERSION_RULE));
+    assert.ok(RULES_VERSION_RULE.includes(`rules are v${AGENT_RULES_VERSION}`));
+    assert.ok(RULES_VERSION_RULE.includes(`"${AGENT_RULES_HEADING_PREFIX}"`));
+    assert.ok(RULES_VERSION_RULE.includes("tell the user once"));
+    assert.ok(RULES_VERSION_RULE.includes('"MindStream: Copy agent rules for MCP"'));
+  });
+
+  it("names a command that exists", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const commands = (require("../package.json") as { contributes: { commands: { command: string; title: string }[] } }).contributes.commands;
+    const copy = commands.find((c) => c.command === "mindstream.mcp.copyRules");
+    assert.ok(copy, "the copy command is not in package.json");
+    assert.ok(copy.title.includes("Copy agent rules for MCP"), copy.title);
+  });
+
+  it("adds no word that the rules are forbidden to use (sessions, hand-offs tied to the Work Pause note)", () => {
+    assert.ok(!SESSION_WORDS.test(RULES_VERSION_RULE), RULES_VERSION_RULE.match(SESSION_WORDS)?.[0]);
+    assert.ok(!/session/i.test(RULES_VERSION_RULE));
+    assert.ok(!SESSION_WORDS.test(AGENT_RULES_HEADING));
+  });
+
+  it("names no tool or refusal code that does not exist, and carries no token or address", () => {
+    for (const word of RULES_VERSION_RULE.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []) {
+      assert.ok(TOOL_NAMES.includes(word), word);
+    }
+    for (const code of codesIn(RULES_VERSION_RULE)) {
+      assert.ok([...ERROR_CODES, ...ROUTING_CODES].includes(code as never), code);
+    }
+    assert.ok(!/Bearer|127\.0\.0\.1/.test(RULES_VERSION_RULE));
   });
 });
