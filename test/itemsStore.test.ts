@@ -40,19 +40,18 @@ describe("ItemsStore", () => {
     assert.ok(!("completedAt" in item));
   });
 
-  it("create persists description, categoryId, tags and status", () => {
+  it("create persists description, categoryId and status, and writes no tags key", () => {
     const { items, typeId } = setup();
     const item = items.create({
       typeId,
       title: "T",
       description: "Desc",
       categoryId: "cat-x",
-      tags: ["a", "b"],
       status: "completed",
     });
     assert.strictEqual(item.description, "Desc");
     assert.strictEqual(item.categoryId, "cat-x");
-    assert.deepStrictEqual(item.tags, ["a", "b"]);
+    assert.strictEqual("tags" in item, false);
     assert.strictEqual(item.status, "completed");
     assert.strictEqual(item.completedAt, item.createdAt);
   });
@@ -92,11 +91,10 @@ describe("ItemsStore", () => {
   it("update patches provided fields and bumps updatedAt", () => {
     const { items, typeId } = setup();
     const item = items.create({ typeId, title: "A" });
-    items.update(item.id, { title: "B", description: "D", tags: ["x"] });
+    items.update(item.id, { title: "B", description: "D" });
     const u = items.get(item.id)!;
     assert.strictEqual(u.title, "B");
     assert.strictEqual(u.description, "D");
-    assert.deepStrictEqual(u.tags, ["x"]);
     assert.ok(u.updatedAt >= item.updatedAt);
   });
 

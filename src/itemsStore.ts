@@ -14,7 +14,6 @@ export interface NewItemInput {
   title: string;
   description?: string;
   categoryId?: string;
-  tags?: string[];
   status?: MindStreamStatus;
   /** Omitted when the priority system is disabled: the key is then not written at all. */
   priority?: MindStreamPriority;
@@ -30,7 +29,6 @@ export interface UpdateItemInput {
   description?: string;
   typeId?: string;
   categoryId?: string;
-  tags?: string[];
   /** Omitted leaves the stored priority untouched (including an absent one). */
   priority?: MindStreamPriority;
   /** Replaces the whole list (already sanitized). `[]` removes the key; omitted leaves the tasks untouched. */
@@ -123,7 +121,6 @@ export class ItemsStore {
       description: input.description,
       status,
       archived: false,
-      tags: input.tags,
       createdAt: now,
       updatedAt: now,
     };
@@ -160,9 +157,6 @@ export class ItemsStore {
     }
     if (patch.categoryId !== undefined) {
       item.categoryId = patch.categoryId;
-    }
-    if (patch.tags !== undefined) {
-      item.tags = patch.tags;
     }
     if (patch.priority !== undefined) {
       item.priority = patch.priority;

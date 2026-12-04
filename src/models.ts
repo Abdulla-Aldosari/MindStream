@@ -106,7 +106,6 @@ export interface MindStreamItem {
   /** Archiving is fully independent of status — it never changes `status`. */
   archived: boolean;
   archivedAt?: string;
-  tags?: string[];
   link?: MindStreamLink;
   /**
    * Ordered checklist (order = index). A note with at least one task is a

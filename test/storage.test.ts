@@ -24,6 +24,7 @@ import {
   StorageService,
 } from "../src/storage";
 import { DATA_VERSION, GENERAL_CATEGORY_ID } from "../src/models";
+import { ItemsStore } from "../src/itemsStore";
 
 describe("renameWithRetry", () => {
   const failing = (code: string, times: number) => {
@@ -768,6 +769,19 @@ describe("StorageService protection of the data file", () => {
       assert.deepStrictEqual(saved.futureKey, { a: 1 });
       assert.deepStrictEqual(saved.items[0].images, ["a.png"]);
       assert.deepStrictEqual(saved.items[0].tasks, [{ title: "T", completed: false, id: "x" }]);
+    });
+  });
+
+  it("a tags key in an old file survives an edit of the same note", () => {
+    withDir((dir, file) => {
+      const raw = dataWithNote("Tagged") as unknown as Record<string, unknown>;
+      (raw.items as Record<string, unknown>[])[0].tags = ["a"];
+      writeFile(file, JSON.stringify(raw));
+      const s = StorageService.forDir(dir);
+      new ItemsStore(s).update("n1", { title: "Tagged again" });
+      const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+      assert.strictEqual(saved.items[0].title, "Tagged again");
+      assert.deepStrictEqual(saved.items[0].tags, ["a"]);
     });
   });
 
