@@ -271,8 +271,9 @@ src/
                           whole file) and "The file already has content" (the entry only).
   mcp/connectPanelLogic.ts  The panel's decisions as pure functions: the message whitelist
                           (parsePageMessage()), the client id check (parseClientId()), the status
-                          strip (statusStrip(): running, starting, blocked), and the copy and show
-                          answers from the values of that moment.
+                          strip (statusStrip(): running, starting, blocked, disabled; disabled is
+                          checked first), and the copy and show answers from the values of that
+                          moment.
   mcp/mcpConnectFlow.ts   runConnect(): the "Connect an AI agent (MCP)" command over a small
                           interface: waits briefly for the token, then opens the panel on the
                           list or on the page of the client given as the optional argument. It
@@ -302,7 +303,9 @@ src/
                          18741, Cursor 18742, VSCodium, Insiders, Windsurf, Antigravity, Trae, Kiro) and
                          any other scheme a stable hash port in 18749-18798. Always inside
                          18741-18798.
-  mcp/mcpControllerLogic.ts  The controller's decisions as pure functions: port setting
+  mcp/mcpControllerLogic.ts  The controller's decisions as pure functions: the on/off setting
+                         (isMcpEnabled(): only an explicit false is off; createServingSwitch(): runs
+                         start and stop one after the other and cleans up a failed start), port setting
                          validation (no default; resolvePort() falls back to the editor's port), token generation and who may create
                          it (only the router window, only while empty), the status bar
                          item (only while the port is blocked), the blocked and old-token
@@ -310,11 +313,14 @@ src/
                          registration offers.
   mcp/mcpController.ts    The only file of src/mcp/ that imports vscode. Created in activate()
                          after NotesService, in every window with a folder (activation is
-                         onStartupFinished): starts the inner server and the registry
+                         onStartupFinished). While mindstream.mcp.enabled is not false it starts
+                         the inner server and the registry
                          entry, holds the fixed port, keeps the one token in SecretStorage
                          (key mindstream.mcp.token, re-read on secrets.onDidChange), shows
                          a status bar warning while the port is blocked, registers the server with Copilot
                          (mcpServerDefinitionProviders), and stops everything in deactivate().
+                         The three commands and the setting listener are registered either way;
+                         changing the setting starts or stops all of it with no reload.
   sidebarController.ts    SidebarController: sidebar message-handling logic, extracted
                          from the provider so it is unit-testable without vscode.
                          Writes only through NotesService and asks for confirmations via SidebarUi
@@ -543,6 +549,9 @@ real VS Code window. `npm test` never runs them (Mocha's spec is
   user's agent does. Two windows cannot share one user-data folder (the second VS Code
   process exits), so routing between windows is tested in `test/` (three windows in one
   process) and checked by hand (plan section 9.2).
+- `e2e/mcp-enabled.spec.ts` covers `mindstream.mcp.enabled`: a window started with it off opens no
+  port, and a setting rewritten in the running window's `User/settings.json` (as
+  `e2e/form-direction.spec.ts` does) starts or stops the server with no reload.
 - A step that asserts a command is hidden from the palette (work paused) uses
   `expectCommandHidden()`: it types the title, checks no entry matches, and
   always closes the palette, so it can never cover the sidebar's More button.
@@ -1853,8 +1862,9 @@ and the host never disagree) and have a counter element (`#f-title-limit`,
 
 An AI agent reads and writes the notes through the Model Context Protocol. The server
 runs inside the extension host, in every window that has a workspace folder, with no
-user action (activation is `onStartupFinished`). It adds no write rule of its own: every
-write is a call to `NotesService`, every read a call to `NotesQuery`.
+user action (activation is `onStartupFinished`), unless the machine setting
+`mindstream.mcp.enabled` is `false` (see "The on/off setting" below). It adds no write rule of
+its own: every write is a call to `NotesService`, every read a call to `NotesQuery`.
 
 ### Architecture and the dependency rule
 
@@ -2025,6 +2035,31 @@ the More menu and the Command Palette), registers the server with Copilot
 through `asExternalUri`, the headers carry the literal token), and stops in
 `deactivate()`. Its decisions are in `mcpControllerLogic.ts`.
 
+#### The on/off setting
+
+`mindstream.mcp.enabled` (boolean, default `true`, machine scope, like `mindstream.mcp.port`: a
+project file must not open or close a port) turns the whole server off. `isMcpEnabled()` is false
+only for an explicit `false`; a missing or damaged value leaves the server on.
+
+- `start()` registers the three commands and the setting listener first, then calls
+  `reconcile()` of the `ServingSwitch` (`createServingSwitch()`). `startServing()` does what a
+  window did before (registry watch, inner server, registry entry, token read, port hold, Copilot
+  registration, token listener); `stopServing()` undoes it. Calls of `reconcile()` run one after
+  the other, and each reads the setting when it runs, so a quick off and on never overlaps a start
+  and a stop. A start that fails is cleaned up with `stopServing()`, logged, and tried again on
+  the next change.
+- `stopServing()` removes the registry file and disposes the Copilot registration first (disposing
+  it removes the server from Copilot at once, and `definitionsChanged` fires), then stops the port
+  hold and the inner server, forgets the token (`token = ""`), and refreshes the status item and
+  the panel. While the server is off `readToken()` and `regenerateToken()` keep `token` empty, so
+  no copy button of the panel can reach it; the stored secret itself is untouched, so turning the
+  server on again keeps every agent entry valid.
+- The three commands stay registered while the server is off: "Connect an AI agent (MCP)" opens
+  the panel (its strip says it is off), "Copy agent rules for MCP" copies a text with no secret,
+  and "Regenerate MCP token" replaces the stored secret.
+- `mindstream.mcp.port` changes are ignored while the server is off (`restartHold()` returns at
+  once); the new port applies at the next start.
+
 Commands: "Connect an AI agent (MCP)" (opens the connect panel; takes an optional client id; never
 writes a file; not locked by Work Pause), "Copy agent rules for MCP" and "Regenerate MCP token"
 (both in the Command Palette and as footer buttons of the panel; only the connect command is in
@@ -2043,11 +2078,17 @@ from outside (a link, another extension), so `parseClientId()` checks it against
 any other value opens the list. With the panel open, the command moves it to the requested
 page. `media/mcpConnect.js` and `media/mcpConnect.css` draw it.
 
-- The panel opens even while the server starts or another program holds the port. A strip under
-  the title says which (`statusStrip()`: running with the address, starting, or blocked with the
-  port and `mindstream.mcp.port`), and the controller calls `refresh()` when the role or the
-  token changes. The buttons that copy a secret are disabled until a token exists, with the
-  reason as their tooltip; the buttons that copy no secret (name, URL, prompt) stay enabled.
+- The panel opens even while the server starts, is turned off, or another program holds the port.
+  A strip under the title says which (`statusStrip()`: running with the address, starting, blocked
+  with the port and `mindstream.mcp.port`, or disabled: "The MCP server is turned off
+  (mindstream.mcp.enabled)." with an "Open setting" button), and the controller calls `refresh()`
+  when the role, the token, or the setting changes. The disabled state is checked first.
+  The buttons that copy a secret are disabled until a token exists, with the
+  reason as their tooltip ("turned off" in the disabled state, "not ready yet" otherwise;
+  `disabledReason(ready, copyId, state)` in the page); the buttons that copy no secret (name, URL,
+  prompt) stay enabled. The "Open setting" button sends `openSettings` with no argument; the host
+  opens `workbench.action.openSettings` on `mindstream.mcp.enabled`, so the page never names a
+  setting.
 - A client page has one or more ways, drawn as tabs when there are several. A JSON file client
   has two: the file is empty or new (the whole file, `wholeFileText()`) and the file already
   has content (the entry without outer braces, `entryText()`, with a read-only example of where
@@ -2060,7 +2101,7 @@ page. `media/mcpConnect.js` and `media/mcpConnect.css` draw it.
   answers `undefined` for an id the client's page does not list. The eye button asks for the
   header, shown for 15 seconds (`REVEAL_MS`) and masked again by a redraw.
 - The messages the page may send are whitelisted by `parsePageMessage()`: `ready`, `open`,
-  `back`, `copy`, `reveal`, `copyRules`, `regenerate`. Each client id is checked against `CLIENTS`;
+  `back`, `copy`, `reveal`, `copyRules`, `regenerate`, `openSettings`. Each client id is checked against `CLIENTS`;
   anything else is ignored.
 - The footer has two text buttons: "Copy agent rules" copies `AGENT_RULES`, and "Regenerate MCP
   token" asks the same modal confirmation as the command, then redraws every page.

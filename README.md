@@ -397,10 +397,12 @@ update them. It never reads, writes, or moves a note on its own: you decide.
 MindStream adds no AI client and makes no model call: the intelligence is
 whatever model your agent already runs.
 
-It is always on. In every VS Code window that has a folder open, MindStream
-serves that folder's notes on `127.0.0.1`, with no setting to turn on. It adds
+It is on by default. In every VS Code window that has a folder open, MindStream
+serves that folder's notes on `127.0.0.1`, with nothing to turn on. It adds
 nothing to the status bar while it works; a `$(warning) MCP` item appears only
-when another program holds its port.
+when another program holds its port. If you do not use AI agents, turn it off
+with [`mindstream.mcp.enabled`](docs/settings.md#mcp-server): no port is opened
+and nothing is registered with GitHub Copilot, with no reload.
 
 ### Connect an agent, once
 
@@ -541,6 +543,7 @@ Each setting is explained, with examples, in the
 | [`mindstream.priority.style`](docs/settings.md#priority-style)                         | `chip`  | How priority is shown on cards, or `off` to turn it off |
 | [`mindstream.descriptionTab.onClose`](docs/settings.md#description-tab-close-behavior) | `keep`  | What closing the description tab does with your edits   |
 | [`mindstream.noteForm.onCloseWithChanges`](docs/settings.md#note-form-close-behavior)  | `ask`   | Ask, or discard, when closing a changed note form       |
+| [`mindstream.mcp.enabled`](docs/settings.md#mcp-server)                                | `true`  | Run the local MCP server, or turn it off completely     |
 | [`mindstream.mcp.port`](docs/settings.md#mcp-port)                                     | (none)  | The local port AI agents connect to (advanced)          |
 
 ## Data and Storage
@@ -574,13 +577,15 @@ project: `.vscode/mindstream.data.json`.
 
 - **Nothing leaves your computer.** MindStream has no account, no cloud, and no
   telemetry, and it sends nothing to the internet. The only network it uses is
-  the local MCP server on `127.0.0.1`.
+  the local MCP server on `127.0.0.1`, which you can turn off.
 - **Your data is a file you control.** Notes stay in
   `.vscode/mindstream.data.json` in your project. You decide whether it is
   committed, shared, or ignored.
 - **The MCP server is local and locked.** It listens on `127.0.0.1` only,
   refuses any request that carries a browser `Origin` header (so a web page can
   never reach it), checks the `Host` header, and requires a secret token.
+- **You can turn it off.** Set [`mindstream.mcp.enabled`](docs/settings.md#mcp-server)
+  to `false`: no port is opened and nothing is registered with GitHub Copilot.
 - **The token is kept in VS Code's encrypted secret storage**, never in a
   setting or a project file, so it cannot be committed by mistake. Every
   VS Code window, WSL and SSH windows included, reads the same token.

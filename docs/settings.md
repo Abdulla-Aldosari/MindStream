@@ -12,7 +12,8 @@ Every MindStream setting, what each value does, and an example.
 
 Most settings can be set for you (**User**) or for one project
 (**Workspace**); a Workspace value wins in that project. The
-[MCP port](#mcp-port) is the exception: it applies to the whole machine.
+[MCP server](#mcp-server) and [MCP port](#mcp-port) settings are the exception:
+they apply to the whole machine.
 
 Changes take effect at once; the panel does not need to be reopened.
 
@@ -25,6 +26,7 @@ Changes take effect at once; the panel does not need to be reopened.
 | [`mindstream.priority.style`](#priority-style)                         | `chip`  | User and Workspace |
 | [`mindstream.descriptionTab.onClose`](#description-tab-close-behavior) | `keep`  | User and Workspace |
 | [`mindstream.noteForm.onCloseWithChanges`](#note-form-close-behavior)  | `ask`   | User and Workspace |
+| [`mindstream.mcp.enabled`](#mcp-server)                                | `true`  | Machine            |
 | [`mindstream.mcp.port`](#mcp-port)                                     | (none)  | Machine            |
 
 Also see [Preferences that are not settings](#preferences-that-are-not-settings).
@@ -152,6 +154,36 @@ open. A form you did not change always closes at once.
 }
 ```
 
+## MCP server
+
+`mindstream.mcp.enabled` · `true` | `false` · default `true` · Machine
+
+Runs the local MCP server that lets AI agents read and update your notes. See
+[Use MindStream with AI Agents (MCP)](../README.md#use-mindstream-with-ai-agents-mcp).
+
+- **On (default):** every VS Code window with a folder open serves that folder's
+  notes on `127.0.0.1`, as described in the README.
+- **Off:** no port is opened, nothing is written to the router folder, and
+  MindStream is not registered with GitHub Copilot. Agents that were connected
+  can no longer reach MindStream until you turn it on again.
+- **No reload needed.** Turning it off or on applies at once in every window of
+  the same editor. Turning it on again keeps your token, so the agent entries you
+  already copied stay valid.
+- **The connect panel still opens** while the server is off. Its status strip says
+  `The MCP server is turned off (mindstream.mcp.enabled).` and has an
+  **Open setting** button. The buttons that copy the token are disabled; **Copy
+  agent rules** and **Regenerate MCP token** keep working, because neither needs
+  the server.
+- Only an explicit `false` turns it off. An empty or damaged value leaves it on.
+- It is a machine setting: a project cannot open or close a port for you. A
+  remote machine (WSL, SSH) has its own value.
+
+```json
+{
+  "mindstream.mcp.enabled": false
+}
+```
+
 ## MCP port
 
 `mindstream.mcp.port` · `integer` from 1024 to 65535, or empty · no default · Machine
@@ -201,10 +233,11 @@ connect each agent to MindStream.
   confirmation. Another command or a link can open the page of one agent by
   passing its id, such as `claude-code` or `cursor`; an id MindStream does not
   know opens the list.
-- **The status strip** at the top of the list has three states: running (with
-  the address), starting (the buttons that copy the token wait), and blocked
-  (another program uses the port, with the setting to change). The panel opens
-  in every state.
+- **The status strip** at the top of the list has four states: running (with
+  the address), starting (the buttons that copy the token wait), blocked
+  (another program uses the port, with the setting to change), and turned off
+  (with a button that opens [`mindstream.mcp.enabled`](#mcp-server)). The panel
+  opens in every state.
 - **A page** has the numbered steps for that agent, the values to copy, and
   read-only examples. An agent that keeps its settings in a JSON file has a tab
   for a file that is empty or new (the whole text) and one for a file that
