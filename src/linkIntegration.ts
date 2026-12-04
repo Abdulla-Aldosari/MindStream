@@ -16,6 +16,9 @@ const REFRESH_DEBOUNCE_MS = 300;
 /** Quiet time before pending line shifts are written, and the longest a burst may delay that write. */
 const PERSIST_DELAY_MS = 3000;
 const PERSIST_MAX_WAIT_MS = 20000;
+/** Quiet time before a file whose linked code was edited is re-checked, and the longest typing may delay it. */
+const CHECK_DELAY_MS = 1000;
+const CHECK_MAX_WAIT_MS = 5000;
 
 function splitLines(text: string): string[] {
   return text.split(/\r?\n/);
@@ -86,15 +89,29 @@ export function registerSelectionContext(context: vscode.ExtensionContext): void
 }
 
 /**
- * Wires the tracker to VS Code: live edits, rename/move/delete operations, and a
- * full re-check on startup and window focus (which covers changes made outside
- * the editor, such as git or the terminal).
+ * Wires the tracker to VS Code: live edits (with a re-check of the edited file
+ * once typing stops), rename/move/delete operations, and a full re-check on
+ * startup and window focus (which covers changes made outside the editor, such
+ * as git or the terminal).
  */
 export function registerLinkTracking(context: vscode.ExtensionContext, folder: vscode.WorkspaceFolder, tracker: LinkTracker, onChange: () => void): void {
   const root = folder.uri.fsPath;
   const notify = debounce(onChange, REFRESH_DEBOUNCE_MS);
   // Live line shifts are kept in memory and written in one batch (see LinkTracker.applyEdits).
   const persist = new SaveScheduler(() => tracker.flush(), PERSIST_DELAY_MS, PERSIST_MAX_WAIT_MS);
+  // Files whose linked code was edited are re-found from their anchors once typing stops.
+  const check = new SaveScheduler(
+    () => {
+      void tracker.checkPending().then((changed) => {
+        if (changed) {
+          persist.schedule();
+          notify();
+        }
+      });
+    },
+    CHECK_DELAY_MS,
+    CHECK_MAX_WAIT_MS
+  );
   const rel = (uri: vscode.Uri): string | undefined => (uri.scheme === "file" ? toRelativePath(root, uri.fsPath) : undefined);
 
   context.subscriptions.push(
@@ -112,6 +129,9 @@ export function registerLinkTracking(context: vscode.ExtensionContext, folder: v
         persist.schedule();
         notify();
       }
+      if (tracker.hasPendingChecks()) {
+        check.schedule();
+      }
     }),
     // Natural save points: the user saving the file, leaving the window, or closing VS Code.
     vscode.workspace.onDidSaveTextDocument((doc) => {
@@ -119,7 +139,12 @@ export function registerLinkTracking(context: vscode.ExtensionContext, folder: v
         persist.flush();
       }
     }),
-    { dispose: () => persist.flush() },
+    {
+      dispose: () => {
+        check.cancel();
+        persist.flush();
+      },
+    },
     vscode.workspace.onDidRenameFiles((e) => {
       let changed = false;
       for (const { oldUri, newUri } of e.files) {

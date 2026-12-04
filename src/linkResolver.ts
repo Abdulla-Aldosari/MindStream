@@ -125,6 +125,28 @@ function rangeLength(link: MindStreamLink): number {
   return (link.lineEnd ?? link.lineStart) - link.lineStart + 1;
 }
 
+/**
+ * The length the anchored code had when the anchor was made. A short range
+ * (fewer than `MAX_ANCHOR_LINES` anchor lines and no tail) stored all of its
+ * lines, so its length is the anchor's, even after a live shift grew or shrank
+ * the link. Otherwise the link's own length is the best guess (a long range is
+ * re-measured from its tail anyway; a 5-line anchor without a tail may come
+ * from a longer range saved by an older version).
+ */
+function anchoredLength(link: MindStreamLink, anchor: MindStreamLinkAnchor): number {
+  return !anchor.endText && anchor.text.length < MAX_ANCHOR_LINES ? anchor.text.length : rangeLength(link);
+}
+
+function linkAt(filePath: string, norm: string[], index: number, length: number): MindStreamLink {
+  const lineStart = index + 1;
+  const lineEnd = lineStart + length - 1;
+  const link: MindStreamLink = { filePath, lineStart, anchor: createAnchor(norm, lineStart, lineEnd), state: "ok" };
+  if (length > 1) {
+    link.lineEnd = lineEnd;
+  }
+  return link;
+}
+
 function matchesText(norm: string[], index: number, expected: string[]): boolean {
   if (index < 0 || index + expected.length > norm.length) {
     return false;
@@ -162,13 +184,14 @@ function isBetter(a: Candidate, b: Candidate | undefined): boolean {
 
 /**
  * Range lengths worth testing at `index` (the head already matches there).
- * Short ranges (no stored tail) keep their length. Long ranges try every length
- * whose tail matches, found by one scan for the tail text.
+ * Short ranges (no stored tail) try their length and the recorded one
+ * (`anchored`, see `anchoredLength`). Long ranges try every length whose tail
+ * matches, found by one scan for the tail text.
  */
-function candidateLengths(norm: string[], index: number, length: number, anchor: MindStreamLinkAnchor): number[] {
+function candidateLengths(norm: string[], index: number, length: number, anchored: number, anchor: MindStreamLinkAnchor): number[] {
   const tail = anchor.endText;
   if (!tail) {
-    return [length];
+    return anchored === length ? [length] : [length, anchored];
   }
   const lengths: number[] = [];
   for (let end = index + Math.max(anchor.text.length, tail.length); end <= norm.length; end++) {
@@ -199,8 +222,16 @@ export function resolveLink(link: MindStreamLink, lines: string[] | null, normal
   const blank = anchor.text.every((t) => t === "") && (anchor.endText ?? []).every((t) => t === "");
   const originalIndex = link.lineStart - 1;
   const length = rangeLength(link);
+  const anchored = anchoredLength(link, anchor);
 
-  if (fitScore(norm, originalIndex, length, anchor, blank) >= 0) {
+  const current = fitScore(norm, originalIndex, length, anchor, blank);
+  // A live shift may have left the end of a short range wrong (an edit inside it
+  // that was undone in one step). The recorded length wins only when its context
+  // fits better, so a range the user grew on purpose keeps its new end.
+  if (anchored !== length && fitScore(norm, originalIndex, anchored, anchor, blank) > current) {
+    return { link: linkAt(link.filePath, norm, originalIndex, anchored), outcome: "moved" };
+  }
+  if (current >= 0) {
     return { link: { ...link, state: "ok" }, outcome: "ok" };
   }
 
@@ -209,7 +240,7 @@ export function resolveLink(link: MindStreamLink, lines: string[] | null, normal
     if (!matchesText(norm, index, anchor.text)) {
       continue;
     }
-    for (const len of candidateLengths(norm, index, length, anchor)) {
+    for (const len of candidateLengths(norm, index, length, anchored, anchor)) {
       const score = fitScore(norm, index, len, anchor, blank);
       if (score < 0 || (index === originalIndex && len === length)) {
         continue;
@@ -221,13 +252,7 @@ export function resolveLink(link: MindStreamLink, lines: string[] | null, normal
     }
   }
   if (best) {
-    const lineStart = best.index + 1;
-    const lineEnd = lineStart + best.length - 1;
-    const moved: MindStreamLink = { filePath: link.filePath, lineStart, anchor: createAnchor(norm, lineStart, lineEnd), state: "ok" };
-    if (best.length > 1) {
-      moved.lineEnd = lineEnd;
-    }
-    return { link: moved, outcome: "moved" };
+    return { link: linkAt(link.filePath, norm, best.index, best.length), outcome: "moved" };
   }
   return { link: { ...link, state: "changed" }, outcome: "changed" };
 }
@@ -266,6 +291,19 @@ export function shiftLinkForEdits(link: MindStreamLink, edits: LineEdit[]): Mind
     delete shifted.lineEnd;
   }
   return shifted;
+}
+
+/**
+ * True when at least one edit touches the link's range (all lines 0-based,
+ * pre-change): it is neither entirely above the first line nor entirely below
+ * the last one. Such an edit may have changed the linked code, or shifted it in
+ * a way `shiftLinkForEdits` leaves alone, so the link must be re-found from its
+ * anchor. Edits that keep the line count count too (typing on a linked line).
+ */
+export function editsTouchLink(link: MindStreamLink, edits: LineEdit[]): boolean {
+  const first = link.lineStart - 1;
+  const last = (link.lineEnd ?? link.lineStart) - 1;
+  return edits.some((edit) => edit.endLine >= first && edit.startLine <= last);
 }
 
 function isUnder(filePath: string, target: string): boolean {

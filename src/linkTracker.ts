@@ -7,7 +7,7 @@
 
 import { ItemsStore } from "./itemsStore";
 import { MindStreamLink } from "./models";
-import { LineEdit, markLinkMissingForPath, normalizeLines, renameLinkPath, resolveLink, ResolvedLink, shiftLinkForEdits } from "./linkResolver";
+import { editsTouchLink, LineEdit, markLinkMissingForPath, normalizeLines, renameLinkPath, resolveLink, ResolvedLink, shiftLinkForEdits } from "./linkResolver";
 import { StorageError } from "./storage";
 
 /** Reads a workspace file as lines (`null` when it does not exist). Injected so the tracker stays free of `vscode`. */
@@ -38,11 +38,14 @@ function background(write: () => boolean): boolean {
 /**
  * Keeps note links pointing at the right code while files are edited, renamed,
  * moved, or deleted. Event-driven methods (`applyEdits`, `applyRename`,
- * `applyDelete`) are synchronous and cheap and cover archived notes too;
- * `resolveItem`/`refreshAll` re-read files and re-find the code from its
- * anchor, which also covers changes made outside the editor (git, terminal,
- * other tools). `refreshAll` skips archived notes: whoever unarchives a note
- * calls `resolveItem` for it.
+ * `applyDelete`) are synchronous and cheap and cover archived notes too.
+ * The anchor is the source of truth and a live shift only a fast path: an edit
+ * that touches a linked range marks its file, and `checkPending` (run shortly
+ * after typing stops) re-finds every link of that file from its anchor.
+ * `resolveItem`/`refreshAll` re-read files and re-find the code too, which also
+ * covers changes made outside the editor (git, terminal, other tools).
+ * `refreshAll` skips archived notes: whoever unarchives a note calls
+ * `resolveItem` for it.
  */
 export class LinkTracker {
   constructor(
@@ -50,22 +53,78 @@ export class LinkTracker {
     private readonly files: LinkFiles
   ) {}
 
-  /** True when in-memory link shifts have not been written to disk yet (see `flush`). */
+  /** True when in-memory link changes have not been written to disk yet (see `flush`). */
   private dirty = false;
+  /** Files whose links an edit touched since they were last re-checked (see `checkPending`). */
+  private readonly pending = new Set<string>();
+  /** Edit counter per file, so a re-check can tell that the file changed while it was read. */
+  private readonly versions = new Map<string, number>();
 
   /**
-   * Moves links in `relPath` when lines were added/removed above them. Returns
-   * whether anything changed. This runs on every keystroke, so it is cheap:
-   * edits that keep the line count return immediately, and shifts are applied
-   * in memory only. Call `flush()` (usually through a `SaveScheduler`) to write
-   * them. A lost shift is harmless: `resolveItem`/`refreshAll` re-find the code.
+   * Follows edits of `relPath`. Returns whether a link moved. This runs on
+   * every keystroke, so it is cheap and changes memory only: links are shifted
+   * when lines were added/removed above them (or inside, after their first
+   * line), and a file whose linked range an edit touched is marked for
+   * `checkPending`. Call `flush()` (usually through a `SaveScheduler`) to write
+   * the shifts. A lost shift is harmless: the anchor re-finds the code.
    */
   applyEdits(relPath: string, edits: LineEdit[]): boolean {
-    if (edits.every((e) => e.addedLines === e.endLine - e.startLine)) {
+    if (edits.length === 0) {
       return false;
     }
-    const changed = this.items.mapLinks((link) => (link.filePath === relPath ? shiftLinkForEdits(link, edits) : link), false) > 0;
+    this.versions.set(relPath, (this.versions.get(relPath) ?? 0) + 1);
+    const keepsLineCount = edits.every((e) => e.addedLines === e.endLine - e.startLine);
+    let touched = false;
+    const changed =
+      this.items.mapLinks((link) => {
+        if (link.filePath !== relPath) {
+          return link;
+        }
+        touched = touched || editsTouchLink(link, edits);
+        return keepsLineCount ? link : shiftLinkForEdits(link, edits);
+      }, false) > 0;
+    if (touched) {
+      this.pending.add(relPath);
+    }
     this.dirty = this.dirty || changed;
+    return changed;
+  }
+
+  /** True when an edit touched a linked range that `checkPending` has not re-checked yet. */
+  hasPendingChecks(): boolean {
+    return this.pending.size > 0;
+  }
+
+  /**
+   * Re-finds, from their anchors, every link (archived notes included) of the
+   * files marked by `applyEdits`, each file read once. The result changes
+   * memory only, like a live shift: call `flush()` to write it. A file edited
+   * again while it was read is skipped: that edit marked it, so the next run
+   * checks it. Returns whether any link changed.
+   */
+  async checkPending(): Promise<boolean> {
+    const paths = [...this.pending];
+    this.pending.clear();
+    let changed = false;
+    for (const relPath of paths) {
+      const version = this.versions.get(relPath);
+      const lines = await this.files.readLines(relPath);
+      if (this.versions.get(relPath) !== version) {
+        continue;
+      }
+      const norm = lines ? normalizeLines(lines) : undefined;
+      const count = this.items.mapLinks((link) => {
+        if (link.filePath !== relPath) {
+          return link;
+        }
+        const resolved = resolveLink(link, lines, norm).link;
+        return sameLink(resolved, link) ? link : resolved;
+      }, false);
+      if (count > 0) {
+        this.dirty = true;
+        changed = true;
+      }
+    }
     return changed;
   }
 

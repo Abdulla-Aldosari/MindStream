@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
-import { markLinkMissingForPath, renameLinkPath, sanitizeLink, shiftLinkForEdits } from "../src/linkResolver";
+import { editsTouchLink, markLinkMissingForPath, renameLinkPath, sanitizeLink, shiftLinkForEdits } from "../src/linkResolver";
 import { MindStreamLink } from "../src/models";
 
 function link(lineStart: number, lineEnd?: number): MindStreamLink {
@@ -75,6 +75,36 @@ describe("shiftLinkForEdits", () => {
       assert.strictEqual(shifted.lineStart, 10);
       assert.strictEqual(shifted.lineEnd, 11);
     });
+  });
+});
+
+describe("editsTouchLink (lines 10-20 = indexes 9-19)", () => {
+  const edit = (startLine: number, endLine: number, addedLines = 0) => ({ startLine, endLine, addedLines });
+
+  it("is false for edits entirely above or entirely below the range", () => {
+    assert.strictEqual(editsTouchLink(link(10, 20), [edit(0, 8, 3)]), false);
+    assert.strictEqual(editsTouchLink(link(10, 20), [edit(20, 25, 1)]), false);
+  });
+
+  it("is true for an edit on the first line, inside, on the last line, or crossing an edge", () => {
+    assert.strictEqual(editsTouchLink(link(10, 20), [edit(9, 9)]), true);
+    assert.strictEqual(editsTouchLink(link(10, 20), [edit(14, 14, 2)]), true);
+    assert.strictEqual(editsTouchLink(link(10, 20), [edit(19, 19)]), true);
+    assert.strictEqual(editsTouchLink(link(10, 20), [edit(0, 12, 1)]), true);
+    assert.strictEqual(editsTouchLink(link(10, 20), [edit(18, 30, 0)]), true);
+  });
+
+  it("is true for one edit that covers the whole range, as a revert to the saved text does", () => {
+    assert.strictEqual(editsTouchLink(link(10, 20), [edit(0, 40, 12)]), true);
+  });
+
+  it("counts an edit that keeps the line count (typing on a linked line)", () => {
+    assert.strictEqual(editsTouchLink(link(4), [edit(3, 3, 0)]), true);
+    assert.strictEqual(editsTouchLink(link(4), [edit(4, 4, 0)]), false);
+  });
+
+  it("is true when any one of several edits touches the range", () => {
+    assert.strictEqual(editsTouchLink(link(10, 20), [edit(0, 0, 1), edit(30, 30), edit(15, 15)]), true);
   });
 });
 

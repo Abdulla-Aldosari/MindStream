@@ -10,6 +10,7 @@ import { createEmptyData } from "../src/storage";
 import { ItemsStore } from "../src/itemsStore";
 import { LinkTracker } from "../src/linkTracker";
 import { MindStreamLink } from "../src/models";
+import { buildLinkAt } from "../src/linkResolver";
 import { BLOCKED, FakeFiles, InMemoryStorage } from "./helpers";
 
 const SOURCE = ["a", "function f() {", "  return 1;", "}", "b"];
@@ -124,6 +125,128 @@ describe("LinkTracker", () => {
     files.files.delete("src/a.ts");
     assert.strictEqual(await tracker.refreshAll(), true);
     assert.ok(items.list().every((it) => it.link?.state === "missing"));
+  });
+
+  describe("re-check after an edit touches linked code (checkPending)", () => {
+    // Lines 3-4 of a 6-line file: a short range (its anchor holds both lines).
+    const FILE = ["a", "b", "function f() {", "  return 1;", "}", "c"];
+
+    function rangeSetup() {
+      const storage = new InMemoryStorage(createEmptyData());
+      const items = new ItemsStore(storage);
+      const files = new FakeFiles();
+      const tracker = new LinkTracker(items, files);
+      const typeId = storage.getData().types[0].id;
+      const note = items.create({ typeId, title: "R", link: buildLinkAt("src/a.ts", FILE, 3, 4)! });
+      files.files.set("src/a.ts", FILE);
+      return { storage, items, files, tracker, typeId, note };
+    }
+
+    it("puts the link back after lines added above and inside it are undone in one edit (Don't Save)", async () => {
+      const { items, files, tracker, note } = rangeSetup();
+      // Typing: two lines above, then two inside the range (after its first line).
+      tracker.applyEdits("src/a.ts", [{ startLine: 0, endLine: 0, addedLines: 2 }]);
+      tracker.applyEdits("src/a.ts", [{ startLine: 5, endLine: 5, addedLines: 2 }]);
+      assert.deepStrictEqual([items.get(note.id)?.link?.lineStart, items.get(note.id)?.link?.lineEnd], [5, 8]);
+
+      // "Don't Save": VS Code restores the saved text as ONE edit from the first to the
+      // last differing line. It crosses the range start, so the live shift leaves it alone.
+      assert.strictEqual(tracker.applyEdits("src/a.ts", [{ startLine: 0, endLine: 5, addedLines: 1 }]), false);
+      assert.strictEqual(items.get(note.id)?.link?.lineStart, 5);
+      assert.strictEqual(tracker.hasPendingChecks(), true);
+
+      files.files.set("src/a.ts", FILE);
+      assert.strictEqual(await tracker.checkPending(), true);
+
+      const link = items.get(note.id)?.link;
+      assert.deepStrictEqual([link?.lineStart, link?.lineEnd, link?.state], [3, 4, "ok"]);
+      assert.strictEqual(tracker.hasPendingChecks(), false);
+    });
+
+    it("keeps a range grown on purpose (Enter at the end of its last line)", async () => {
+      const { items, files, tracker, note } = rangeSetup();
+      tracker.applyEdits("src/a.ts", [{ startLine: 3, endLine: 3, addedLines: 1 }]);
+      files.files.set("src/a.ts", ["a", "b", "function f() {", "  return 1;", "  more();", "}", "c"]);
+      assert.strictEqual(await tracker.checkPending(), false);
+      assert.deepStrictEqual([items.get(note.id)?.link?.lineStart, items.get(note.id)?.link?.lineEnd], [3, 5]);
+    });
+
+    it("flags typing on the linked line as changed, and an undo brings it back to ok", async () => {
+      const { items, files, tracker, note } = setup();
+      // Typing that keeps the line count still marks the file.
+      assert.strictEqual(tracker.applyEdits("src/a.ts", [{ startLine: 2, endLine: 2, addedLines: 0 }]), false);
+      assert.strictEqual(tracker.hasPendingChecks(), true);
+      files.files.set("src/a.ts", ["a", "function f() {", "  return 42;", "}", "b"]);
+      assert.strictEqual(await tracker.checkPending(), true);
+      assert.strictEqual(items.get(note.id)?.link?.state, "changed");
+
+      tracker.applyEdits("src/a.ts", [{ startLine: 2, endLine: 2, addedLines: 0 }]);
+      files.files.set("src/a.ts", SOURCE);
+      assert.strictEqual(await tracker.checkPending(), true);
+      assert.strictEqual(items.get(note.id)?.link?.state, "ok");
+    });
+
+    it("does not mark a file for edits only above or below its links, and reads nothing", async () => {
+      const { files, tracker } = setup();
+      tracker.applyEdits("src/a.ts", [{ startLine: 0, endLine: 0, addedLines: 1 }]);
+      tracker.applyEdits("src/a.ts", [{ startLine: 9, endLine: 9, addedLines: 0 }]);
+      tracker.applyEdits("src/other.ts", [{ startLine: 0, endLine: 0, addedLines: 0 }]);
+      assert.strictEqual(tracker.hasPendingChecks(), false);
+      assert.strictEqual(await tracker.checkPending(), false);
+      assert.deepStrictEqual(files.reads, []);
+    });
+
+    it("changes memory only; flush writes the result once", async () => {
+      const { storage, items, files, tracker, note } = setup();
+      const saves = storage.saved.length;
+      tracker.applyEdits("src/a.ts", [{ startLine: 2, endLine: 2, addedLines: 0 }]);
+      files.files.set("src/a.ts", ["new", "new", ...SOURCE]);
+      assert.strictEqual(await tracker.checkPending(), true);
+      assert.strictEqual(items.get(note.id)?.link?.lineStart, 5);
+      assert.strictEqual(storage.saved.length, saves);
+      assert.strictEqual(tracker.flush(), true);
+      assert.strictEqual(storage.saved.length, saves + 1);
+      assert.strictEqual(storage.saved[storage.saved.length - 1].items[0].link?.lineStart, 5);
+    });
+
+    it("re-checks archived notes of the file too", async () => {
+      const { items, files, tracker, note } = setup();
+      items.setArchived(note.id, true);
+      tracker.applyEdits("src/a.ts", [{ startLine: 2, endLine: 2, addedLines: 0 }]);
+      files.files.set("src/a.ts", ["a", "function f() {", "  return 42;", "}", "b"]);
+      assert.strictEqual(await tracker.checkPending(), true);
+      assert.strictEqual(items.get(note.id)?.link?.state, "changed");
+    });
+
+    it("skips a file edited again while it was read; that edit leaves it marked for the next run", async () => {
+      const { items, files, tracker, note } = setup();
+      tracker.applyEdits("src/a.ts", [{ startLine: 2, endLine: 2, addedLines: 0 }]);
+      files.files.set("src/a.ts", ["a", "function f() {", "  return 42;", "}", "b"]);
+      const read = files.readLines.bind(files);
+      files.readLines = async (relPath) => {
+        const lines = await read(relPath);
+        tracker.applyEdits("src/a.ts", [{ startLine: 2, endLine: 2, addedLines: 0 }]);
+        return lines;
+      };
+      assert.strictEqual(await tracker.checkPending(), false);
+      assert.strictEqual(items.get(note.id)?.link?.state, "ok");
+      assert.strictEqual(tracker.hasPendingChecks(), true);
+    });
+
+    it("while the storage refuses saves, the result is dropped silently and nothing changes", async () => {
+      const { storage, files, tracker } = setup();
+      const before = JSON.stringify(storage.getData());
+      storage.problem = BLOCKED;
+      tracker.applyEdits("src/a.ts", [{ startLine: 2, endLine: 2, addedLines: 0 }]);
+      files.files.set("src/a.ts", ["new", "new", ...SOURCE]);
+      await tracker.checkPending();
+      const savesBefore = storage.saved.length;
+
+      assert.strictEqual(tracker.flush(), false);
+
+      assert.strictEqual(storage.saved.length, savesBefore);
+      assert.strictEqual(JSON.stringify(storage.getData()), before);
+    });
   });
 
   describe("archived notes", () => {

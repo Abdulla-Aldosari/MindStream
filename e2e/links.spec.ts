@@ -7,7 +7,22 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { buildData, expect, notification, readData, seedLink, showSidebar, sidebarFrame, test, waitForData, writeWorkspaceFile, type LaunchOptions, type Session } from "./helpers";
+import {
+  answerDialog,
+  buildData,
+  expect,
+  notification,
+  readData,
+  runCommand,
+  seedLink,
+  showSidebar,
+  sidebarFrame,
+  test,
+  waitForData,
+  writeWorkspaceFile,
+  type LaunchOptions,
+  type Session,
+} from "./helpers";
 
 const SOURCE = ["import { run } from './run';", "", "export function main() {", "  const answer = compute();", "  return run(answer);", "}", "", "export const done = true;"];
 const FILE = "src/app.ts";
@@ -66,6 +81,73 @@ test("the link follows the code when lines are added above it (changed outside V
   await expect(badge).toHaveClass(/link-ok/);
   await waitForData(session, (d) => d.items[0].link?.lineStart === 6);
   expect(readData(session).items[0].link?.state).toBe("ok");
+});
+
+/** Moves the cursor of the active editor to the start of a 1-based line with Ctrl+G. */
+async function goToLine(page: Session["page"], line: number): Promise<void> {
+  await page.keyboard.press("Control+G");
+  // The box opens with ":" (go to line); without it the text would search files instead.
+  await page.locator(".quick-input-widget .quick-input-box input").fill(`:${line}`);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".statusbar").getByText(new RegExp(`Ln ${line},`))).toBeVisible();
+  await page.keyboard.press("Home");
+}
+
+test("closing an edited file without saving puts the link back, without leaving the window", async ({ launch }) => {
+  const session = await launch({
+    data: buildData([{ title: "Review the body", link: seedLink(FILE, SOURCE, 3, 6) }]),
+    files: { [FILE]: SOURCE },
+  });
+  const { page } = session;
+  const sidebar = await showSidebar(page);
+  const badge = sidebar.locator(".card", { hasText: "Review the body" }).locator(".link-badge");
+  await expect(badge).toContainText("app.ts:3-6");
+  await badge.click();
+  await expect(page.locator(".tabs-container .tab", { hasText: "app.ts" })).toBeVisible();
+
+  // Two lines above the range, then one inside it (after `const answer = compute();`).
+  await goToLine(page, 1);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(badge).toContainText("app.ts:5-8");
+  await goToLine(page, 6);
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText("extra;");
+  await expect(badge).toContainText("app.ts:5-9");
+
+  // Don't Save restores the file in one edit that crosses the start of the range.
+  await runCommand(page, "View: Close Editor");
+  await answerDialog(page, "Don't Save");
+
+  await expect(badge).toContainText("app.ts:3-6");
+  await expect(badge).toHaveClass(/link-ok/);
+  await waitForData(session, (d) => d.items[0].link?.lineStart === 3 && d.items[0].link?.lineEnd === 6 && d.items[0].link?.state === "ok");
+});
+
+test("typing on the linked line flags the link changed, and undo brings it back", async ({ launch }) => {
+  const session = await linkedSession(launch);
+  const { page } = session;
+  const sidebar = await showSidebar(page);
+  const badge = sidebar.locator(".card", { hasText: "Check the answer" }).locator(".link-badge");
+  await expect(badge).toHaveClass(/link-ok/);
+  await badge.click();
+  await expect(page.locator(".statusbar").getByText(/Ln 4,/)).toBeVisible();
+
+  await page.keyboard.press("End");
+  await page.keyboard.insertText(" // edited");
+  await expect(badge).toHaveClass(/link-changed/);
+
+  // The typed text may be split into several undo steps: undo until the line is back.
+  const linkedLine = page.locator(".monaco-editor .view-line", { hasText: "compute()" });
+  await expect(async () => {
+    if ((await linkedLine.textContent())?.includes("//")) {
+      await page.keyboard.press("Control+Z");
+    }
+    expect(await linkedLine.textContent()).not.toContain("//");
+  }).toPass();
+  await expect(badge).toHaveClass(/link-ok/);
+  await expect(badge).toContainText("app.ts:4");
 });
 
 test("unarchiving a linked note re-finds code that moved while it was archived", async ({ launch }) => {

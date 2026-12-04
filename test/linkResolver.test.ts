@@ -219,6 +219,30 @@ describe("resolveLink", () => {
       assert.strictEqual(r.link.lineEnd, 31);
     });
   });
+  describe("a short range whose end a live shift left wrong", () => {
+    // Lines 3-5 recorded: the anchor holds all three lines, so their count is known.
+    it("goes back to the recorded length when that fits the code better", () => {
+      const shifted = { ...link(3, 5), lineEnd: 7 };
+      const r = resolveLink(shifted, SOURCE);
+      assert.strictEqual(r.outcome, "moved");
+      assert.deepStrictEqual([r.link.lineStart, r.link.lineEnd, r.link.state], [3, 5, "ok"]);
+    });
+
+    it("finds the recorded length elsewhere when the code moved too", () => {
+      const shifted = { ...link(3, 5), lineEnd: 4 };
+      const r = resolveLink(shifted, ["// new", ...SOURCE]);
+      assert.deepStrictEqual([r.link.lineStart, r.link.lineEnd, r.link.state], [4, 6, "ok"]);
+    });
+
+    it("keeps a range the user grew at its end when its context still fits", () => {
+      // A line typed after the last linked line: the live shift grew the range to 3-6.
+      const grown = [...SOURCE.slice(0, 5), "extra();", ...SOURCE.slice(5)];
+      const r = resolveLink({ ...link(3, 5), lineEnd: 6 }, grown);
+      assert.strictEqual(r.outcome, "ok");
+      assert.strictEqual(r.link.lineEnd, 6);
+    });
+  });
+
   it("does not relocate a blank line without matching context", () => {
     const r = resolveLink(link(2), ["x", "y", "", "w"]);
     assert.strictEqual(r.outcome, "changed");
