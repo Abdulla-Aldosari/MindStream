@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
-import { MAX_TASK_TITLE, sanitizeTasks } from "../src/tasks";
+import { MAX_TASK_TITLE, normalizeStoredTasks, sanitizeTasks } from "../src/tasks";
 import { normalizeData } from "../src/storage";
 
 describe("sanitizeTasks", () => {
@@ -40,9 +40,9 @@ describe("sanitizeTasks", () => {
     assert.deepStrictEqual(sanitizeTasks([{ title: "  Write\r\n  tests \n now  " }]), [{ title: "Write tests now", completed: false }]);
   });
 
-  it("caps a title at MAX_TASK_TITLE characters", () => {
+  it("never cuts a title: the limit is refused by the caller, not applied here", () => {
     const [task] = sanitizeTasks([{ title: "a".repeat(MAX_TASK_TITLE + 50) }]) ?? [];
-    assert.strictEqual(task.title.length, MAX_TASK_TITLE);
+    assert.strictEqual(task.title.length, MAX_TASK_TITLE + 50);
   });
 
   it("reads completed as true only when it is exactly true", () => {
@@ -62,6 +62,23 @@ describe("sanitizeTasks", () => {
   });
 });
 
+describe("normalizeStoredTasks", () => {
+  it("keeps the fields it does not know and cleans the known ones", () => {
+    assert.deepStrictEqual(normalizeStoredTasks([{ title: " A \n b ", completed: "yes", id: "x" }]), [{ title: "A b", completed: false, id: "x" }] as unknown);
+  });
+
+  it("keeps a title longer than the limit whole (a hand edit or a newer version)", () => {
+    const title = "t".repeat(MAX_TASK_TITLE + 100);
+    assert.deepStrictEqual(normalizeStoredTasks([{ title }]), [{ title, completed: false }]);
+  });
+
+  it("still drops junk entries and returns undefined when nothing is left", () => {
+    assert.deepStrictEqual(normalizeStoredTasks([null, 5, { title: 3 }, { title: " " }, { title: "Keep", extra: 1 }]), [{ title: "Keep", completed: false, extra: 1 }] as unknown);
+    assert.strictEqual(normalizeStoredTasks([{ title: "" }]), undefined);
+    assert.strictEqual(normalizeStoredTasks("x"), undefined);
+  });
+});
+
 describe("normalizeData tasks", () => {
   const base = { id: "n1", typeId: "t", categoryId: "general", title: "Note", status: "pending", createdAt: "", updatedAt: "" };
 
@@ -72,6 +89,12 @@ describe("normalizeData tasks", () => {
   it("cleans a task list", () => {
     const data = normalizeData({ items: [{ ...base, tasks: [{ title: " A ", completed: true }, { title: "" }, "junk"] }] });
     assert.deepStrictEqual(data.items[0].tasks, [{ title: "A", completed: true }]);
+  });
+
+  it("keeps a task title longer than the limit when the file is loaded", () => {
+    const title = "t".repeat(MAX_TASK_TITLE + 100);
+    const data = normalizeData({ items: [{ ...base, tasks: [{ title, completed: false }] }] });
+    assert.strictEqual(data.items[0].tasks?.[0].title, title);
   });
 
   it("drops an empty or invalid list", () => {

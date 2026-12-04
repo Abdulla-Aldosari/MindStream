@@ -166,6 +166,16 @@ export interface MindStreamData {
   workPauseNote?: MindStreamWorkPauseNote;
 }
 
+/**
+ * The data file format this version reads and writes. A file with a higher
+ * version is refused (never read, never overwritten).
+ *
+ * Rule for changing it: adding a field that an older version safely ignores
+ * does NOT raise it, because loading keeps fields it does not know. Any change
+ * that would break the meaning for an older version (a new status, a changed
+ * shape of an existing field, a data migration) MUST raise it, so the older
+ * version refuses to write instead of corrupting the file.
+ */
 export const DATA_VERSION = 1;
 
 /** Fixed id of the built-in "General" category. */

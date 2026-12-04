@@ -210,6 +210,25 @@ describe("importJson", () => {
     assert.strictEqual(storage.saved.length, 0);
   });
 
+  it("rejects a file from a newer version: no dialog, nothing changed", async () => {
+    const deps = new FakeDeps();
+    const storage = new InMemoryStorage(createEmptyData());
+    const before = JSON.stringify(storage.getData());
+    deps.openUris = [{ fsPath: makeImportFile({ ...incomingData("imported-1"), version: 2 }) }];
+    deps.warningResult = "Replace";
+    let refreshed = false;
+
+    await importJson(deps, storage, () => (refreshed = true));
+
+    assert.strictEqual(deps.warningMessages.length, 0);
+    assert.strictEqual(deps.errors.length, 1);
+    assert.ok(deps.errors[0].includes("newer version of MindStream"));
+    assert.ok(deps.errors[0].includes("Nothing was changed"));
+    assert.strictEqual(refreshed, false);
+    assert.strictEqual(JSON.stringify(storage.getData()), before);
+    assert.strictEqual(storage.saved.length, 0);
+  });
+
   it("merges the imported data on Merge", async () => {
     const deps = new FakeDeps();
     const storage = new InMemoryStorage(createEmptyData());

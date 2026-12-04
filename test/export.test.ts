@@ -12,7 +12,7 @@ import { TypesRegistry } from "../src/typesRegistry";
 import { CategoriesRegistry } from "../src/categoriesRegistry";
 import { STATUS_LABEL, buildMarkdownExport, buildWeeklyReportText, mergeData, validateImportData } from "../src/export";
 import { buildWeeklyReport } from "../src/report";
-import { GENERAL_CATEGORY_ID, MINDSTREAM_STATUSES, MindStreamData, MindStreamItem, STATUS_LABEL as MODEL_STATUS_LABEL } from "../src/models";
+import { DATA_VERSION, GENERAL_CATEGORY_ID, MINDSTREAM_STATUSES, MindStreamData, MindStreamItem, STATUS_LABEL as MODEL_STATUS_LABEL } from "../src/models";
 import { InMemoryStorage } from "./helpers";
 
 describe("STATUS_LABEL", () => {
@@ -202,6 +202,14 @@ describe("validateImportData", () => {
     for (const raw of [null, 42, "text", [], [item]]) {
       assert.strictEqual(validateImportData(raw).ok, false, JSON.stringify(raw));
     }
+  });
+
+  it("rejects a file exported by a newer version and says to update first", () => {
+    const result = validateImportData({ version: DATA_VERSION + 1, types: [entry], categories: [entry], items: [item] });
+    assert.strictEqual(result.ok, false);
+    assert.ok(!result.ok && result.reason.includes(`data version ${DATA_VERSION + 1}`));
+    assert.ok(!result.ok && result.reason.includes("Update MindStream first"));
+    assert.deepStrictEqual(validateImportData({ version: DATA_VERSION, types: [entry], categories: [entry], items: [item] }), { ok: true });
   });
 
   it("rejects an unrelated JSON file such as VS Code settings", () => {

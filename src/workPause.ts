@@ -15,7 +15,7 @@ import { MindStreamWorkPauseNote } from "./models";
 /** VS Code context key that is true while work is paused (drives `when` clauses). */
 export const WORK_PAUSE_CONTEXT_KEY = "mindstream.workPaused";
 
-/** Longest note text (characters) that is stored. */
+/** Longest note text (characters) a user can save. A longer text is refused, never cut. */
 export const MAX_WORK_PAUSE_TEXT = 10000;
 
 /** URI scheme of the read-only copy of the note opened in an editor tab. */
@@ -80,14 +80,16 @@ export function guardWhenWorkPaused(isPaused: () => boolean) {
  * Coerces any raw value into a valid Work Pause note, or `undefined` when it is
  * not an object (the key is then dropped). Invalid parts fall back to empty
  * values, and work can only be paused while the note has text: a lock without
- * content would trap the user.
+ * content would trap the user. The text is never cut: a file edited by hand or
+ * written with a larger limit keeps its whole note, and only a new save over
+ * `MAX_WORK_PAUSE_TEXT` is refused.
  */
 export function normalizeWorkPauseNote(raw: unknown): MindStreamWorkPauseNote | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return undefined;
   }
   const obj = raw as Record<string, unknown>;
-  const text = typeof obj.text === "string" ? obj.text.slice(0, MAX_WORK_PAUSE_TEXT) : "";
+  const text = typeof obj.text === "string" ? obj.text : "";
   const updatedAt = typeof obj.updatedAt === "string" && !isNaN(Date.parse(obj.updatedAt)) ? obj.updatedAt : "";
   const paused = obj.paused === true && text.trim().length > 0;
   return { text, updatedAt, paused };

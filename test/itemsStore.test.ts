@@ -233,6 +233,28 @@ describe("ItemsStore", () => {
   });
 });
 
+describe("ItemsStore when the notes cannot be turned into text", () => {
+  it("create refuses with WRITE_FAILED and the note does not stay in the list", () => {
+    const storage = new InMemoryStorage(createEmptyData());
+    const store = new ItemsStore(storage);
+    const typeId = storage.getData().types[0].id;
+    store.create({ typeId, title: "Kept" });
+
+    assert.throws(
+      // A BigInt makes JSON.stringify throw.
+      () => store.create({ typeId, title: "Lost", description: 1n as unknown as string }),
+      (e: unknown) => e instanceof StorageError && e.code === "WRITE_FAILED" && e.message.includes("Nothing was changed.")
+    );
+
+    assert.deepStrictEqual(
+      store.list().map((it) => it.title),
+      ["Kept"]
+    );
+    // Only the first create was saved.
+    assert.strictEqual(storage.saved.length, 1);
+  });
+});
+
 describe("ItemsStore tasks", () => {
   const tasks = () => [
     { title: "One", completed: false },

@@ -15,6 +15,7 @@ import { LinkTracker } from "../src/linkTracker";
 import { NotesService } from "../src/notesService";
 import { DomainError, ERROR_CODES, errorCodeOf } from "../src/domainError";
 import { MAX_NOTE_TITLE } from "../src/noteInput";
+import { MAX_WORK_PAUSE_TEXT } from "../src/workPause";
 import { BLOCKED, FakeFiles, InMemoryStorage } from "./helpers";
 
 function setup(options: { priority?: boolean } = {}) {
@@ -523,8 +524,14 @@ describe("NotesService Work Pause note", () => {
     const { notes, snapshot } = setup();
     const unchanged = snapshot();
     assert.throws(() => notes.saveWorkPauseNote("   "), code("INVALID_INPUT"));
-    assert.throws(() => notes.saveWorkPauseNote("x".repeat(10001)), code("INVALID_INPUT"));
+    assert.throws(() => notes.saveWorkPauseNote("x".repeat(MAX_WORK_PAUSE_TEXT + 1)), code("INVALID_INPUT"));
     unchanged();
+  });
+
+  it("accepts a text of exactly the limit and stores it whole", () => {
+    const { notes } = setup();
+    const text = "x".repeat(MAX_WORK_PAUSE_TEXT);
+    assert.strictEqual(notes.saveWorkPauseNote(text).note.text, text);
   });
 
   it("an unchanged text writes nothing, but a pause request with it still pauses", () => {

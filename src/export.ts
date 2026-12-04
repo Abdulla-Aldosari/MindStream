@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { MindStreamData, STATUS_LABEL } from "./models";
+import { DATA_VERSION, MindStreamData, STATUS_LABEL } from "./models";
 import { ItemsStore } from "./itemsStore";
 import { TypesRegistry } from "./typesRegistry";
 import { CategoriesRegistry } from "./categoriesRegistry";
@@ -94,6 +94,9 @@ function hasStrings(entry: unknown, keys: string[]): boolean {
 export function validateImportData(parsed: unknown): { ok: true } | { ok: false; reason: string } {
   if (!isRecord(parsed)) {
     return { ok: false, reason: "it does not contain a data object" };
+  }
+  if (typeof parsed.version === "number" && parsed.version > DATA_VERSION) {
+    return { ok: false, reason: `it was exported by a newer version of MindStream (data version ${parsed.version}). Update MindStream first` };
   }
   const sections: { key: "types" | "categories" | "items"; fields: string[] }[] = [
     { key: "types", fields: ["id", "label"] },

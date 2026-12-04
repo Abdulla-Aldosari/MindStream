@@ -92,9 +92,10 @@ describe("normalizeWorkPauseNote", () => {
     assert.strictEqual(normalizeWorkPauseNote({ text: "a", paused: "true" })?.paused, false);
   });
 
-  it("caps the text length", () => {
-    const note = normalizeWorkPauseNote({ text: "x".repeat(MAX_WORK_PAUSE_TEXT + 50), paused: false });
-    assert.strictEqual(note?.text.length, MAX_WORK_PAUSE_TEXT);
+  it("never cuts the text: a note longer than the limit (hand edit, newer version) stays whole", () => {
+    const text = "x".repeat(MAX_WORK_PAUSE_TEXT + 50);
+    const note = normalizeWorkPauseNote({ text, paused: false });
+    assert.strictEqual(note?.text, text);
   });
 });
 

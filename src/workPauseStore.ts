@@ -8,7 +8,7 @@
 import { MindStreamWorkPauseNote } from "./models";
 import { IStorage } from "./storage";
 import { nowIso } from "./util";
-import { MAX_WORK_PAUSE_TEXT, normalizeWorkPauseNote } from "./workPause";
+import { normalizeWorkPauseNote } from "./workPause";
 
 /**
  * Reads and writes the single Work Pause note stored under
@@ -31,15 +31,17 @@ export class WorkPauseStore {
   }
 
   /**
-   * Saves the text (trimmed, capped), optionally pausing work. Returns false and
+   * Saves the text (trimmed), optionally pausing work. Returns false and
    * changes nothing when the value is not a non-empty string. `updatedAt` only
-   * moves when the text actually changes.
+   * moves when the text actually changes. It never cuts the text: the length
+   * limit is checked by `NotesService.saveWorkPauseNote`, the only caller, which
+   * refuses a longer text before this runs.
    */
   save(raw: unknown, pause = false): boolean {
     if (typeof raw !== "string") {
       return false;
     }
-    const text = raw.trim().slice(0, MAX_WORK_PAUSE_TEXT);
+    const text = raw.trim();
     if (!text) {
       return false;
     }

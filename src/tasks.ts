@@ -7,17 +7,10 @@
 
 import { MindStreamTask } from "./models";
 
-/** Longest stored task title, in characters. */
+/** Longest task title a user can enter, in characters. A longer one is refused, never cut. */
 export const MAX_TASK_TITLE = 500;
 
-/**
- * Cleans a raw task list (from the webview or a hand-edited file): keeps
- * entries whose `title` is a string, trims it and folds line breaks into
- * spaces (a title is a single line), drops empty titles, caps the length, and
- * reads `completed` as true only when it is exactly `true`. Returns
- * `undefined` when no task is left, so the caller removes the key.
- */
-export function sanitizeTasks(raw: unknown): MindStreamTask[] | undefined {
+function cleanTasks(raw: unknown, keepExtraFields: boolean): MindStreamTask[] | undefined {
   if (!Array.isArray(raw)) {
     return undefined;
   }
@@ -30,15 +23,35 @@ export function sanitizeTasks(raw: unknown): MindStreamTask[] | undefined {
     if (typeof title !== "string") {
       continue;
     }
-    const clean = title
-      .replace(/\s*[\r\n]+\s*/g, " ")
-      .trim()
-      .slice(0, MAX_TASK_TITLE)
-      .trim();
+    // Never cut: a title over `MAX_TASK_TITLE` is refused where it is entered
+    // (`cleanTasks` in noteInput.ts), and one read from the data file stays whole.
+    const clean = title.replace(/\s*[\r\n]+\s*/g, " ").trim();
     if (!clean) {
       continue;
     }
-    tasks.push({ title: clean, completed: completed === true });
+    tasks.push(keepExtraFields ? { ...entry, title: clean, completed: completed === true } : { title: clean, completed: completed === true });
   }
   return tasks.length ? tasks : undefined;
+}
+
+/**
+ * Cleans a raw task list (from the webview or an editor request): keeps
+ * entries whose `title` is a string, trims it and folds line breaks into
+ * spaces (a title is a single line), drops empty titles, and reads
+ * `completed` as true only when it is exactly `true`. It never cuts a title:
+ * the length limit is checked by the caller, which refuses. Only `title` and
+ * `completed` survive, so a caller can never inject other keys. Returns
+ * `undefined` when no task is left, so the caller removes the key.
+ */
+export function sanitizeTasks(raw: unknown): MindStreamTask[] | undefined {
+  return cleanTasks(raw, false);
+}
+
+/**
+ * The same cleaning for a task list read from the data file. Fields this
+ * version does not know (written by a newer MindStream) are kept, so saving
+ * the file again never deletes them.
+ */
+export function normalizeStoredTasks(raw: unknown): MindStreamTask[] | undefined {
+  return cleanTasks(raw, true);
 }

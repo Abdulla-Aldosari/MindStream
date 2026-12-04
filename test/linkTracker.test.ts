@@ -64,6 +64,21 @@ describe("LinkTracker", () => {
     assert.strictEqual(tracker.flush(), false);
   });
 
+  it("flush drops a write that cannot be turned into text, silently, and memory goes back", () => {
+    const { storage, items, tracker, note } = setup();
+    // A BigInt on any note makes JSON.stringify throw when the data is saved.
+    (items.get(note.id) as unknown as Record<string, unknown>).extra = 1n;
+    const saves = storage.saved.length;
+    tracker.applyEdits("src/a.ts", [{ startLine: 0, endLine: 0, addedLines: 1 }]);
+    assert.strictEqual(items.get(note.id)?.link?.lineStart, 4);
+
+    assert.strictEqual(tracker.flush(), false);
+
+    assert.strictEqual(storage.saved.length, saves);
+    assert.strictEqual(items.get(note.id)?.link?.lineStart, 3);
+    assert.strictEqual("extra" in (items.get(note.id) as object), false);
+  });
+
   it("applyRename and applyDelete update links without touching the note", () => {
     const { items, tracker, note } = setup();
     const before = items.get(note.id)?.updatedAt;

@@ -52,10 +52,17 @@ describe("WorkPauseStore", () => {
     assert.notStrictEqual(store.get().updatedAt, first);
   });
 
-  it("save caps the stored text", () => {
+  it("save never cuts the text: the limit is refused by NotesService, not applied here", () => {
     const { store } = setup();
     store.save("x".repeat(MAX_WORK_PAUSE_TEXT + 10));
-    assert.strictEqual(store.get().text.length, MAX_WORK_PAUSE_TEXT);
+    assert.strictEqual(store.get().text.length, MAX_WORK_PAUSE_TEXT + 10);
+  });
+
+  it("get keeps a stored text longer than the limit whole", () => {
+    const storage = new InMemoryStorage(createEmptyData());
+    const long = "y".repeat(MAX_WORK_PAUSE_TEXT + 500);
+    storage.getData().workPauseNote = { text: long, updatedAt: "2026-11-11T10:00:00.000Z", paused: false };
+    assert.strictEqual(new WorkPauseStore(storage).get().text, long);
   });
 
   it("save(…, true) saves and pauses in one write", () => {

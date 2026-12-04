@@ -14,9 +14,11 @@ import {
   DEFAULT_TYPES,
   DEFAULT_CATEGORIES,
   describeStorageTransition,
+  newerProblem,
   normalizeData,
   parseDataText,
   renameWithRetry,
+  serializeFailedMessage,
   StorageError,
   StorageProblem,
   StorageService,
@@ -138,9 +140,9 @@ describe("DEFAULT_TYPES / DEFAULT_CATEGORIES", () => {
 describe("normalizeData link", () => {
   const base = { id: "i", typeId: "t", categoryId: "general", title: "T", status: "pending", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" };
 
-  it("keeps a valid link and drops unknown link fields", () => {
+  it("keeps a valid link and the link fields it does not know", () => {
     const d = normalizeData({ items: [{ ...base, link: { filePath: "src/a.ts", lineStart: 2, state: "ok", gitCommit: "abc" } }] });
-    assert.deepStrictEqual(d.items[0].link, { filePath: "src/a.ts", lineStart: 2, state: "ok" });
+    assert.deepStrictEqual(d.items[0].link, { filePath: "src/a.ts", lineStart: 2, state: "ok", gitCommit: "abc" } as unknown);
   });
 
   it("drops a link that points outside the workspace, keeping the note", () => {
@@ -388,6 +390,16 @@ describe("parseDataText", () => {
   });
 });
 
+describe("serializeFailedMessage", () => {
+  it("states the reason, that nothing changed, and the fix, without a trailing dot doubled", () => {
+    const message = serializeFailedMessage(new RangeError("Invalid string length."));
+    assert.strictEqual(
+      message,
+      "Not saved: MindStream could not turn the notes into text (Invalid string length). Nothing was changed. Delete or shorten some notes, then try again."
+    );
+  });
+});
+
 describe("describeStorageTransition", () => {
   const invalid: StorageProblem = { kind: "invalid", message: "Bad.", howToFix: "Fix it." };
   const invalidOther: StorageProblem = { kind: "invalid", message: "Bad again.", howToFix: "Fix it." };
@@ -406,6 +418,91 @@ describe("describeStorageTransition", () => {
 
   it("tells the user once saving works again", () => {
     assert.strictEqual(describeStorageTransition(invalid, undefined)?.level, "info");
+  });
+
+  it("warns once for a newer file and stays quiet while it continues", () => {
+    const newer = newerProblem(2);
+    const newerAgain = newerProblem(3);
+    const warning = describeStorageTransition(undefined, newer);
+    assert.strictEqual(warning?.level, "warning");
+    assert.ok(warning?.message.includes("newer version"));
+    assert.strictEqual(describeStorageTransition(newer, newerAgain), undefined);
+    assert.strictEqual(describeStorageTransition(invalid, newer)?.level, "warning");
+  });
+});
+
+describe("parseDataText newer and unknown values", () => {
+  const note = { id: "n", typeId: "t", categoryId: "general", title: "Broken note", archived: false, createdAt: "", updatedAt: "" };
+
+  it("refuses a file with a higher version without reading it", () => {
+    const r = parseDataText(JSON.stringify({ version: DATA_VERSION + 1, types: [], categories: [], items: [] }));
+    assert.ok("problem" in r);
+    assert.strictEqual(r.problem.kind, "newer");
+    assert.ok(r.problem.message.includes(`data version ${DATA_VERSION + 1}`));
+    assert.ok(r.problem.message.includes(`reads up to ${DATA_VERSION}`));
+    assert.ok(r.problem.howToFix.includes("Update MindStream"));
+  });
+
+  it("accepts the current version and a file without a version", () => {
+    assert.ok("data" in parseDataText(JSON.stringify({ version: DATA_VERSION })));
+    assert.ok("data" in parseDataText(JSON.stringify({})));
+  });
+
+  it("refuses a note with an unknown status and names the note and the value", () => {
+    const r = parseDataText(JSON.stringify({ version: 1, items: [{ ...note, status: "done" }] }));
+    assert.ok("problem" in r);
+    assert.strictEqual(r.problem.kind, "invalid");
+    assert.ok(r.problem.message.includes("Broken note"));
+    assert.ok(r.problem.message.includes('"done"'));
+  });
+
+  it("accepts every known status and a note without a status key", () => {
+    for (const status of ["pending", "in-progress", "completed", "canceled"]) {
+      assert.ok("data" in parseDataText(JSON.stringify({ items: [{ ...note, status }] })), status);
+    }
+    assert.ok("data" in parseDataText(JSON.stringify({ items: [note] })));
+  });
+});
+
+describe("normalizeData keeps what it does not know", () => {
+  const base = { id: "i", typeId: "t", categoryId: "general", title: "T", status: "pending", createdAt: "", updatedAt: "" };
+
+  it("keeps unknown keys at the top of the file and keeps workPauseNote last", () => {
+    const d = normalizeData({ futureKey: { a: 1 }, version: 1, workPauseNote: { text: "A", updatedAt: "", paused: false }, items: [] });
+    assert.deepStrictEqual((d as unknown as Record<string, unknown>).futureKey, { a: 1 });
+    assert.strictEqual(Object.keys(d).pop(), "workPauseNote");
+  });
+
+  it("keeps unknown keys on a note, a type and a category", () => {
+    const d = normalizeData({
+      types: [{ id: "t", label: "T", createdAt: "", icon2: "x" }],
+      categories: [{ id: "general", label: "General", createdAt: "", extra: 1 }],
+      items: [{ ...base, images: ["a.png"] }],
+    });
+    assert.deepStrictEqual((d.items[0] as unknown as Record<string, unknown>).images, ["a.png"]);
+    assert.strictEqual((d.types[0] as unknown as Record<string, unknown>).icon2, "x");
+    assert.strictEqual((d.categories[0] as unknown as Record<string, unknown>).extra, 1);
+  });
+
+  it("keeps unknown keys on a task, a link and an anchor, while still cleaning the known ones", () => {
+    const d = normalizeData({
+      items: [
+        {
+          ...base,
+          tasks: [{ title: " A ", completed: true, id: "x" }],
+          link: { filePath: "src/a.ts", lineStart: 2, state: "ok", gitCommit: "abc", anchor: { text: ["x"], before: "", after: "", hash: "h" } },
+        },
+      ],
+    });
+    assert.deepStrictEqual(d.items[0].tasks, [{ title: "A", completed: true, id: "x" }] as unknown);
+    const link = d.items[0].link as unknown as Record<string, unknown>;
+    assert.strictEqual(link.gitCommit, "abc");
+    assert.strictEqual((link.anchor as Record<string, unknown>).hash, "h");
+  });
+
+  it("does not restore an invalid optional link field from the raw value", () => {
+    const d = normalizeData({ items: [{ ...base, link: { filePath: "src/a.ts", lineStart: 5, lineEnd: 2, state: "ok", anchor: { text: "nope" } } }] });
+    assert.deepStrictEqual(d.items[0].link, { filePath: "src/a.ts", lineStart: 5, state: "ok" });
   });
 });
 
@@ -514,6 +611,56 @@ describe("StorageService protection of the data file", () => {
     });
   });
 
+  it("data that cannot be turned into text is refused: WRITE_FAILED, memory restored, file and .tmp untouched", () => {
+    withDir((dir, file) => {
+      const original = JSON.stringify(dataWithNote("Original"));
+      writeFile(file, original);
+      const s = StorageService.forDir(dir);
+      const data = s.getData();
+      data.items[0].title = "Changed in place";
+      // A BigInt makes JSON.stringify throw a TypeError.
+      data.items.push({ ...data.items[0], id: "n2", extra: 1n } as unknown as (typeof data.items)[number]);
+
+      assert.throws(
+        () => s.saveData(data),
+        (e: unknown) =>
+          e instanceof StorageError &&
+          e.code === "WRITE_FAILED" &&
+          e.message.startsWith("Not saved:") &&
+          e.message.includes("turn the notes into text") &&
+          e.message.includes("Nothing was changed.")
+      );
+      assert.deepStrictEqual(
+        s.getData().items.map((it) => it.title),
+        ["Original"]
+      );
+      assert.strictEqual(fs.readFileSync(file, "utf8"), original);
+      assert.ok(!fs.existsSync(`${file}.tmp`));
+    });
+  });
+
+  it("a circular value is refused the same way and the next save still works", () => {
+    withDir((dir, file) => {
+      writeFile(file, JSON.stringify(dataWithNote("Original")));
+      const s = StorageService.forDir(dir);
+      const data = s.getData();
+      const loop: Record<string, unknown> = {};
+      loop.self = loop;
+      data.items.push({ ...data.items[0], id: "n2", loop } as unknown as (typeof data.items)[number]);
+
+      assert.throws(
+        () => s.saveData(data),
+        (e: unknown) => e instanceof StorageError && e.code === "WRITE_FAILED"
+      );
+      assert.strictEqual(s.getData().items.length, 1);
+
+      const good = s.getData();
+      good.items[0].title = "Saved after the failure";
+      s.saveData(good);
+      assert.strictEqual(JSON.parse(fs.readFileSync(file, "utf8")).items[0].title, "Saved after the failure");
+    });
+  });
+
   it("recovers as soon as the file is fixed", () => {
     withDir((dir, file) => {
       writeFile(file, "{broken");
@@ -563,6 +710,64 @@ describe("StorageService protection of the data file", () => {
       fs.rmSync(file);
       assert.strictEqual(s.reloadIfExternal(), false);
       assert.strictEqual(s.getData().items[0].title, "Still here");
+    });
+  });
+
+  it("a file written by a newer version blocks saving and stays byte for byte", () => {
+    withDir((dir, file) => {
+      const newer = JSON.stringify({ version: DATA_VERSION + 1, types: [], categories: [], items: [], futureKey: 1 });
+      writeFile(file, newer);
+      const s = StorageService.forDir(dir);
+      assert.strictEqual(s.getProblem()?.kind, "newer");
+      assert.strictEqual(s.getData().items.length, 0);
+      assert.throws(
+        () => s.saveData(s.getData()),
+        (e: unknown) => e instanceof StorageError && e.code === "STORAGE_BLOCKED" && e.message.includes("newer version")
+      );
+      assert.strictEqual(fs.readFileSync(file, "utf8"), newer);
+      assert.ok(!fs.existsSync(`${file}.tmp`));
+    });
+  });
+
+  it("putting the file back to the current version removes the newer problem", () => {
+    withDir((dir, file) => {
+      writeFile(file, JSON.stringify(dataWithNote("Mine")));
+      const s = StorageService.forDir(dir);
+      writeFile(file, JSON.stringify({ ...dataWithNote("Other"), version: DATA_VERSION + 1 }));
+      assert.strictEqual(s.reloadIfExternal(), true);
+      assert.strictEqual(s.getProblem()?.kind, "newer");
+      assert.strictEqual(s.getData().items[0].title, "Mine");
+      writeFile(file, JSON.stringify(dataWithNote("Other")));
+      assert.strictEqual(s.reloadIfExternal(), true);
+      assert.strictEqual(s.getProblem(), undefined);
+      assert.strictEqual(s.getData().items[0].title, "Other");
+    });
+  });
+
+  it("a note with an unknown status blocks saving until the file is fixed", () => {
+    withDir((dir, file) => {
+      const bad = JSON.stringify({ ...dataWithNote("Odd"), items: [{ ...dataWithNote("Odd").items[0], status: "done" }] });
+      writeFile(file, bad);
+      const s = StorageService.forDir(dir);
+      assert.strictEqual(s.getProblem()?.kind, "invalid");
+      assert.throws(() => s.saveData(s.getData()), StorageError);
+      assert.strictEqual(fs.readFileSync(file, "utf8"), bad);
+    });
+  });
+
+  it("saving keeps the keys a newer MindStream wrote at version 1", () => {
+    withDir((dir, file) => {
+      const raw = dataWithNote("Keep") as unknown as Record<string, unknown>;
+      raw.futureKey = { a: 1 };
+      (raw.items as Record<string, unknown>[])[0].images = ["a.png"];
+      (raw.items as Record<string, unknown>[])[0].tasks = [{ title: "T", completed: false, id: "x" }];
+      writeFile(file, JSON.stringify(raw));
+      const s = StorageService.forDir(dir);
+      s.saveData(s.getData());
+      const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+      assert.deepStrictEqual(saved.futureKey, { a: 1 });
+      assert.deepStrictEqual(saved.items[0].images, ["a.png"]);
+      assert.deepStrictEqual(saved.items[0].tasks, [{ title: "T", completed: false, id: "x" }]);
     });
   });
 

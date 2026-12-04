@@ -288,7 +288,22 @@ export function markLinkMissingForPath(link: MindStreamLink, removedPath: string
   return { ...link, state: "missing" };
 }
 
-function sanitizeAnchor(raw: unknown): MindStreamLinkAnchor | undefined {
+/**
+ * `clean` with the fields of `raw` this version does not know added back.
+ * A key in `optionalKeys` that `clean` left out is not restored from `raw`,
+ * because its raw value was invalid and was dropped on purpose.
+ */
+function withExtraFields<T extends object>(raw: object, clean: T, optionalKeys: string[]): T {
+  const merged = { ...raw, ...clean } as Record<string, unknown>;
+  for (const key of optionalKeys) {
+    if (!(key in clean)) {
+      delete merged[key];
+    }
+  }
+  return merged as unknown as T;
+}
+
+function cleanAnchor(raw: unknown, keepExtraFields: boolean): MindStreamLinkAnchor | undefined {
   if (!raw || typeof raw !== "object") {
     return undefined;
   }
@@ -305,14 +320,10 @@ function sanitizeAnchor(raw: unknown): MindStreamLinkAnchor | undefined {
   if (Array.isArray(tail) && tail.length > 0 && tail.length <= MAX_ANCHOR_LINES && tail.every((t) => typeof t === "string")) {
     anchor.endText = tail.map(normalizeLine);
   }
-  return anchor;
+  return keepExtraFields ? withExtraFields(raw, anchor, ["endText"]) : anchor;
 }
 
-/**
- * Validates a link read from disk (hand-edited or imported data). The path must
- * stay inside the workspace, so a crafted file can never open anything else.
- */
-export function sanitizeLink(raw: unknown): MindStreamLink | undefined {
+function cleanLink(raw: unknown, keepExtraFields: boolean): MindStreamLink | undefined {
   if (!raw || typeof raw !== "object") {
     return undefined;
   }
@@ -331,9 +342,27 @@ export function sanitizeLink(raw: unknown): MindStreamLink | undefined {
   if (Number.isInteger(l.lineEnd) && (l.lineEnd as number) > link.lineStart) {
     link.lineEnd = l.lineEnd;
   }
-  const anchor = sanitizeAnchor(l.anchor);
+  const anchor = cleanAnchor(l.anchor, keepExtraFields);
   if (anchor) {
     link.anchor = anchor;
   }
-  return link;
+  return keepExtraFields ? withExtraFields(raw, link, ["lineEnd", "anchor"]) : link;
+}
+
+/**
+ * Validates a link from the webview, the editor or an imported request. The
+ * path must stay inside the workspace, so a crafted message can never open
+ * anything else. Only the known fields survive.
+ */
+export function sanitizeLink(raw: unknown): MindStreamLink | undefined {
+  return cleanLink(raw, false);
+}
+
+/**
+ * The same validation for a link read from the data file. Fields this version
+ * does not know (written by a newer MindStream) are kept, so saving the file
+ * again never deletes them.
+ */
+export function normalizeStoredLink(raw: unknown): MindStreamLink | undefined {
+  return cleanLink(raw, true);
 }

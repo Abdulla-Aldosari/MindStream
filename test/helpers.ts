@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import { MindStreamData } from "../src/models";
-import { IStorage, StorageError, StorageProblem, blockedSaveMessage } from "../src/storage";
+import { IStorage, StorageError, StorageProblem, blockedSaveMessage, serializeFailedMessage } from "../src/storage";
 import { LinkFiles } from "../src/linkTracker";
 
 /** Workspace files for link tests: relative path to lines; records every read. */
@@ -22,7 +22,9 @@ export class FakeFiles implements LinkFiles {
 /**
  * In-memory storage for tests (tracks the last saved state). Set `problem` to
  * make every save fail exactly like a blocked `StorageService`: the save throws
- * and the in-memory data goes back to the last saved state.
+ * and the in-memory data goes back to the last saved state. Data that cannot be
+ * turned into text (a BigInt, a circular object) is refused the same way, with
+ * `WRITE_FAILED`.
  */
 export class InMemoryStorage implements IStorage {
   data: MindStreamData;
@@ -44,9 +46,16 @@ export class InMemoryStorage implements IStorage {
       this.data = JSON.parse(this.committed);
       throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(this.problem));
     }
+    let text: string;
+    try {
+      text = JSON.stringify(data);
+    } catch (err) {
+      this.data = JSON.parse(this.committed);
+      throw new StorageError("WRITE_FAILED", serializeFailedMessage(err));
+    }
     this.data = data;
-    this.committed = JSON.stringify(data);
-    this.saved.push(JSON.parse(this.committed));
+    this.committed = text;
+    this.saved.push(JSON.parse(text));
   }
 
   /** No real external backend to diff against in-memory; never reports an external change. */

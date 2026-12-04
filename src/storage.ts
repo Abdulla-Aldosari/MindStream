@@ -7,10 +7,10 @@
 
 import * as fs from "fs";
 import * as path from "path";
-import { DATA_VERSION, GENERAL_CATEGORY_ID, MindStreamCategoryDef, MindStreamData, MindStreamTypeDef } from "./models";
+import { DATA_VERSION, GENERAL_CATEGORY_ID, MindStreamCategoryDef, MindStreamData, MindStreamTypeDef, isStatus } from "./models";
 import { isPriority } from "./priority";
-import { sanitizeLink } from "./linkResolver";
-import { sanitizeTasks } from "./tasks";
+import { normalizeStoredLink } from "./linkResolver";
+import { normalizeStoredTasks } from "./tasks";
 import { newId, nowIso } from "./util";
 import { normalizeWorkPauseNote } from "./workPause";
 
@@ -29,7 +29,7 @@ export const DATA_FILE_LABEL = ".vscode/mindstream.data.json";
  * refused, so a file that could not be read or understood is never replaced.
  */
 export interface StorageProblem {
-  kind: "unreadable" | "invalid";
+  kind: "unreadable" | "invalid" | "newer";
   /** What is wrong, as a full sentence. */
   message: string;
   /** How the user resolves it, as a full sentence. */
@@ -138,12 +138,18 @@ export function createEmptyData(): MindStreamData {
   };
 }
 
-/** Normalizes an incomplete or hand-edited structure into a valid one. */
+/**
+ * Normalizes an incomplete or hand-edited structure into a valid one. Keys this
+ * version does not know (at the top of the file, on a note, a type, a category,
+ * a task or a link) are kept as they are: they come from a newer MindStream
+ * that shares the file, and saving must never delete them.
+ */
 export function normalizeData(raw: unknown): MindStreamData {
   if (!raw || typeof raw !== "object") {
     return createEmptyData();
   }
-  const obj = raw as Partial<MindStreamData>;
+  // The Work Pause note is rebuilt below so that it stays the last key.
+  const { workPauseNote: rawWorkPauseNote, ...obj } = raw as Partial<MindStreamData>;
   // A project always has at least one type (the note editor cannot save without one).
   const types = Array.isArray(obj.types) && obj.types.length > 0 ? obj.types : createDefaultTypes();
   let categories = Array.isArray(obj.categories) ? obj.categories : [];
@@ -168,7 +174,7 @@ export function normalizeData(raw: unknown): MindStreamData {
     }
     // An invalid or out-of-workspace link is dropped; a valid one is rebuilt clean.
     if ("link" in it) {
-      const link = sanitizeLink(it.link);
+      const link = normalizeStoredLink(it.link);
       if (link) {
         it.link = link;
       } else {
@@ -177,7 +183,7 @@ export function normalizeData(raw: unknown): MindStreamData {
     }
     // Tasks are cleaned entry by entry; an empty or invalid list removes the key.
     if ("tasks" in it) {
-      const tasks = sanitizeTasks(it.tasks);
+      const tasks = normalizeStoredTasks(it.tasks);
       if (tasks) {
         it.tasks = tasks;
       } else {
@@ -185,8 +191,9 @@ export function normalizeData(raw: unknown): MindStreamData {
       }
     }
   }
-  const workPauseNote = normalizeWorkPauseNote(obj.workPauseNote);
+  const workPauseNote = normalizeWorkPauseNote(rawWorkPauseNote);
   return {
+    ...obj,
     version: typeof obj.version === "number" ? obj.version : DATA_VERSION,
     types,
     categories,
@@ -216,6 +223,35 @@ function invalidProblem(detail: string): StorageProblem {
   };
 }
 
+/** The data file was written by a newer MindStream: it is never read or overwritten by this version. */
+export function newerProblem(version: number): StorageProblem {
+  return {
+    kind: "newer",
+    message: `MindStream's data file (${DATA_FILE_LABEL}) was written by a newer version of MindStream (data version ${version}; this version reads up to ${DATA_VERSION}).`,
+    howToFix: "Update MindStream to the latest version. Nothing is saved until then, so the file is never overwritten.",
+  };
+}
+
+/**
+ * The first note of a raw data file whose `status` is not a known status, as a
+ * problem, or `undefined` when every status is known. A value is never guessed:
+ * the file stays untouched until the user fixes it.
+ */
+function unknownStatusProblem(parsed: Record<string, unknown>): StorageProblem | undefined {
+  if (!Array.isArray(parsed.items)) {
+    return undefined;
+  }
+  for (const entry of parsed.items) {
+    if (!entry || typeof entry !== "object" || !("status" in entry) || isStatus((entry as { status: unknown }).status)) {
+      continue;
+    }
+    const { title, status } = entry as { title?: unknown; status: unknown };
+    const name = typeof title === "string" ? title : "(untitled)";
+    return invalidProblem(`the note "${name}" has an unknown status (${JSON.stringify(status)})`);
+  }
+  return undefined;
+}
+
 /** The message of a save refused because of `problem`. */
 export function blockedSaveMessage(problem: StorageProblem): string {
   return `Not saved: ${problem.message} Nothing was changed. ${problem.howToFix}`;
@@ -224,6 +260,11 @@ export function blockedSaveMessage(problem: StorageProblem): string {
 /** The message of a save that failed while writing. */
 export function writeFailedMessage(err: unknown): string {
   return `Not saved: MindStream could not write its data file (${DATA_FILE_LABEL}): ${errorDetail(err)}. Nothing was changed. Check that the folder is writable and the disk has free space, then try again.`;
+}
+
+/** The message of a save that failed while turning the notes into text. */
+export function serializeFailedMessage(err: unknown): string {
+  return `Not saved: MindStream could not turn the notes into text (${errorDetail(err)}). Nothing was changed. Delete or shorten some notes, then try again.`;
 }
 
 /**
@@ -245,6 +286,15 @@ export function parseDataText(raw: string | null): { data: MindStreamData } | { 
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return { problem: invalidProblem("it does not contain a MindStream data object") };
+  }
+  const record = parsed as Record<string, unknown>;
+  // A newer file is not normalized: rebuilding it could drop what it holds.
+  if (typeof record.version === "number" && record.version > DATA_VERSION) {
+    return { problem: newerProblem(record.version) };
+  }
+  const statusProblem = unknownStatusProblem(record);
+  if (statusProblem) {
+    return { problem: statusProblem };
   }
   return { data: normalizeData(parsed) };
 }
@@ -348,7 +398,15 @@ export class StorageService implements IStorage {
       this.restore();
       throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(this.problem));
     }
-    const text = JSON.stringify(data, null, 2);
+    // Turning the data into text can fail too (a value JSON cannot hold, or a text longer
+    // than the engine allows). It must refuse like a failed write: memory restored, nothing saved.
+    let text: string;
+    try {
+      text = JSON.stringify(data, null, 2);
+    } catch (err) {
+      this.restore();
+      throw new StorageError("WRITE_FAILED", serializeFailedMessage(err));
+    }
     try {
       this.backend.save(text);
     } catch (err) {

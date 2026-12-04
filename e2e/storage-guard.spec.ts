@@ -59,6 +59,36 @@ test("deleting a broken file turns saving back on", async ({ launch }) => {
   await expect(notification(session.page, /Saving is back on/)).toBeVisible();
 });
 
+test("a data file written by a newer version warns, refuses a note, and is never overwritten", async ({ launch }) => {
+  const newer = JSON.stringify({ ...buildData([{ title: "From the future" }]), version: 2, futureKey: { a: 1 } }, null, 2);
+  const session = await launch({ rawData: newer });
+  const sidebar = await showSidebar(session.page);
+
+  await expect(notification(session.page, /newer version of MindStream/)).toBeVisible();
+  await expect(notification(session.page, /Saving is turned off/)).toBeVisible();
+
+  await sidebar.locator(".empty-create-btn").click();
+  await sidebar.locator("#f-title").fill("Must not be lost");
+  await sidebar.locator("#modal-save").click();
+
+  await expect(notification(session.page, /Nothing was changed/)).toBeVisible();
+  await expect(sidebar.locator("#f-title")).toHaveValue("Must not be lost");
+  expect(fs.readFileSync(session.dataFile, "utf8")).toBe(newer);
+  expect(fs.existsSync(`${session.dataFile}.tmp`)).toBe(false);
+});
+
+test("a note with an unknown status warns with its title, and the file is never overwritten", async ({ launch }) => {
+  const data = buildData([{ title: "Odd status note" }]);
+  (data.items[0] as unknown as { status: string }).status = "done";
+  const odd = JSON.stringify(data, null, 2);
+  const session = await launch({ rawData: odd });
+  await showSidebar(session.page);
+
+  await expect(notification(session.page, /Odd status note/)).toBeVisible();
+  await expect(notification(session.page, /unknown status/)).toBeVisible();
+  expect(fs.readFileSync(session.dataFile, "utf8")).toBe(odd);
+});
+
 test("an empty data file is a new project: a note can be saved", async ({ launch }) => {
   const session = await launch({ rawData: "" });
   const sidebar = await showSidebar(session.page);
