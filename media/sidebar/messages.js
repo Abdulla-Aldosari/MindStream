@@ -116,8 +116,14 @@ export function initMessages() {
     state.categories = msg.categories || [];
     state.statusLabels = msg.statusLabels || {};
     state.includeArchived = !!msg.includeArchived;
+    // The form takes the setting's direction only when the setting changed (and
+    // when it opens): every state message arrives here, and re-applying an
+    // unchanged setting would erase a direction the user switched by hand.
+    const prevDirection = state.direction;
     state.direction = msg.direction === "rtl" ? "rtl" : "ltr";
-    applyFormDirection();
+    if (state.direction !== prevDirection) {
+      applyFormDirection();
+    }
     state.emojiPalette = msg.emojiPalette || [];
     state.emojiRecents = msg.emojiRecents || [];
     // Keep the open emoji edit modal in sync after a server-side restore.

@@ -84,6 +84,8 @@ export interface Session {
   workspace: string;
   /** Absolute path of the workspace's data file. */
   dataFile: string;
+  /** The window's user-data dir: its `User/settings.json` can be rewritten while the window runs. */
+  userData: string;
   close(): Promise<void>;
 }
 
@@ -129,6 +131,7 @@ export async function launchVscode(options: LaunchOptions = {}): Promise<Session
     page,
     workspace,
     dataFile,
+    userData,
     async close() {
       await app.close().catch(() => undefined);
       [workspace, userData, extensions].forEach(removeDir);
