@@ -171,11 +171,12 @@ src/
                          priorityFeatures() (feature switches). See §7.
   linkResolver.ts         Pure rules for note code links: buildLink(), resolveLink()
                          (re-find code from its anchor), shiftLinkForEdits(),
-                         renameLinkPath(), markLinkMissingForPath(), sanitizeLink().
-                         See section 9.
+                         editsTouchLink(), renameLinkPath(), markLinkMissingForPath(),
+                         sanitizeLink(). See section 9.
   linkTracker.ts          LinkTracker: keeps links correct on edits, renames, deletes
                          and re-checks them against file contents (injected LinkFiles);
-                         refreshAll skips archived notes.
+                         checkPending re-checks edited files; refreshAll skips
+                         archived notes.
   saveScheduler.ts        SaveScheduler: coalesces bursts into one delayed write (trailing delay
                          plus a maximum wait, flush/cancel, injectable clock).
   linkIntegration.ts      vscode wiring for links: the link of the cursor line/selection,
@@ -1371,6 +1372,7 @@ A note may carry `link` (`MindStreamLink`): a workspace-relative `filePath`
 | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Lines added/removed above the range                         | `onDidChangeTextDocument` shifts `lineStart` and `lineEnd` (`shiftLinkForEdits`)                                                             |
 | Lines added/removed inside the range (after its first line) | only `lineEnd` moves; edits on the first line or crossing the end are left to `resolveLink`                                                  |
+| Any edit touching the range (typing, undo, "Don't Save")    | the file is re-checked from `anchor` once typing stops (`checkPending()`): moved code is followed, edited code is flagged `changed`          |
 | Change outside the editor (git, terminal)                   | `refreshAll()` on startup and window focus (active notes only), and `resolveItem()` on open and on unarchive, re-find the code from `anchor` |
 | Same code at another line                                   | link moves there (best before/after context, then nearest)                                                                                   |
 | Range grew or shrank outside the editor                     | a range longer than 5 lines also stores its tail (`anchor.endText`); `resolveLink` re-finds head and tail together and updates `lineEnd`     |
@@ -1379,12 +1381,28 @@ A note may carry `link` (`MindStreamLink`): a workspace-relative `filePath`
 | File deleted, or moved out of the workspace                 | state `missing`: badge is struck through, the note is kept                                                                                   |
 | File restored, or code back                                 | next re-check returns the state to `ok`                                                                                                      |
 
-Live shifts are cheap: `applyEdits()` returns at once for edits that keep the line
-count, changes memory only (`mapLinks(fn, false)`), and `flush()` writes them. A
-`SaveScheduler` (3 s quiet, 20 s maximum wait) triggers the write, and it is also
-flushed on file save, window blur, and shutdown. A lost shift is harmless: the
-next `refreshAll()`/`resolveItem()` re-finds the code. While the sidebar is hidden
-`postState()` is skipped, and the state is posted when it becomes visible again.
+The anchor is the source of truth; a live shift is only a fast path. An edit that
+touches a linked range (`editsTouchLink`: not entirely above or below it, even one
+that keeps the line count) marks the file. One second after typing stops (at most
+5 s while typing goes on) a second `SaveScheduler` runs `checkPending()`, which
+re-finds every link of the marked files (archived notes included) with
+`resolveLink`, from the open document's text. This covers what `shiftLinkForEdits`
+leaves alone, such as "Don't Save", which restores the file as one edit from the
+first to the last differing line. A file edited again while it is read is skipped
+(per-file edit counter); that edit marks it for the next run.
+
+For a short range (fewer than 5 anchor lines, no `endText`) the anchor holds every
+line, so `resolveLink` also tries the recorded length and takes it when its context
+fits better than the current end. A range grown by typing at its end keeps its new
+end.
+
+Live shifts and re-checks are cheap: `applyEdits()` and `checkPending()` change
+memory only (`mapLinks(fn, false)`), and `flush()` writes them. A `SaveScheduler`
+(3 s quiet, 20 s maximum wait) triggers the write, and it is also flushed on file
+save, window blur, and shutdown. A lost shift is harmless: the next
+`checkPending()`/`refreshAll()`/`resolveItem()` re-finds the code. While the sidebar
+is hidden `postState()` is skipped, and the state is posted when it becomes visible
+again.
 
 Archived notes still follow live edits, renames, and deletes, but `refreshAll()`
 skips them, so their files are not read on every startup and window focus. Any
