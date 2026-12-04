@@ -112,8 +112,13 @@ note to this line**. The file must be inside the project folder. See
 
 - **Changed:** the linked code was edited or removed, so MindStream could not
   find it again. The badge keeps the last known position and warns you.
+
+  ![A code link badge in its changed status](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/link-badge-status-changed.png)
+
 - **Missing:** the file was deleted or moved out of the project. The badge is
   struck through.
+
+  ![A code link badge in its missing status](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/link-badge-status-missing.png)
 
 In both cases the note is kept. When the file or the code comes back, the badge
 returns to normal at the next check (when VS Code regains focus, or when you
