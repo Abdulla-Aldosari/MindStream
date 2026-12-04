@@ -9,6 +9,7 @@
 
 import { $, vscode } from "./core.js";
 import { closeAllModals } from "./overlays.js";
+import { bindLimitCounter, isOverLimit, refreshLimit } from "./limitCounter.js";
 
 // --- Work Pause note ---
 // While `wp.note.paused` the page shows only this note (every other element
@@ -87,6 +88,10 @@ function renderWorkPause() {
     closeWorkPauseExample();
   }
   wpActions.hidden = !editing;
+  // The counter belongs to the editor, and the textarea is hidden while previewing.
+  if (!editing) {
+    refreshLimit("work-pause-input");
+  }
   // Resume and delete exist only while the note is shown as the lock.
   wpViewActions.hidden = editing || !wp.note.paused;
   wpHint.hidden = !editing;
@@ -105,6 +110,7 @@ function enterWorkPauseEdit() {
   wp.earlier = false;
   wp.preview = false;
   wpInput.value = wp.note.text;
+  refreshLimit("work-pause-input");
   renderWorkPause();
   wpInput.focus();
 }
@@ -115,6 +121,7 @@ function startFreshWorkPauseNote() {
   wp.earlier = false;
   wp.preview = false;
   wpInput.value = "";
+  refreshLimit("work-pause-input");
   renderWorkPause();
   wpInput.focus();
 }
@@ -218,6 +225,11 @@ function saveWorkPause() {
   if (wp.mode !== "edit" || wp.saving || !WorkPause.canSave(wpInput.value)) {
     return;
   }
+  // Over the limit: nothing is sent and nothing is removed; the counter names the problem.
+  if (isOverLimit("work-pause-input")) {
+    wpInput.focus();
+    return;
+  }
   const text = wpInput.value.trim();
   // Not locked yet means this save is the Enable: the host saves, then locks.
   const pause = !wp.note.paused;
@@ -307,6 +319,7 @@ export function isWorkPauseShown() {
 }
 
 export function initWorkPausePanel() {
+  bindLimitCounter("work-pause-input", "work-pause-limit");
   wpEdit.addEventListener("click", enterWorkPauseEdit);
   $("work-pause-cancel").addEventListener("click", requestWorkPauseCancel);
   wpSave.addEventListener("click", saveWorkPause);

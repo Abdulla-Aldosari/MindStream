@@ -48,6 +48,7 @@ module.exports = [
       "test/taskList.test.ts",
       "test/noteForm.test.ts",
       "test/dateFormat.test.ts",
+      "test/fieldLimit.test.ts",
       "test/mcpConnectPage.test.ts",
     ],
     rules: {
@@ -87,6 +88,7 @@ module.exports = [
         TaskList: "readonly",
         NoteForm: "readonly",
         DateFormat: "readonly",
+        FieldLimit: "readonly",
       },
     },
   },
@@ -105,6 +107,7 @@ module.exports = [
       "media/taskList.js",
       "media/noteForm.js",
       "media/dateFormat.js",
+      "media/fieldLimit.js",
       "media/mcpConnect.js",
     ],
     languageOptions: {

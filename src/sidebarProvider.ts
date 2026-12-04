@@ -23,7 +23,7 @@ import { WorkPauseStore } from "./workPauseStore";
 import { WorkPauseDocument } from "./workPauseDocument";
 import { NotesService } from "./notesService";
 import { MAX_LABEL, MAX_NOTE_DESCRIPTION, MAX_NOTE_TITLE } from "./noteInput";
-import { WORK_PAUSE_CONTEXT_KEY, isAllowedDuringWorkPause } from "./workPause";
+import { MAX_WORK_PAUSE_TEXT, WORK_PAUSE_CONTEXT_KEY, isAllowedDuringWorkPause } from "./workPause";
 import { resolveWorkspaceFolder } from "./workspaceFolder";
 
 export const VIEW_TYPE = "mindstream.sidebar";
@@ -461,6 +461,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
     const taskListUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "media", "taskList.js"));
     const noteFormUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "media", "noteForm.js"));
     const dateFormatUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "media", "dateFormat.js"));
+    const fieldLimitUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "media", "fieldLimit.js"));
     const nonce = getNonce();
     return `<!DOCTYPE html>
 <html lang="en" dir="ltr">
@@ -497,7 +498,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
         <div id="f-link" class="link-readonly"></div>
       </div>
       <div id="f-changed-notice" class="form-notice" role="status" hidden></div>
-      <label class="field"><span>Title</span><input id="f-title" type="text" maxlength="${MAX_NOTE_TITLE}" placeholder="Write the idea/task briefly"></label>
+      <div class="field">
+        <div class="field-label-row">
+          <label for="f-title">Title</label>
+          <span id="f-title-limit" class="field-limit" role="status" aria-live="polite" hidden></span>
+        </div>
+        <input id="f-title" type="text" data-max-length="${MAX_NOTE_TITLE}" aria-describedby="f-title-limit" placeholder="Write the idea/task briefly">
+      </div>
       <div class="field"><span>Type</span><div id="f-type-container"></div></div>
       <div class="field"><span>Category</span><div id="f-category-container"></div></div>
       <div id="f-priority-field" class="field" hidden>
@@ -511,13 +518,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
         <div class="field-label-row">
           <label for="f-desc">Description (optional)</label>
           <div class="field-label-actions">
+            <span id="f-desc-limit" class="field-limit" role="status" aria-live="polite" hidden></span>
             <span id="f-desc-external-hint" class="desc-external-hint" hidden data-tooltip="Editing in the editor tab. Save there to update this note form." data-tooltip-footer="Click the icon to reveal the open tab.">Editor tab...</span>
             <button id="f-desc-external" class="icon-btn" type="button" aria-label="Edit description in an editor tab" aria-pressed="false" data-tooltip="Edit in an editor tab">
               <span class="codicon codicon-go-to-file" aria-hidden="true"></span>
             </button>
           </div>
         </div>
-        <textarea id="f-desc" rows="3" maxlength="${MAX_NOTE_DESCRIPTION}" placeholder="Extra details..."></textarea>
+        <textarea id="f-desc" rows="3" data-max-length="${MAX_NOTE_DESCRIPTION}" aria-describedby="f-desc-limit" placeholder="Extra details..."></textarea>
       </div>
       <div class="field">
         <div class="field-label-row">
@@ -725,7 +733,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
           </div>
           <div id="work-pause-view" class="work-pause-text" tabindex="0"></div>
           <div id="work-pause-preview" class="work-pause-text work-pause-preview" tabindex="0" role="region" aria-label="Preview" hidden></div>
-          <textarea id="work-pause-input" class="work-pause-input" hidden aria-label="Note text" aria-describedby="work-pause-hint" maxlength="10000" placeholder="Where did you stop?&#10;What is half-done?&#10;What is the next step?&#10;Anything not to forget?"></textarea>
+          <textarea id="work-pause-input" class="work-pause-input" hidden aria-label="Note text" aria-describedby="work-pause-hint work-pause-limit" data-max-length="${MAX_WORK_PAUSE_TEXT}" placeholder="Where did you stop?&#10;What is half-done?&#10;What is the next step?&#10;Anything not to forget?"></textarea>
+          <p id="work-pause-limit" class="field-limit work-pause-limit" role="status" aria-live="polite" hidden></p>
           <p id="work-pause-hint" class="work-pause-hint" hidden></p>
         </div>
         <footer class="work-pause-footer">
@@ -781,6 +790,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
   <script nonce="${nonce}" src="${taskListUri}"></script>
   <script nonce="${nonce}" src="${noteFormUri}"></script>
   <script nonce="${nonce}" src="${dateFormatUri}"></script>
+  <script nonce="${nonce}" src="${fieldLimitUri}"></script>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;

@@ -14,6 +14,7 @@ import { closeAllModals } from "./overlays.js";
 import { buildLinkBadge, fitLinkRow, linkRowObserver } from "./linkBadge.js";
 import { flashCard } from "./list.js";
 import { fillPriorityControl } from "./priorityControl.js";
+import { bindLimitCounter, isOverLimit, refreshLimit } from "./limitCounter.js";
 import { getFormTasks, isFocusMode, resetTaskListScroll, setFormTasks } from "./taskEditor.js";
 
 const MIN_DESCRIPTION_HEIGHT = 55;
@@ -48,6 +49,7 @@ function setDescExternal(on, text) {
   const desc = $("f-desc");
   if (typeof text === "string") {
     desc.value = text;
+    refreshLimit("f-desc");
   }
   desc.readOnly = on;
   $("f-desc-external-hint").hidden = !on;
@@ -86,6 +88,7 @@ export function handleDescriptionEditorOpened(msg) {
 export function handleDescriptionEditorText(msg) {
   if (descExternal && !modalEl.hidden) {
     $("f-desc").value = msg.text;
+    refreshLimit("f-desc");
   }
 }
 
@@ -296,7 +299,9 @@ function renderFormLink(item) {
   }
 }
 
-// The title and description follow the `mindstream.ui.direction` setting.
+// The title and description follow the `mindstream.ui.direction` setting. It is
+// applied when the form opens and when the setting changes, never on every state
+// message: a direction the user switched by hand lasts while the form is open.
 export function applyFormDirection() {
   $("f-title").setAttribute("dir", state.direction);
   $("f-desc").setAttribute("dir", state.direction);
@@ -314,6 +319,8 @@ export function openAdd(link) {
   $("modal-title").textContent = link ? "New note for code" : "New note";
   $("f-title").value = "";
   $("f-desc").value = "";
+  refreshLimit("f-title");
+  refreshLimit("f-desc");
   // Default to the currently filtered category when adding a note.
   const catId = state.categoryFilter !== "all" ? state.categoryFilter : (state.categories[0] && state.categories[0].id) || null;
   fillCategorySelect(catId);
@@ -339,6 +346,8 @@ export function openEdit(item) {
   $("modal-title").textContent = "Edit note";
   $("f-title").value = item.title;
   $("f-desc").value = item.description || "";
+  refreshLimit("f-title");
+  refreshLimit("f-desc");
   fillTypeSelect(item.typeId);
   fillCategorySelect(item.categoryId);
   // A note without a priority opens with nothing selected (plus a hint).
@@ -419,6 +428,19 @@ function saveModal() {
     $("f-title").focus();
     return;
   }
+  // Over a limit: nothing is sent and nothing is removed. The counter already
+  // names the field; the focus goes to the first one that is too long.
+  if (isOverLimit("f-title")) {
+    $("f-title").focus();
+    return;
+  }
+  if (isOverLimit("f-desc")) {
+    // A description open in an editor tab is read-only: the tab is where it is shortened.
+    if (!descExternal) {
+      $("f-desc").focus();
+    }
+    return;
+  }
   const isEditing = !!state.editingId;
   pendingNoteSave = { id: nextNoteSaveId++, isEditing: isEditing };
   const payload = {
@@ -460,6 +482,8 @@ export function takePendingFlashId() {
 }
 
 export function initNoteEditor() {
+  bindLimitCounter("f-title", "f-title-limit");
+  bindLimitCounter("f-desc", "f-desc-limit");
   $("modal-close").addEventListener("click", requestCloseModal);
   $("modal-cancel").addEventListener("click", requestCloseModal);
   $("modal-save").addEventListener("click", saveModal);

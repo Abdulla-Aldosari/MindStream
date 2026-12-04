@@ -874,6 +874,26 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   outline: 1px solid var(--vscode-focusBorder);
 }
 
+/* The length counter of a text field ("1,234 / 300"). It appears near the
+   limit and turns to an error over it; the field is never cut. */
+.field-limit {
+  margin: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vscode-descriptionForeground);
+}
+
+.field-limit.over {
+  font-weight: 600;
+  color: var(--vscode-errorForeground);
+}
+
+.field input[aria-invalid="true"],
+.field textarea[aria-invalid="true"],
+.work-pause-input[aria-invalid="true"] {
+  border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+}
+
 .field textarea {
   resize: vertical;
   height: 128px;
@@ -2451,6 +2471,13 @@ body.work-pause-locked > :not(.work-pause):not(.work-pause-example):not(script):
 .work-pause-input:focus {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: -1px;
+}
+
+/* The length counter under the Work Pause editor; shared look in .field-limit. */
+.work-pause-limit {
+  flex: none;
+  margin-top: 4px;
+  text-align: end;
 }
 
 /* Hint under the editor: what saving does, and the formatting it understands. */
