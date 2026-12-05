@@ -174,6 +174,11 @@ export interface MindStreamData {
  * that would break the meaning for an older version (a new status, a changed
  * shape of an existing field, a data migration) MUST raise it, so the older
  * version refuses to write instead of corrupting the file.
+ *
+ * Raising it also needs one upgrade step from every older version, used by
+ * both loading (`normalizeData`) and Import JSON, so an older file or export
+ * is brought to the current shape before it is read or merged. An import of a
+ * newer file is refused like a newer data file (`validateImportData`).
  */
 export const DATA_VERSION = 1;
 

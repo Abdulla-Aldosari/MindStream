@@ -5,8 +5,11 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
+import * as os from "os";
+import * as path from "path";
 import * as vscode from "vscode";
 import { createWorkspaceStorage } from "./workspaceStorage";
+import { BACKUP_FOLDER_NAME } from "./importBackup";
 import { ItemsStore } from "./itemsStore";
 import { TypesRegistry } from "./typesRegistry";
 import { CategoriesRegistry } from "./categoriesRegistry";
@@ -378,6 +381,8 @@ function createCommandsDeps(): CommandsDeps {
     get workspacePath(): string | undefined {
       return resolveWorkspaceFolder(vscode.workspace.workspaceFolders)?.uri.fsPath;
     },
+    // On a remote window (WSL, SSH) the extension runs there, so this is the remote user's home.
+    importBackupDir: path.join(os.homedir(), BACKUP_FOLDER_NAME),
     joinPath(basePath, fileName) {
       return vscode.Uri.joinPath(vscode.Uri.file(basePath), fileName);
     },

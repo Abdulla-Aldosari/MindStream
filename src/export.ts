@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { DATA_VERSION, MindStreamData, STATUS_LABEL } from "./models";
+import { DATA_VERSION, STATUS_LABEL } from "./models";
 import { ItemsStore } from "./itemsStore";
 import { TypesRegistry } from "./typesRegistry";
 import { CategoriesRegistry } from "./categoriesRegistry";
@@ -114,29 +114,4 @@ export function validateImportData(parsed: unknown): { ok: true } | { ok: false;
     }
   }
   return { ok: true };
-}
-
-/** Merges `incoming` data into `target` by id (no duplicates). Mutates `target`. */
-export function mergeData(target: MindStreamData, incoming: MindStreamData): void {
-  const typeIds = new Set(target.types.map((t) => t.id));
-  for (const t of incoming.types) {
-    if (!typeIds.has(t.id)) {
-      target.types.push(t);
-      typeIds.add(t.id);
-    }
-  }
-  const categoryIds = new Set(target.categories.map((c) => c.id));
-  for (const c of incoming.categories) {
-    if (!categoryIds.has(c.id)) {
-      target.categories.push(c);
-      categoryIds.add(c.id);
-    }
-  }
-  const itemIds = new Set(target.items.map((i) => i.id));
-  for (const i of incoming.items) {
-    if (!itemIds.has(i.id)) {
-      target.items.push(i);
-      itemIds.add(i.id);
-    }
-  }
 }

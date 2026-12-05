@@ -10,9 +10,9 @@ import { createEmptyData } from "../src/storage";
 import { ItemsStore } from "../src/itemsStore";
 import { TypesRegistry } from "../src/typesRegistry";
 import { CategoriesRegistry } from "../src/categoriesRegistry";
-import { STATUS_LABEL, buildMarkdownExport, buildWeeklyReportText, mergeData, validateImportData } from "../src/export";
+import { STATUS_LABEL, buildMarkdownExport, buildWeeklyReportText, validateImportData } from "../src/export";
 import { buildWeeklyReport } from "../src/report";
-import { DATA_VERSION, GENERAL_CATEGORY_ID, MINDSTREAM_STATUSES, MindStreamData, MindStreamItem, STATUS_LABEL as MODEL_STATUS_LABEL } from "../src/models";
+import { DATA_VERSION, GENERAL_CATEGORY_ID, MINDSTREAM_STATUSES, STATUS_LABEL as MODEL_STATUS_LABEL } from "../src/models";
 import { InMemoryStorage } from "./helpers";
 
 describe("STATUS_LABEL", () => {
@@ -137,55 +137,6 @@ describe("buildWeeklyReportText", () => {
     const text = buildWeeklyReportText(report).join("\n");
     assert.ok(!text.includes("Completed:"));
     assert.ok(!text.includes("In progress:"));
-  });
-});
-
-describe("mergeData", () => {
-  function data(partial: Partial<MindStreamData>): MindStreamData {
-    return { version: 1, types: [], categories: [], items: [], ...partial };
-  }
-
-  function item(id: string): MindStreamItem {
-    return {
-      id,
-      typeId: "t",
-      categoryId: GENERAL_CATEGORY_ID,
-      title: id,
-      status: "pending",
-      archived: false,
-      createdAt: "x",
-      updatedAt: "x",
-    };
-  }
-
-  it("merges types, categories and items by id without duplicates", () => {
-    const target = data({
-      types: [{ id: "t1", label: "A", createdAt: "x" }],
-      categories: [{ id: "c1", label: "C", createdAt: "x" }],
-      items: [item("i1")],
-    });
-    const incoming = data({
-      types: [
-        { id: "t1", label: "A", createdAt: "x" },
-        { id: "t2", label: "B", createdAt: "x" },
-      ],
-      categories: [{ id: "c2", label: "D", createdAt: "x" }],
-      items: [item("i1"), item("i2")],
-    });
-
-    mergeData(target, incoming);
-
-    assert.deepStrictEqual(target.types.map((t) => t.id).sort(), ["t1", "t2"]);
-    assert.deepStrictEqual(target.categories.map((c) => c.id).sort(), ["c1", "c2"]);
-    assert.deepStrictEqual(target.items.map((i) => i.id).sort(), ["i1", "i2"]);
-  });
-
-  it("does not mutate the incoming data", () => {
-    const target = data({});
-    const incoming = data({ types: [{ id: "t1", label: "A", createdAt: "x" }] });
-    mergeData(target, incoming);
-    assert.strictEqual(incoming.types.length, 1);
-    assert.strictEqual(target.types.length, 1);
   });
 });
 

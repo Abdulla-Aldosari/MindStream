@@ -76,6 +76,12 @@ export interface LaunchOptions {
   files?: Record<string, string[]>;
   /** User settings written before VS Code starts (for example a MindStream setting). */
   settings?: Record<string, unknown>;
+  /**
+   * A home folder for the window (`HOME` and `USERPROFILE`), so files the
+   * extension writes under the user's home (the import backups) stay in the
+   * test's folder. It is deleted with the window's other folders.
+   */
+  home?: string;
 }
 
 export interface Session {
@@ -122,6 +128,7 @@ export async function launchVscode(options: LaunchOptions = {}): Promise<Session
   const app = await _electron.launch({
     executablePath: await resolveVscodeExecutable(),
     args: vscodeArgs({ userData, extensions, workspace }),
+    ...(options.home ? { env: { ...process.env, HOME: options.home, USERPROFILE: options.home } as Record<string, string> } : {}),
   });
   const page = await app.firstWindow();
   await page.waitForSelector(".monaco-workbench", { timeout: 60_000 });
@@ -134,7 +141,7 @@ export async function launchVscode(options: LaunchOptions = {}): Promise<Session
     userData,
     async close() {
       await app.close().catch(() => undefined);
-      [workspace, userData, extensions].forEach(removeDir);
+      [workspace, userData, extensions, ...(options.home ? [options.home] : [])].forEach(removeDir);
     },
   };
 }

@@ -19,6 +19,7 @@ import { BLOCKED, InMemoryStorage } from "./helpers";
 
 class FakeDeps implements CommandsDeps {
   workspacePath = "/fake/ws";
+  importBackupDir = fs.mkdtempSync(path.join(os.tmpdir(), "mindstream-backup-test-"));
   saveUri: UriLike | undefined;
   openUris: UriLike[] | undefined;
   warningResult: string | undefined;
@@ -44,6 +45,10 @@ class FakeDeps implements CommandsDeps {
   async showWarningMessage(message: string): Promise<string | undefined> {
     this.warningMessages.push(message);
     return this.warningResult;
+  }
+
+  backups(): string[] {
+    return fs.readdirSync(this.importBackupDir);
   }
 
   async showInformationMessage(message: string): Promise<unknown> {
@@ -363,6 +368,171 @@ describe("importJson", () => {
         storage.getData().items.map((it) => it.title),
         ["Local"]
       );
+      // Nothing was changed, so the backup made right before the write is removed.
+      assert.deepStrictEqual(deps.backups(), []);
+    });
+  });
+
+  describe("merge by name, newest note, and backup", () => {
+    /** A project with one note, and a file from another project: same default names, other ids. */
+    function setup(importedTitle = "Local") {
+      const storage = new InMemoryStorage(createEmptyData());
+      const items = new ItemsStore(storage);
+      const local = items.create({ typeId: storage.getData().types[1].id, title: "Local", categoryId: GENERAL_CATEGORY_ID });
+      const other = createEmptyData();
+      const same = importedTitle === "Local";
+      other.items.push(
+        { ...local, typeId: other.types[1].id, title: importedTitle, updatedAt: same ? local.updatedAt : "2099-01-01T00:00:00.000Z" },
+        { ...incomingItem("imported-1"), status: "pending", typeId: other.types[2].id }
+      );
+      return { storage, local, file: makeImportFile(other) };
+    }
+
+    it("Merge never repeats types or categories that have the same names", async () => {
+      const deps = new FakeDeps();
+      const { storage, file } = setup();
+      const typesBefore = storage.getData().types.length;
+      const categoriesBefore = storage.getData().categories.length;
+      deps.openUris = [{ fsPath: file }];
+      deps.warningResult = "Merge";
+
+      await importJson(deps, storage, () => {});
+
+      const data = storage.getData();
+      assert.strictEqual(data.types.length, typesBefore);
+      assert.strictEqual(data.categories.length, categoriesBefore);
+      const imported = data.items.find((it) => it.id === "imported-1");
+      assert.strictEqual(imported?.typeId, data.types[2].id);
+      assert.ok(deps.warningMessages[0].includes("Merge: adds 1 note, 0 types, and 0 categories"));
+    });
+
+    it("a newer note in the file updates the current one, with no other question", async () => {
+      const deps = new FakeDeps();
+      const { storage, local, file } = setup("Changed elsewhere");
+      deps.openUris = [{ fsPath: file }];
+      deps.warningResult = "Merge";
+
+      await importJson(deps, storage, () => {});
+
+      assert.strictEqual(deps.warningMessages.length, 1);
+      assert.ok(deps.warningMessages[0].includes("updates 1 note with the newer version from the file"));
+      assert.strictEqual(storage.getData().items.find((it) => it.id === local.id)?.title, "Changed elsewhere");
+      assert.ok(deps.infos[0].includes("Updated 1 note with the newer version from the file."));
+    });
+
+    it("an older note in the file keeps the current one, and says so", async () => {
+      const deps = new FakeDeps();
+      const storage = new InMemoryStorage(createEmptyData());
+      const local = new ItemsStore(storage).create({ typeId: storage.getData().types[0].id, title: "Mine", categoryId: GENERAL_CATEGORY_ID });
+      const other = createEmptyData();
+      other.items.push({ ...local, typeId: other.types[0].id, title: "Old copy", updatedAt: "2000-01-01T00:00:00.000Z" }, { ...incomingItem("imported-1"), status: "pending" });
+      deps.openUris = [{ fsPath: makeImportFile(other) }];
+      deps.warningResult = "Merge";
+
+      await importJson(deps, storage, () => {});
+
+      assert.strictEqual(storage.getData().items.find((it) => it.id === local.id)?.title, "Mine");
+      assert.ok(deps.warningMessages[0].includes("keeps your version of 1 note changed more recently here"));
+      assert.ok(deps.infos[0].includes("Kept your version of 1 note changed more recently here."));
+    });
+
+    it("backs up the current notes before Merge and Replace, and names the backup in the message", async () => {
+      for (const choice of ["Merge", "Replace"]) {
+        const deps = new FakeDeps();
+        const { storage, file } = setup();
+        const before = JSON.parse(JSON.stringify(storage.getData()));
+        deps.openUris = [{ fsPath: file }];
+        deps.warningResult = choice;
+
+        await importJson(deps, storage, () => {});
+
+        const backups = deps.backups();
+        assert.strictEqual(backups.length, 1, choice);
+        assert.match(backups[0], /^ws\.\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}\.mindstream\.data\.json$/);
+        // No data file on disk in this test: the notes in memory are written instead.
+        const saved = JSON.parse(fs.readFileSync(path.join(deps.importBackupDir, backups[0]), "utf8"));
+        assert.deepStrictEqual(saved, before);
+        assert.ok(deps.infos[0].includes(path.join(deps.importBackupDir, backups[0])), choice);
+      }
+    });
+
+    it("copies the data file byte for byte when it exists", async () => {
+      const deps = new FakeDeps();
+      const { storage, file } = setup();
+      const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "mindstream-ws-"));
+      const dataFile = path.join(workspace, ".vscode", "mindstream.data.json");
+      fs.mkdirSync(path.dirname(dataFile));
+      const original = `${JSON.stringify(storage.getData(), null, 2)}\n  `;
+      fs.writeFileSync(dataFile, original, "utf8");
+      deps.workspacePath = workspace;
+      deps.openUris = [{ fsPath: file }];
+      deps.warningResult = "Replace";
+
+      await importJson(deps, storage, () => {});
+
+      const [backup] = deps.backups();
+      assert.ok(backup.startsWith(`${path.basename(workspace)}.`));
+      assert.strictEqual(fs.readFileSync(path.join(deps.importBackupDir, backup), "utf8"), original);
+    });
+
+    it("makes no backup when the project has no notes", async () => {
+      const deps = new FakeDeps();
+      const storage = new InMemoryStorage(createEmptyData());
+      deps.openUris = [{ fsPath: makeImportFile(incomingData("imported-1")) }];
+      deps.warningResult = "Merge";
+
+      await importJson(deps, storage, () => {});
+
+      assert.strictEqual(storage.getData().items.length, 1);
+      assert.deepStrictEqual(deps.backups(), []);
+      assert.ok(!deps.infos[0].includes("backup"));
+    });
+
+    it("a backup that cannot be written stops the import: nothing changed", async () => {
+      const deps = new FakeDeps();
+      const { storage, file } = setup();
+      const before = JSON.stringify(storage.getData());
+      // A file where the backup folder should be: the folder cannot be created.
+      const blocker = tmpFile("not-a-folder");
+      fs.writeFileSync(blocker, "x");
+      deps.importBackupDir = path.join(blocker, "backups");
+      deps.openUris = [{ fsPath: file }];
+      deps.warningResult = "Replace";
+
+      await importJson(deps, storage, () => {});
+
+      assert.strictEqual(deps.errors.length, 1);
+      assert.ok(deps.errors[0].includes("Import stopped"));
+      assert.ok(deps.errors[0].includes("Nothing was changed"));
+      assert.strictEqual(JSON.stringify(storage.getData()), before);
+      assert.strictEqual(storage.saved.length, 1);
+    });
+
+    it("a file with nothing new changes nothing and makes no backup", async () => {
+      const deps = new FakeDeps();
+      const { storage } = setup();
+      deps.openUris = [{ fsPath: makeImportFile(storage.getData()) }];
+      deps.warningResult = "Merge";
+
+      await importJson(deps, storage, () => {});
+
+      assert.strictEqual(storage.saved.length, 1);
+      assert.deepStrictEqual(deps.backups(), []);
+      assert.ok(deps.infos[0].includes("Nothing to merge"));
+    });
+
+    it("accepts an older file without a version", async () => {
+      const deps = new FakeDeps();
+      const storage = new InMemoryStorage(createEmptyData());
+      const old: Partial<ReturnType<typeof incomingData>> = incomingData("imported-1");
+      delete old.version;
+      deps.openUris = [{ fsPath: makeImportFile(old) }];
+      deps.warningResult = "Merge";
+
+      await importJson(deps, storage, () => {});
+
+      assert.strictEqual(deps.errors.length, 0);
+      assert.strictEqual(storage.getData().items.length, 1);
     });
   });
 
