@@ -34,6 +34,8 @@ export interface StorageProblem {
   message: string;
   /** How the user resolves it, as a full sentence. */
   howToFix: string;
+  /** Kind `newer` only: the data version the file was written with. */
+  fileVersion?: number;
 }
 
 export type StorageErrorCode = "STORAGE_BLOCKED" | "WRITE_FAILED";
@@ -228,7 +230,8 @@ export function newerProblem(version: number): StorageProblem {
   return {
     kind: "newer",
     message: `MindStream's data file (${DATA_FILE_LABEL}) was written by a newer version of MindStream (data version ${version}; this version reads up to ${DATA_VERSION}).`,
-    howToFix: "Update MindStream to the latest version. Nothing is saved until then, so the file is never overwritten.",
+    howToFix: `Update MindStream to the latest version, or move ${DATA_FILE_LABEL} to a safe place to start over with a new file.`,
+    fileVersion: version,
   };
 }
 

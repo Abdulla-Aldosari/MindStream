@@ -25,6 +25,7 @@ import { NotesService } from "./notesService";
 import { MAX_LABEL, MAX_NOTE_DESCRIPTION, MAX_NOTE_TITLE } from "./noteInput";
 import { MAX_WORK_PAUSE_TEXT, WORK_PAUSE_CONTEXT_KEY, isAllowedDuringWorkPause } from "./workPause";
 import { resolveWorkspaceFolder } from "./workspaceFolder";
+import { DATA_FILE_LOCK_CONTEXT_KEY, DataFileLockView, isAllowedDuringDataFileLock } from "./dataFileLock";
 
 export const VIEW_TYPE = "mindstream.sidebar";
 
@@ -57,6 +58,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
     private readonly notes: NotesService,
     private readonly descriptionEditor: DescriptionEditor,
     private readonly workPauseDocument: WorkPauseDocument,
+    /** The notice to show instead of the notes while the data file is from a newer MindStream, or `undefined`. */
+    private readonly dataFileLock: () => DataFileLockView | undefined,
     private readonly isDevMode: boolean = false
   ) {
     this.controller = new SidebarController(items, types, categories, this.emoji, this.uiPrefs, this.workPause, this.notes, this, () => this.priorityEnabled());
@@ -92,8 +95,23 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
 
   refresh(): void {
     this.syncWorkPauseContext();
+    this.syncDataFileLockContext();
     this.updateBadge();
     this.postState();
+  }
+
+  /**
+   * Publishes the data file lock as a VS Code context key: the `when` clauses
+   * in package.json hide every button, menu item, and keybinding that uses the
+   * notes while the data file is from a newer MindStream.
+   */
+  private syncDataFileLockContext(): void {
+    const locked = this.dataFileLock() !== undefined;
+    void vscode.commands.executeCommand("setContext", DATA_FILE_LOCK_CONTEXT_KEY, locked);
+    if (locked) {
+      // The notice replaces the note form, so its description tab must go too.
+      void this.descriptionEditor.close();
+    }
   }
 
   /**
@@ -119,7 +137,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
    * a page that was just created never opens the editor without it.
    */
   async pauseWork(): Promise<void> {
-    if (this.workPause.isPaused() || !(await this.revealView())) {
+    if (this.workPause.isPaused() || this.dataFileLock() || !(await this.revealView())) {
       return;
     }
     void this._view?.webview.postMessage({ type: "openWorkPauseEditor", note: this.workPause.get() });
@@ -127,6 +145,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
 
   /** "✓ Work paused - click to resume" in the More menu; the note card's "Resume work" does the same. */
   resumeWork(): void {
+    if (this.dataFileLock()) {
+      return;
+    }
     this.reportFailure(() => this.workPause.resume());
     this.refresh();
   }
@@ -199,6 +220,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
     if (!this._view) {
       return;
     }
+    if (this.dataFileLock()) {
+      this._view.badge = undefined;
+      return;
+    }
     const inProgress = this.items.list().filter((it) => it.status === "in-progress").length;
     this._view.badge = inProgress > 0 ? { value: inProgress, tooltip: `${inProgress} in progress` } : undefined;
   }
@@ -228,6 +253,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
 
   private async handleMessageNow(msg: WebviewMessage): Promise<void> {
     try {
+      // A data file from a newer MindStream: the page shows only the notice, and nothing it might still send is run.
+      if (this.dataFileLock() && !isAllowedDuringDataFileLock(msg.type)) {
+        this.controller.refuseNoteSave(msg);
+        return;
+      }
       // The lock is enforced here as well as in the controller, because the
       // messages handled below never reach the controller.
       if (this.workPause.isPaused() && !isAllowedDuringWorkPause(msg.type)) {
@@ -387,6 +417,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
   private postState(): void {
     // A hidden panel is not rendered; it receives the latest state once it is shown again.
     if (!this._view || !this._view.visible) {
+      return;
+    }
+    const dataFileLock = this.dataFileLock();
+    if (dataFileLock) {
+      // The data file is from a newer MindStream: the page shows only the notice, so nothing else is sent to draw.
+      void this._view.webview.postMessage({ type: "state", dataFileLock });
       return;
     }
     const workPauseNote = this.workPause.get();
@@ -751,6 +787,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
       </div>
     </section>
   </div>
+  <section id="data-file-lock" class="data-file-lock" role="alert" aria-labelledby="data-file-lock-title" hidden>
+    <span class="codicon codicon-warning data-file-lock-icon" aria-hidden="true"></span>
+    <h2 id="data-file-lock-title" class="data-file-lock-title"></h2>
+    <div id="data-file-lock-reason" class="data-file-lock-text"></div>
+    <ul id="data-file-lock-options" class="data-file-lock-options"></ul>
+    <a id="data-file-lock-help" class="data-file-lock-help"></a>
+  </section>
   <div id="work-pause-example" class="work-pause-example" role="dialog" aria-modal="true" aria-labelledby="work-pause-example-title" hidden>
     <header class="work-pause-example-header">
       <span class="work-pause-badge" aria-hidden="true"><span class="codicon codicon-lightbulb"></span></span>

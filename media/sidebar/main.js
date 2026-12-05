@@ -23,6 +23,7 @@ import { closeIconsModal, closeTypesModal, initTypesModal } from "./typesModal.j
 import { closeEmojiEditModal, closeEmojiPicker, initEmojiPicker } from "./emojiPicker.js";
 import { initToolbar, populateCategoryFilter, populateTypeFilter, renderViewOptions } from "./toolbar.js";
 import { initMessages } from "./messages.js";
+import { isDataFileLocked } from "./dataFileLockPanel.js";
 
 initWorkPausePanel();
 initMessages();
@@ -39,6 +40,10 @@ initTypesModal();
 
 // Esc closes the topmost overlay. Registered after every other listener.
 document.addEventListener("keydown", (e) => {
+  // The data file lock notice is the whole page and has nothing to close.
+  if (isDataFileLocked()) {
+    return;
+  }
   // The Work Pause note covers the whole page: Esc only ever concerns its
   // formatting example (closed first) or its editor.
   if (isWorkPauseShown()) {

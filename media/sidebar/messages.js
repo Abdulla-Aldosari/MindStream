@@ -23,6 +23,7 @@ import {
 } from "./noteEditor.js";
 import { refreshView } from "./noteViewer.js";
 import { applyWorkPauseState, handleWorkPauseDiscardAnswer, handleWorkPauseSaveResult, isWorkPaused, openWorkPauseEditor } from "./workPausePanel.js";
+import { applyDataFileLockState, isDataFileLocked } from "./dataFileLockPanel.js";
 import { openCategoriesModal, renderCategories } from "./categoriesModal.js";
 import { openWeeklyReportModal } from "./weeklyReport.js";
 import { openTypesModal, renderIcons, renderTypes } from "./typesModal.js";
@@ -35,6 +36,13 @@ export function initMessages() {
   window.addEventListener("message", (event) => {
     const msg = event.data;
     if (!msg) {
+      return;
+    }
+    // The data file is from a newer MindStream: only state messages (which carry the notice) are processed.
+    if (msg.type === "state" && applyDataFileLockState(msg)) {
+      return;
+    }
+    if (isDataFileLocked()) {
       return;
     }
     if (msg.type === "workPauseDiscardAnswer") {

@@ -27,8 +27,8 @@ const baseScopes = [
   // Data and domain logic
   [
     "storage",
-    "safe JSON read/write, default data creation, normalization, workspace file binding, coalesced delayed saves",
-    ["src/storage.ts", "src/workspaceStorage.ts", "src/saveScheduler.ts"],
+    "safe JSON read/write, default data creation, normalization, workspace file binding, coalesced delayed saves, the lock rules for a data file from a newer version",
+    ["src/storage.ts", "src/workspaceStorage.ts", "src/saveScheduler.ts", "src/dataFileLock.ts"],
   ],
   [
     "notes",

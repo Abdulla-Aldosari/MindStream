@@ -217,12 +217,42 @@ written, and the message ends with how to fix it:
 While the problem lasts, saving stays off so the file is never overwritten.
 When it is fixed, MindStream says "Saving is back on".
 
-### MindStream says the data file was written by a newer version. What now?
+### The data file is from a newer version of MindStream
 
-A teammate (or you, on another machine) saved the shared data file with a newer
-MindStream. This version cannot read it safely, so it never overwrites it:
-nothing is saved until you update MindStream to the latest version. **Import
-JSON** refuses a file exported by a newer version for the same reason.
+![The data file is from a newer version of MindStream](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/data-file-lock-newer-version.png)
+
+The data file (`.vscode/mindstream.data.json`) says it was written by a newer
+MindStream than the one you have, for example because a teammate (or you, on
+another machine) saved the shared file with a newer version. Its `version`
+field is higher than the data version this MindStream reads.
+
+**What MindStream does.** It stops working in that project, to keep the file
+safe:
+
+- It does not read the file: a newer file may hold notes or fields this version
+  does not understand, and reading it partly could show wrong notes.
+- It never writes the file: saving it again would drop what this version does
+  not know.
+- The MindStream sidebar shows only a notice with the data version of the file,
+  the two ways out, and a link to this answer. The buttons, the menus, the
+  filters, the Quick Note shortcut, and the editor menu entries are hidden until
+  the file can be used again. AI agents connected through MCP cannot change the
+  notes either.
+- VS Code also shows a warning that saving is turned off.
+
+**What you can do.** Pick one:
+
+1. **Update MindStream** to the latest version (Extensions view, then
+   **Update**). The new version reads the file, and nothing is lost.
+2. **Start over without the file.** Move `.vscode/mindstream.data.json` to a
+   safe place outside the project (do not delete it: a newer MindStream can
+   still read it). MindStream works again at once, and creates a new file when
+   you save your next note.
+
+When the file can be used again (MindStream was updated, or the file was moved
+away or replaced), the sidebar comes back by itself; no reload is needed.
+
+**Import JSON** refuses a file exported by a newer version for the same reason.
 
 ### The form says the note was changed elsewhere. What now?
 

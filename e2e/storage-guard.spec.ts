@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import * as fs from "node:fs";
-import { buildData, expect, notification, readData, runCommand, showSidebar, test, waitForData } from "./helpers";
+import { buildData, expect, expectCommandHidden, notification, readData, runCommand, showSidebar, test, waitForData } from "./helpers";
 
 const BROKEN = '{"items": [ {"title": "my notes"'; // a truncated file
 
@@ -59,22 +59,54 @@ test("deleting a broken file turns saving back on", async ({ launch }) => {
   await expect(notification(session.page, /Saving is back on/)).toBeVisible();
 });
 
-test("a data file written by a newer version warns, refuses a note, and is never overwritten", async ({ launch }) => {
-  const newer = JSON.stringify({ ...buildData([{ title: "From the future" }]), version: 2, futureKey: { a: 1 } }, null, 2);
-  const session = await launch({ rawData: newer });
+const NEWER = JSON.stringify({ ...buildData([{ title: "From the future" }]), version: 2, futureKey: { a: 1 } }, null, 2);
+
+test("a data file written by a newer version shows only a notice, hides every action, and is never overwritten", async ({ launch }) => {
+  const session = await launch({ rawData: NEWER });
   const sidebar = await showSidebar(session.page);
 
   await expect(notification(session.page, /newer version of MindStream/)).toBeVisible();
   await expect(notification(session.page, /Saving is turned off/)).toBeVisible();
 
-  await sidebar.locator(".empty-create-btn").click();
-  await sidebar.locator("#f-title").fill("Must not be lost");
-  await sidebar.locator("#modal-save").click();
+  // The page is the notice alone: the version, the two ways out, and an absolute link to the FAQ.
+  const notice = sidebar.locator("#data-file-lock");
+  await expect(notice).toBeVisible();
+  await expect(notice.locator(".data-file-lock-title")).toContainText("v2");
+  await expect(notice.locator(".data-file-lock-options li")).toHaveCount(2);
+  await expect(notice.locator(".data-file-lock-options")).toContainText(".vscode/mindstream.data.json");
+  await expect(notice.locator(".data-file-lock-help")).toHaveAttribute(
+    "href",
+    "https://github.com/Abdulla-Aldosari/MindStream/blob/main/docs/faqs.md#the-data-file-is-from-a-newer-version-of-mindstream"
+  );
+  for (const hidden of ["#toolbar", "#list", "#empty", ".empty-create-btn"]) {
+    await expect(sidebar.locator(hidden)).toBeHidden();
+  }
 
-  await expect(notification(session.page, /Nothing was changed/)).toBeVisible();
-  await expect(sidebar.locator("#f-title")).toHaveValue("Must not be lost");
-  expect(fs.readFileSync(session.dataFile, "utf8")).toBe(newer);
+  // No title bar button and no More menu: nothing that uses the notes can be reached.
+  await expect(session.page.locator('.part.sidebar .title-actions .action-label[aria-label="More"]')).toHaveCount(0);
+  await expect(session.page.locator('.part.sidebar .title-actions .action-label[aria-label^="Quick Note"]')).toHaveCount(0);
+  await expectCommandHidden(session.page, "MindStream: Quick Note");
+
+  expect(fs.readFileSync(session.dataFile, "utf8")).toBe(NEWER);
   expect(fs.existsSync(`${session.dataFile}.tmp`)).toBe(false);
+});
+
+test("moving the newer file away brings the sidebar back with no reload, and a note can be saved", async ({ launch }) => {
+  const session = await launch({ rawData: NEWER });
+  const sidebar = await showSidebar(session.page);
+  await expect(sidebar.locator("#data-file-lock")).toBeVisible();
+
+  fs.renameSync(session.dataFile, `${session.dataFile}.saved`);
+  await expect(sidebar.locator("#data-file-lock")).toBeHidden({ timeout: 30_000 });
+  await expect(sidebar.locator("#toolbar")).toBeVisible();
+
+  await runCommand(session.page, "MindStream: Quick Note");
+  await sidebar.locator("#f-title").fill("A new start");
+  await sidebar.locator("#modal-save").click();
+  await expect(sidebar.locator("#modal")).toBeHidden();
+  await waitForData(session, (d) => d.version === 1 && d.items.some((n) => n.title === "A new start"));
+  // The newer file was moved aside, never touched.
+  expect(fs.readFileSync(`${session.dataFile}.saved`, "utf8")).toBe(NEWER);
 });
 
 test("a note with an unknown status warns with its title, and the file is never overwritten", async ({ launch }) => {

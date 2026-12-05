@@ -193,19 +193,19 @@
       "editor/context": [
         {
           "command": "mindstream.addNoteToLine",
-          "when": "editorTextFocus && resourceScheme == file && !mindstream.workPaused && !mindstream.multiLineSelection",
+          "when": "editorTextFocus && resourceScheme == file && !mindstream.workPaused && !mindstream.dataFileNewer && !mindstream.multiLineSelection",
           "group": "mindstream@1"
         },
         {
           "command": "mindstream.addNoteToLines",
-          "when": "editorTextFocus && resourceScheme == file && !mindstream.workPaused && mindstream.multiLineSelection",
+          "when": "editorTextFocus && resourceScheme == file && !mindstream.workPaused && !mindstream.dataFileNewer && mindstream.multiLineSelection",
           "group": "mindstream@1"
         }
       ],
       "commandPalette": [
         {
           "command": "mindstream.addNote",
-          "when": "!mindstream.workPaused"
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer"
         },
         {
           "command": "mindstream.addNoteToLine",
@@ -217,43 +217,43 @@
         },
         {
           "command": "mindstream.manageTypes",
-          "when": "!mindstream.workPaused"
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer"
         },
         {
           "command": "mindstream.restoreDefaultTypes",
-          "when": "!mindstream.workPaused"
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer"
         },
         {
           "command": "mindstream.manageCategories",
-          "when": "!mindstream.workPaused"
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer"
         },
         {
           "command": "mindstream.refresh",
-          "when": "!mindstream.workPaused"
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer"
         },
         {
           "command": "mindstream.exportMarkdown",
-          "when": "!mindstream.workPaused"
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer"
         },
         {
           "command": "mindstream.exportJson",
-          "when": "!mindstream.workPaused"
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer"
         },
         {
           "command": "mindstream.importJson",
-          "when": "!mindstream.workPaused"
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer"
         },
         {
           "command": "mindstream.weeklyReport",
-          "when": "!mindstream.workPaused"
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer"
         },
         {
           "command": "mindstream.exportWeeklyReport",
-          "when": "!mindstream.workPaused"
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer"
         },
         {
           "command": "mindstream.workPause.pause",
-          "when": "!mindstream.workPaused"
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer"
         },
         {
           "command": "mindstream.workPause.resume",
@@ -263,64 +263,64 @@
       "view/title": [
         {
           "command": "mindstream.addNote",
-          "when": "view == mindstream.sidebar && !mindstream.workPaused",
+          "when": "view == mindstream.sidebar && !mindstream.workPaused && !mindstream.dataFileNewer",
           "group": "navigation@1"
         },
         {
           "command": "mindstream.manageCategories",
-          "when": "view == mindstream.sidebar && !mindstream.workPaused",
+          "when": "view == mindstream.sidebar && !mindstream.workPaused && !mindstream.dataFileNewer",
           "group": "navigation@2"
         },
         {
           "command": "mindstream.manageTypes",
-          "when": "view == mindstream.sidebar && !mindstream.workPaused",
+          "when": "view == mindstream.sidebar && !mindstream.workPaused && !mindstream.dataFileNewer",
           "group": "navigation@3"
         },
         {
           "command": "mindstream.weeklyReport",
-          "when": "view == mindstream.sidebar && !mindstream.workPaused",
+          "when": "view == mindstream.sidebar && !mindstream.workPaused && !mindstream.dataFileNewer",
           "group": "navigation@4"
         },
         {
           "command": "mindstream.refresh",
-          "when": "view == mindstream.sidebar && !mindstream.workPaused",
+          "when": "view == mindstream.sidebar && !mindstream.workPaused && !mindstream.dataFileNewer",
           "group": "navigation@5"
         },
         {
           "submenu": "mindstream.more",
-          "when": "view == mindstream.sidebar",
+          "when": "view == mindstream.sidebar && !mindstream.dataFileNewer",
           "group": "navigation@6"
         }
       ],
       "mindstream.more": [
         {
           "command": "mindstream.exportMarkdown",
-          "when": "!mindstream.workPaused",
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer",
           "group": "1@1"
         },
         {
           "command": "mindstream.exportJson",
-          "when": "!mindstream.workPaused",
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer",
           "group": "1@2"
         },
         {
           "command": "mindstream.importJson",
-          "when": "!mindstream.workPaused",
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer",
           "group": "1@3"
         },
         {
           "command": "mindstream.exportWeeklyReport",
-          "when": "!mindstream.workPaused",
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer",
           "group": "1@4"
         },
         {
           "command": "mindstream.workPause.pause",
-          "when": "!mindstream.workPaused",
+          "when": "!mindstream.workPaused && !mindstream.dataFileNewer",
           "group": "2@1"
         },
         {
           "command": "mindstream.workPause.resume",
-          "when": "mindstream.workPaused",
+          "when": "mindstream.workPaused && !mindstream.dataFileNewer",
           "group": "2@1"
         },
         {
@@ -341,7 +341,7 @@
         "command": "mindstream.addNote",
         "key": "ctrl+alt+m",
         "mac": "cmd+alt+m",
-        "when": "!mindstream.workPaused"
+        "when": "!mindstream.workPaused && !mindstream.dataFileNewer"
       }
     ],
     "configuration": {

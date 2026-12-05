@@ -26,6 +26,7 @@ import { DescriptionEditor } from "./descriptionEditor";
 import { WorkPauseDocument } from "./workPauseDocument";
 import { normalizeTabCloseBehavior } from "./noteFormSettings";
 import { WORK_PAUSE_CONTEXT_KEY, guardWhenWorkPaused } from "./workPause";
+import { DATA_FILE_LOCK_CONTEXT_KEY, dataFileLockOf, guardWhenDataFileLocked } from "./dataFileLock";
 import { resolveWorkspaceFolder } from "./workspaceFolder";
 import { McpController } from "./mcp/mcpController";
 import { McpConnectPanel } from "./mcpConnectPanel";
@@ -198,12 +199,32 @@ export function activate(context: vscode.ExtensionContext): void {
   // Set before the view exists so global entry points (editor menu, keybinding)
   // already see the lock after a restart. The sidebar keeps it in sync afterwards.
   void vscode.commands.executeCommand("setContext", WORK_PAUSE_CONTEXT_KEY, workPause.isPaused());
-  const unlessWorkPaused = guardWhenWorkPaused(() => workPause.isPaused());
+  // A data file from a newer MindStream: the sidebar shows only a notice and every action on the notes is hidden and refused.
+  const dataFileLock = () => dataFileLockOf(storage.getProblem());
+  void vscode.commands.executeCommand("setContext", DATA_FILE_LOCK_CONTEXT_KEY, dataFileLock() !== undefined);
+  const unlessDataFileLocked = guardWhenDataFileLocked(() => dataFileLock() !== undefined);
+  const unlessPaused = guardWhenWorkPaused(() => workPause.isPaused());
+  // Every note command: refused while the data file is locked or work is paused.
+  const unlessWorkPaused = <A extends unknown[], R>(handler: (...args: A) => R) => unlessDataFileLocked(unlessPaused(handler));
   const descriptionEditor = new DescriptionEditor(() => normalizeTabCloseBehavior(vscode.workspace.getConfiguration("mindstream").get<string>("descriptionTab.onClose")));
   context.subscriptions.push(descriptionEditor);
   const workPauseDocument = new WorkPauseDocument(() => workPause.get().text);
   context.subscriptions.push(workPauseDocument);
-  sidebar = new SidebarProvider(context.extensionUri, items, types, categories, emoji, uiPrefs, workPause, linkTracker, notes, descriptionEditor, workPauseDocument, isDevMode);
+  sidebar = new SidebarProvider(
+    context.extensionUri,
+    items,
+    types,
+    categories,
+    emoji,
+    uiPrefs,
+    workPause,
+    linkTracker,
+    notes,
+    descriptionEditor,
+    workPauseDocument,
+    dataFileLock,
+    isDevMode
+  );
   // A change stored by any caller (or an outside change picked up before a write) reaches the view.
   context.subscriptions.push(notes.onDidChange(() => sidebar?.onDataChanged()));
   registerLinkTracking(context, folder, linkTracker, () => sidebar?.refresh());
@@ -258,8 +279,9 @@ export function activate(context: vscode.ExtensionContext): void {
     })
   );
 
-  // Every command except the Work Pause pair and `showSidebar` is a no-op while the
-  // lock is on. package.json hides them in the UI; this covers running them by id.
+  // Every command except the Work Pause pair and `showSidebar` is a no-op while work is
+  // paused or the data file is from a newer MindStream (the Work Pause pair checks the
+  // data file lock itself). package.json hides them in the UI; this covers running them by id.
   context.subscriptions.push(
     vscode.commands.registerCommand(
       "mindstream.addNote",

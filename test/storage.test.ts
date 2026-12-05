@@ -430,6 +430,13 @@ describe("describeStorageTransition", () => {
     assert.strictEqual(describeStorageTransition(newer, newerAgain), undefined);
     assert.strictEqual(describeStorageTransition(invalid, newer)?.level, "warning");
   });
+
+  it("names both ways out of a newer file, and carries its data version", () => {
+    const newer = newerProblem(DATA_VERSION + 2);
+    assert.strictEqual(newer.fileVersion, DATA_VERSION + 2);
+    assert.ok(newer.howToFix.includes("Update MindStream"));
+    assert.ok(newer.howToFix.includes("move .vscode/mindstream.data.json to a safe place"));
+  });
 });
 
 describe("parseDataText newer and unknown values", () => {

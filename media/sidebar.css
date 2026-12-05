@@ -30,6 +30,7 @@ body.vscode-high-contrast {
   --ms-deep-color: #000000;
   --work-pause-shadow-color: #000000;
   --ms-task-check-background-color-mix: 65%;
+  --ms-data-file-lock-color-per: 0.2;
 }
 
 body.vscode-light,
@@ -38,6 +39,7 @@ body.vscode-high-contrast-light {
   --ms-deep-color: #ffffff;
   --work-pause-shadow-color: #ffffff;
   --ms-task-check-background-color-mix: 0%;
+  --ms-data-file-lock-color-per: 0.7;
 }
 
 /* Fix badge visibility on hover for themes whose focus background is
@@ -2152,6 +2154,68 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
   text-decoration: line-through;
 }
 
+/* ===== Data file lock =====
+   The data file was written by a newer MindStream. The page shows only this
+   notice (`body.data-file-locked`): every other top-level element is hidden,
+   the Work Pause note included, so nothing that uses the notes can be reached. */
+
+body.data-file-locked > :not(.data-file-lock):not(script):not(.tooltip) {
+  display: none !important;
+}
+
+.data-file-lock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px;
+  padding: 14px;
+  --ms-data-file-lock-background-color: #d3c800;
+  border: 1px solid color-mix(in srgb, var(--ms-data-file-lock-background-color) calc(80% * var(--ms-data-file-lock-color-per)), transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--ms-data-file-lock-background-color) calc(30% * var(--ms-data-file-lock-color-per)), transparent);
+  color: var(--vscode-foreground);
+  line-height: 1.5;
+}
+
+.data-file-lock-icon {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+  font-size: 20px;
+}
+
+.data-file-lock-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.data-file-lock-text p {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.data-file-lock-options {
+  margin: 0;
+  padding-inline-start: 18px;
+  overflow-wrap: anywhere;
+}
+
+.data-file-lock-options li + li {
+  margin-top: 4px;
+}
+
+.data-file-lock-help {
+  align-self: flex-start;
+  color: var(--vscode-textLink-foreground);
+  text-decoration: none;
+}
+
+.data-file-lock-help:hover,
+.data-file-lock-help:focus-visible {
+  color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+  text-decoration: underline;
+}
+
 /* ===== Work Pause note =====
    A hand-off note shown before stepping away. While the lock is on
    (`body.work-pause-locked`) the page shows only this note: every other
@@ -2163,7 +2227,7 @@ body:has(.modal:not([hidden])) .list::-webkit-scrollbar-track {
    on the sheet itself, and a `filter` on the card would rasterize the text into
    a layer that the tilt then resamples, making it blurry. */
 
-body.work-pause-locked > :not(.work-pause):not(.work-pause-example):not(script):not(.tooltip) {
+body.work-pause-locked:not(.data-file-locked) > :not(.work-pause):not(.work-pause-example):not(script):not(.tooltip) {
   display: none !important;
 }
 
