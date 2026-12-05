@@ -16,7 +16,11 @@ const baseScopes = [
     "activate()/deactivate(), command registration, wiring all services together, the one function that picks the workspace folder",
     ["src/extension.ts", "src/workspaceFolder.ts"],
   ],
-  ["commands", "command handler logic for export, import, weekly report, and workspace requirement checks", ["src/commands.ts"]],
+  [
+    "commands",
+    "command handler logic for export, import (merge planning by name, conflict choices, the backup before an import), weekly report, and workspace requirement checks",
+    ["src/commands.ts", "src/importMerge.ts", "src/importBackup.ts"],
+  ],
   [
     "sidebar",
     "sidebar webview host: message handling, data mutations, confirm dialogs, view provider rendering, state posting, activity-bar badge, the description editor tab, the close-with-changes settings",
@@ -41,7 +45,7 @@ const baseScopes = [
     ["src/linkResolver.ts", "src/linkTracker.ts", "src/linkIntegration.ts"],
   ],
   ["models", "core data types, status enum, shared constants, and id/timestamp helpers", ["src/models.ts", "src/util.ts"]],
-  ["report", "weekly report computation and Markdown/text export and merge functions", ["src/report.ts", "src/export.ts"]],
+  ["report", "weekly report computation, Markdown/text export, and the check that an imported file is MindStream data", ["src/report.ts", "src/export.ts"]],
   ["priority", "note priority levels and the priority.style setting", ["src/priority.ts"]],
   ["emoji", "global emoji palette and recent-emoji tracking", ["src/emojiRegistry.ts"]],
   ["uiPrefs", "global per-user UI preferences such as note-editor description height", ["src/uiPrefs.ts"]],
