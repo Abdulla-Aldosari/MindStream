@@ -33,14 +33,28 @@ _A thought strikes mid-code. One shortcut later, it's a saved note, without ever
 - **Never lose a thought.** Ideas, bugs, and to-dos show up while you are busy
   with something else. One shortcut captures them in the sidebar, and you keep
   coding.
+
 - **Notes that know where they belong.** A note can point at the exact lines it
   is about, and the link follows the code when lines move or the file is
   renamed.
+
 - **Your notes, your files.** Everything lives in one JSON file inside your
   project. Commit it to share it with your team, or ignore it to keep it
   private. No account, no cloud, no telemetry.
+
 - **Your agent can work with your notes.** Through MCP it can read them and,
   when you ask, add or update them. You decide what it records and how.
+
+- **Your notes become a treasure when it matters most.** A map before the
+  big step. Your notes hold the plans, the doubts, and the half-finished
+  fixes of your project. Before a launch or a hard decision, ask your agent
+  to read them against the code, and see what you are about to step on.
+
+- **Big plans, broken into cards you can see.** Give a large piece of work
+  its own category, split the plan into cards, and let one note lead the way.
+  Checklists and statuses keep your progress, so you can stop anywhere and
+  pick up exactly where you left off.
+
 - **Built not to lose data.** A refused or failed save changes nothing, a note
   edited elsewhere is never silently overwritten, and a damaged data file is
   never replaced.
