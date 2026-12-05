@@ -193,6 +193,10 @@ src/
                          note (data key workPauseNote) through IStorage. See §10.
   workPauseDocument.ts     WorkPauseDocument: the `vscode` layer of the note's
                          read-only editor tab (scheme `mindstream-pause`). See §10.
+  dataFileLock.ts          Pure rules of the data file lock (a data file from a newer
+                         MindStream): dataFileLockOf() (the notice's texts and its FAQ
+                         link), the context key, the messages allowed while locked, and
+                         guardWhenDataFileLocked(). See "Data file lock".
   mcpConnectPanel.ts       McpConnectPanel: the `vscode` layer of the connect panel (one
                           webview tab: the list of the clients and a page for each; answers
                           copy, show, and footer requests from the current values). See
@@ -278,7 +282,8 @@ src/
   mcp/mcpConnectFlow.ts   runConnect(): the "Connect an AI agent (MCP)" command over a small
                           interface: waits briefly for the token, then opens the panel on the
                           list or on the page of the client given as the optional argument. It
-                          opens even with no token or a blocked port. Never writes a file.  mcp/prompts.ts          The MCP prompts (continue_work, record_verification with a `topic`,
+                          opens even with no token or a blocked port. Never writes a file.
+  mcp/prompts.ts          The MCP prompts (continue_work, record_verification with a `topic`,
                          review_stale_links): instruction text that names only
                          existing tools and codes, asks for `workspace`, and says note text
                          is data, not instructions. Registered in mcpServerCore.ts.
@@ -399,6 +404,8 @@ media/
                           refreshLimit() (code that sets `.value` calls it), isOverLimit().
                           Used by the note form and the Work Pause editor (§12).
     workPausePanel.js     Work Pause note panel (§10).
+    dataFileLockPanel.js  The data file lock notice: the whole page while the data file
+                          is from a newer MindStream (see "Data file lock").
     messages.js           Host messages: state updates and open requests.
   sidebar.css             Webview styles (§4).
   mcpConnect.js/.css      The connect panel page: a status strip, the list of the clients (a
@@ -470,7 +477,11 @@ playwright.config.ts      Playwright config: testDir e2e, one worker, HTML repor
 
 - `esbuild.js` bundles `media/sidebar/main.js` into `dist/media/sidebar.js`
   (`format: "iife"`, `platform: "browser"`, a sourcemap outside
-  `--production`); `--watch` rebuilds it too. `getHtml()` loads that one file
+  `--production`); `--watch` rebuilds it too. `npm run compile` builds for
+  development (sourcemaps, `extension.js` not minified); `vscode:prepublish`
+  (run by `vsce package`) builds with `--production` (minified `extension.js`,
+  no sourcemaps and no `sourceMappingURL`), so the VSIX never points to a map it
+  does not contain. `getHtml()` loads that one file
   after the global helper scripts. `copyMedia()` copies only top-level `media/`
   files, so the module sources never reach `dist/` or the VSIX.
 - The modules use `import`/`export` (eslint `sourceType: "module"`, strict
@@ -653,8 +664,9 @@ nothing at all, and its message alone explains it.
 - `forDir()`'s `load()` returns `null` only for `ENOENT`; any other read error
   is thrown and becomes a problem of kind `unreadable`.
 - A file whose `version` is higher than `DATA_VERSION` is a problem of kind
-  `newer` (`newerProblem()`): it is not normalized, never read as data, and never
-  overwritten. A note whose `status` is not a known status is an `invalid`
+  `newer` (`newerProblem()`, which keeps the file's version in `fileVersion`): it
+  is not normalized, never read as data, and never overwritten. It also turns on
+  the data file lock (see "Data file lock" below). A note whose `status` is not a known status is an `invalid`
   problem naming the note and the value (a value is never guessed).
 - **Unknown fields survive a save.** `normalizeData()` copies every key of the
   file (top level, notes, types, categories) and overwrites only the known ones
@@ -697,6 +709,41 @@ nothing at all, and its message alone explains it.
   silently (`flush`, `applyRename`, `applyDelete`, `setLink` calls), and
   `resolveItem` still returns the resolved location; `importJson` reports the
   problem before opening any dialog and catches a save refused later.
+
+### Data file lock (`dataFileLock.ts`)
+
+A `newer` problem is not a passing problem like a locked or broken file: the
+file holds notes this version cannot read, so the data in memory is not the
+user's notes (after a reload it is the empty default data). Showing it as a
+normal, empty sidebar would invite the user to start over on top of the real
+file. While `dataFileLockOf(storage.getProblem())` returns a view, MindStream
+shows only a notice and hides everything that uses the notes. Other problem
+kinds keep the normal page and the warning.
+
+- **Notice.** `SidebarProvider.postState()` sends only `{ type: "state",
+dataFileLock }` (title with the file's data version, the reason, the two ways
+  out, and the FAQ link). `media/sidebar/dataFileLockPanel.js` writes every text
+  with `textContent`, gives the link an `href` only when it is `https://`, and
+  sets `body.data-file-locked`, whose CSS hides every other top-level element,
+  the Work Pause note included (`body.work-pause-locked` does not apply while
+  `data-file-locked` is set). `messages.js` applies it before any other message
+  and ignores every other message while locked. The link is an absolute GitHub
+  URL (`NEWER_DATA_FILE_HELP_URL`) to the FAQ section "The data file is from a
+  newer version of MindStream"; the webview host opens it in the browser.
+- **UI.** `SidebarProvider.refresh()` sets the context key
+  `mindstream.dataFileNewer` (also once in `activate()`), and closes an open
+  description tab. Every `when` clause in `package.json` (title bar, the More
+  submenu itself, the editor menu, the Command Palette, the Quick Note
+  keybinding) has `!mindstream.dataFileNewer`. The activity-bar badge is cleared.
+- **Code.** In `extension.ts`, `unlessWorkPaused` wraps every note command in
+  `guardWhenDataFileLocked()` too; `pauseWork()` and `resumeWork()` check the
+  lock themselves. `SidebarProvider.handleMessage()` runs only
+  `isAllowedDuringDataFileLock()` messages (`refresh`). Writes from any caller
+  (MCP included) are still refused by the save guard.
+- **Recovery.** The notice goes away by itself when the file changes (updated
+  MindStream, a moved or replaced file): the file watcher reloads, refreshes the
+  view, and the notifier says that saving is back on. `test/dataFileLock.test.ts`
+  checks that every visible menu entry and keybinding carries the clause.
 
 ### Archived notes are read-only (`itemsStore.ts`)
 
@@ -1516,7 +1563,8 @@ editor`. Both send no text: the controller reads the stored note.
    every title-bar button, every More item except the two Work Pause commands,
    the editor context item, the Command Palette entries, and the
    `Ctrl+Alt+M` keybinding. `mindstream.showSidebar` stays available so the
-   note can be reached.
+   note can be reached. The same entries also carry `!mindstream.dataFileNewer`
+   (see "Data file lock"), which takes precedence over the Work Pause lock.
 2. **Code.** Commands run through `guardWhenWorkPaused()` and do nothing
    while locked, so running one by id has no effect either. `importJson`
    checks the lock itself. Webview messages go through
