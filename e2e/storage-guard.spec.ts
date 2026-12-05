@@ -73,7 +73,7 @@ test("a data file written by a newer version shows only a notice, hides every ac
   await expect(notice).toBeVisible();
   await expect(notice.locator(".data-file-lock-title")).toContainText("v2");
   await expect(notice.locator(".data-file-lock-options li")).toHaveCount(2);
-  await expect(notice.locator(".data-file-lock-options")).toContainText(".vscode/mindstream.data.json");
+  await expect(notice.locator(".data-file-lock-options")).toContainText("move the file to a safe place");
   await expect(notice.locator(".data-file-lock-help")).toHaveAttribute(
     "href",
     "https://github.com/Abdulla-Aldosari/MindStream/blob/main/docs/faqs.md#the-data-file-is-from-a-newer-version-of-mindstream"

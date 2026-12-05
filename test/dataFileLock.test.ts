@@ -11,7 +11,7 @@ import * as os from "os";
 import * as path from "path";
 import { DATA_FILE_LOCK_CONTEXT_KEY, NEWER_DATA_FILE_HELP_URL, dataFileLockOf, guardWhenDataFileLocked, isAllowedDuringDataFileLock } from "../src/dataFileLock";
 import { DATA_VERSION } from "../src/models";
-import { DATA_FILE_LABEL, StorageService, newerProblem, unreadableProblem } from "../src/storage";
+import { StorageService, newerProblem, unreadableProblem } from "../src/storage";
 import { BLOCKED } from "./helpers";
 
 const root = path.join(__dirname, "..");
@@ -37,7 +37,7 @@ describe("dataFileLockOf", () => {
     const view = dataFileLockOf(newerProblem(DATA_VERSION + 3))!;
     assert.strictEqual(view.options.length, 2);
     assert.ok(view.options[0].includes("Update MindStream"));
-    assert.ok(view.options[1].includes(DATA_FILE_LABEL));
+    assert.ok(view.options[1].includes("move the file to a safe place"));
     assert.ok(view.options[1].includes("new file"));
   });
 
