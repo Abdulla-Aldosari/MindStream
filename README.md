@@ -353,15 +353,19 @@ projects.
   elsewhere.
 - **Import JSON** checks that the file really holds MindStream data, shows how
   many notes, types, and categories it has, and lets you choose:
-  - **Merge** adds what is missing and keeps everything you have.
+  - **Merge** adds what is missing and never removes anything. Types and
+    categories with the same name are never added twice, and for a note changed
+    in both places the version changed last is kept.
   - **Replace** swaps your data for the file's.
+- Before an import writes, your current notes are backed up to
+  `.mindstream-notes` in your home folder.
 
 All three are in the **More** (`...`) menu. See the
 [import and export FAQ](docs/faqs.md#import-and-export).
 
 > [!WARNING]
-> **Replace** removes every current note, type, and category. Run **Export
-> JSON** first if you may want them back.
+> **Replace** removes every current note, type, and category. The backup made
+> right before it lets you get them back with **Import JSON → Replace**.
 
 ## Right-to-Left Notes
 
@@ -566,8 +570,8 @@ project: `.vscode/mindstream.data.json`.
   VS Code, so committing the file never shares them.
 
 > [!TIP]
-> Before a big change, such as an **Import JSON → Replace**, run **Export JSON**
-> to keep a backup you can import again.
+> **Import JSON** backs up your notes on its own before it writes. Before any
+> other big change, run **Export JSON** to keep a copy you can import again.
 
 > [!NOTE]
 > **Multi-root workspaces:** MindStream uses the first folder of the workspace.
