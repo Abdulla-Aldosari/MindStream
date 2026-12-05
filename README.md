@@ -558,8 +558,9 @@ project: `.vscode/mindstream.data.json`.
   switch, another window) appears in the panel on its own; **Refresh** forces
   it.
 - **Never overwritten by an older version.** A data file written by a newer
-  version of MindStream is never overwritten: MindStream asks you to update
-  first.
+  version of MindStream is never read or overwritten: the panel shows only a
+  notice until you update MindStream or move the file away. See
+  [the data file is from a newer version](docs/faqs.md#the-data-file-is-from-a-newer-version-of-mindstream).
 - **Personal preferences are not in the file.** Your emoji list, recent emoji,
   the description field's height, and the **View** menu choices are kept by
   VS Code, so committing the file never shares them.
