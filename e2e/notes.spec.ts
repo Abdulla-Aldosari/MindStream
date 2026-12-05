@@ -137,6 +137,36 @@ test("only Ctrl+Shift+Click moves a note into and out of Canceled", async ({ lau
   expect(readData(session).items[0].canceledAt).toBeUndefined();
 });
 
+for (const theme of ["Default Light Modern", "Default High Contrast Light"]) {
+  test(`in ${theme} the statuses that need attention are filled badges with white text`, async ({ launch }) => {
+    const session = await launch({
+      data: buildData([
+        { title: "Waiting", status: "pending" },
+        { title: "Working", status: "in-progress" },
+        { title: "Finished", status: "completed" },
+        { title: "Dropped", status: "canceled" },
+      ]),
+      settings: { "workbench.colorTheme": theme },
+    });
+    const sidebar = await showSidebar(session.page);
+    const badge = (title: string) => sidebar.locator(".card", { hasText: title }).locator(".status");
+    // The e2e project has no DOM typings, so the page API is typed locally.
+    type Page = { getComputedStyle(el: object): { color: string; backgroundColor: string } };
+    const colorsOf = (title: string) =>
+      badge(title).evaluate((el) => {
+        const style = (globalThis as unknown as Page).getComputedStyle(el);
+        return { text: style.color, fill: style.backgroundColor };
+      });
+
+    await expect(badge("Working")).toBeVisible();
+    expect(await colorsOf("Working")).toEqual({ text: "rgb(255, 255, 255)", fill: "rgb(216, 124, 10)" });
+    expect(await colorsOf("Finished")).toEqual({ text: "rgb(255, 255, 255)", fill: "rgb(8, 153, 48)" });
+    expect(await colorsOf("Dropped")).toEqual({ text: "rgb(255, 255, 255)", fill: "rgb(194, 0, 0)" });
+    // Pending keeps its outline: no fill.
+    expect((await colorsOf("Waiting")).fill).toBe("rgba(0, 0, 0, 0)");
+  });
+}
+
 test("the Canceled group appears only while it has notes", async ({ launch }) => {
   const session = await launch({ data: buildData([{ title: "Keep" }, { title: "Drop" }]) });
   const sidebar = await showSidebar(session.page);
