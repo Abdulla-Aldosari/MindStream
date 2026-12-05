@@ -76,23 +76,24 @@ _A thought strikes mid-code. One shortcut later, it's a saved note, without ever
 
 ## Key Features
 
-| Feature                                                       | In short                                              |
-| ------------------------------------------------------------- | ----------------------------------------------------- |
-| [Quick Capture](#quick-capture)                               | A new note from anywhere with one shortcut            |
-| [Notes Linked to Code](#notes-linked-to-code)                 | Links that follow the code as it moves                |
-| [Statuses and Archive](#statuses-and-archive)                 | Pending, In Progress, Completed, Canceled, an archive |
-| [Types, Categories, and Views](#types-categories-and-views)   | Your own labels, icons, filters, grouping, and sort   |
-| [Task Checklists](#task-checklists)                           | A checklist with a progress bar inside any note       |
-| [Work Pause Note](#work-pause-note)                           | A hand-off note to yourself before a long break       |
-| [Work with Your AI Agent (MCP)](#work-with-your-ai-agent-mcp) | Your agent reads and edits notes when you ask         |
-| [Priority Levels](#priority-levels)                           | Critical, High, Medium, Low, in the style you choose  |
-| [Description in an Editor Tab](#description-in-an-editor-tab) | Write long descriptions in a full editor              |
-| [Weekly Report](#weekly-report)                               | What you created, finished, and archived this week    |
-| [Note Viewer and Copy](#note-viewer-and-copy)                 | Read a note in full and copy it as Markdown           |
-| [Emoji Picker](#emoji-picker)                                 | Emoji in titles, descriptions, and tasks              |
-| [Export and Import](#export-and-import)                       | Markdown and JSON export, JSON import (merge/replace) |
-| [Right-to-Left Notes](#right-to-left-notes)                   | Arabic and other RTL notes read naturally             |
-| [Safe by Design](#safe-by-design)                             | No partial writes, no silent overwrites               |
+| Feature                                                       | In short                                                |
+| ------------------------------------------------------------- | ------------------------------------------------------- |
+| [Quick Capture](#quick-capture)                               | A new note from anywhere with one shortcut              |
+| [Notes Linked to Code](#notes-linked-to-code)                 | Links that follow the code as it moves                  |
+| [Statuses and Archive](#statuses-and-archive)                 | Pending, In Progress, Completed, Canceled, an archive   |
+| [Types, Categories, and Views](#types-categories-and-views)   | Your own labels, icons, filters, grouping, and sort     |
+| [Task Checklists](#task-checklists)                           | A checklist with a progress bar inside any note         |
+| [Work Pause Note](#work-pause-note)                           | A hand-off note to yourself before a long break         |
+| [Work with Your AI Agent (MCP)](#work-with-your-ai-agent-mcp) | Your agent reads and edits notes when you ask           |
+| [Two Stories](#what-you-can-do-with-it-two-stories)           | A feature plan and a launch, as cards your agent writes |
+| [Priority Levels](#priority-levels)                           | Critical, High, Medium, Low, in the style you choose    |
+| [Description in an Editor Tab](#description-in-an-editor-tab) | Write long descriptions in a full editor                |
+| [Weekly Report](#weekly-report)                               | What you created, finished, and archived this week      |
+| [Note Viewer and Copy](#note-viewer-and-copy)                 | Read a note in full and copy it as Markdown             |
+| [Emoji Picker](#emoji-picker)                                 | Emoji in titles, descriptions, and tasks                |
+| [Export and Import](#export-and-import)                       | Markdown and JSON export, JSON import (merge/replace)   |
+| [Right-to-Left Notes](#right-to-left-notes)                   | Arabic and other RTL notes read naturally               |
+| [Safe by Design](#safe-by-design)                             | No partial writes, no silent overwrites                 |
 
 ## Quick Capture
 
@@ -275,6 +276,58 @@ You lead: tell it when to record a note, where, and how. MindStream makes no
 model call of its own: the intelligence is whatever model your agent already
 runs. Setup takes one command; see
 [Use MindStream with AI Agents (MCP)](#use-mindstream-with-ai-agents-mcp).
+
+## What You Can Do with It: Two Stories
+
+A note is not only a line you jot down. It can hold a long, formatted text, a
+checklist, and a link to code, and your agent can write whole sets of them in
+one go. The two stories below follow one made-up project, Tablo, a table
+booking app.
+
+### 1. Plan a feature as a category of cards
+
+<!-- asset: tablo-plan.gif -->
+
+![An agent turns an approved feature plan into a category of five cards, then two cards are read in the Markdown preview](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/tablo-plan.gif)
+
+You and your agent have talked the feature through and made every decision.
+Now you ask it to record the plan.
+
+1. You approve the plan and ask for **a category of its own**, split into
+   phases.
+2. The agent creates the category, and the sidebar switches to it, so only the
+   plan's cards are on screen.
+3. Five cards arrive one by one. The **first card leads the whole plan**: the
+   order, what to verify at every gate, the rules, and a short task list. It
+   holds no phase details. Each of the other four is **one phase**, with its
+   own decisions, steps, and checks.
+4. A card can hold a long, formatted description: headings, tables, lists, and
+   code. Open it in an editor tab and use VS Code's **Markdown: Open Preview**
+   to read it as a page.
+
+Nothing is carried out here: the plan only waits, in cards, for the day you say
+"start".
+
+### 2. Prepare a launch from the finished work
+
+<!-- asset: tablo-release.gif -->
+
+![An agent reads a finished plan and prepares a launch as a new category of five cards](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/tablo-release.gif)
+
+Later, the feature is done and its cards are completed. You ask for the launch.
+
+1. You ask for **a new category** for the launch and for the launch to be
+   planned in it.
+2. The agent first **reads the completed plan**, so the launch is built on what
+   actually shipped.
+3. It creates the category, the sidebar shows it, and five cards arrive: a lead
+   card with the order, the go / no-go rules, and the rollback, then one card
+   for each stage (freeze and checks, docs, build and publish, announce and
+   watch).
+
+Each project phase gets its own category, so the cards you are working on are
+never mixed with the rest. Your agent can change what the sidebar shows, but it
+never opens it for you and never interrupts a form you have open.
 
 ## Priority Levels
 
