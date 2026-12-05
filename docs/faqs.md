@@ -172,15 +172,59 @@ write it, pause, or resume. Only you resume work.
 ### What is the difference between Merge and Replace?
 
 - **Merge** adds the notes, types, and categories from the file that you do not
-  already have, and keeps all of yours and your Work Pause note.
+  already have, takes the newer version of a note changed in both places, and
+  keeps your Work Pause note. It never removes anything.
 - **Replace** swaps all your data for the file's.
 
 Before you choose, MindStream shows how many notes, types, and categories each
-side has.
+side has, and what Merge would add.
 
 > [!WARNING]
-> **Replace** removes every current note, type, and category. Run **Export
-> JSON** first if you may want them back.
+> **Replace** removes every current note, type, and category. MindStream backs
+> them up first (see below).
+
+### How does Merge handle types, categories, and notes that are already here?
+
+- **Types and categories** are matched by name, ignoring upper and lower case
+  and extra spaces, so `Bug` in the file is your `bug`. They are never added
+  twice, yours keep their icon, color, and order, and the imported notes move to
+  your matching type and category.
+- **A note that is the same as yours** is skipped. Only what you see counts:
+  title, description, type, category, status, priority, archived, tasks, and
+  the linked file and lines. Dates do not count, so a note saved again without a
+  visible change is the same note.
+- **A note with the same id as yours but a visible difference** (it was changed
+  in one of the two places): the one changed last stays. If the file's version
+  is newer, it replaces yours; if yours is newer, or both were changed at the
+  same time, yours stays. Before you choose **Merge**, the dialog says how many
+  notes it will update and how many of yours it keeps.
+
+If the same note was changed in both places, only the newer version is kept.
+The backup made before the import (see below) still has yours.
+
+If the file holds nothing new, Merge changes nothing.
+
+### Where is the backup made before an import?
+
+Right before **Merge** or **Replace** writes, MindStream copies your data file,
+as it is, to the folder `.mindstream-notes` in your home folder (for example
+`C:\Users\<your name>\.mindstream-notes\` on Windows, `~/.mindstream-notes/` on
+macOS and Linux). The file is named after the project and the time, for example
+`my-project.2026-12-05-14-30-00.mindstream.data.json`. When MindStream runs in
+WSL or over SSH, the folder is in your home folder on that machine.
+
+- There is no backup when the project has no notes yet.
+- If the backup cannot be saved, the import stops and nothing is changed.
+- The message after the import shows where the backup is.
+
+To go back, run **Import JSON**, pick the backup file, and choose **Replace**.
+
+### Can I import a file from an older or newer version?
+
+- **An older version:** yes. MindStream reads it like its own data file.
+- **A newer version:** no. **Import JSON** refuses it and nothing is changed,
+  because this version cannot read everything it may hold. Update MindStream
+  first.
 
 ### Can an import lock me out with Work Pause?
 

@@ -353,12 +353,16 @@ src/
                          requireWorkspace) with an injected CommandsDeps I/O surface.
                          importJson does nothing while the Work Pause lock is on, and
                          rejects a file that is not a MindStream data file (error, no
-                         Merge/Replace dialog, nothing changed).
+                         Merge/Replace dialog, nothing changed). See "Import JSON".
   export.ts               Pure functions: buildMarkdownExport(), buildWeeklyReportText(),
                          validateImportData() (checks a parsed file has types, categories
                          and items lists with well-formed entries; one bad entry rejects
-                         the whole file), mergeData() (merge imported JSON into current
-                         data by id).
+                         the whole file).
+  importMerge.ts          Pure merge of an imported file: planMerge() (returns new data and
+                         a MergeSummary, changes neither input), labelKey(),
+                         sameNoteContent(), isNewer(). See "Import JSON".
+  importBackup.ts         The backup written right before an import: createImportBackup(),
+                         removeImportBackup(), backupFileName(). See "Import JSON".
   report.ts                buildWeeklyReport(): computes weekly created/completed/
                          in-progress/archived counts and lists.
   util.ts                  newId() (crypto.randomUUID), nowIso(), debounce().
@@ -469,6 +473,8 @@ e2e/
   *.spec.ts                Playwright specs that drive a real VS Code window.
                            `Session.userData` is the window's user-data dir: a spec
                            can rewrite its `User/settings.json` while it runs.
+                           `LaunchOptions.home` sets the window's HOME/USERPROFILE
+                           (removed on close), for files written under the home.
 
 playwright.config.ts      Playwright config: testDir e2e, one worker, HTML report.
 ```
@@ -678,7 +684,49 @@ nothing at all, and its message alone explains it.
   a change that would break the meaning for it does (see the comment on
   `DATA_VERSION` in `models.ts`).
 - `validateImportData()` refuses a file with `version > DATA_VERSION` before any
-  dialog.
+  dialog. An older file (or one without `version`) is accepted and goes through
+  `normalizeData()`, like a data file being loaded.
+
+### Import JSON (`commands.ts`, `importMerge.ts`, `importBackup.ts`)
+
+Everything is computed in memory; the data file is written once, at the end.
+
+- **Preview.** Before the Merge/Replace dialog (the only question asked),
+  `planMerge(current, incoming)` runs once so the dialog shows what Merge would
+  add, update, keep, and match. After the dialog the plan is computed again on
+  `storage.getData()` (the file may have changed meanwhile). A Merge that
+  changes nothing writes nothing and says so.
+- **Types and categories.** Matched by name first (`labelKey()`: trimmed,
+  repeated spaces folded, case ignored), then by id (the same entry renamed on
+  one side). A name match wins over an id match. The current entries never
+  change; new ones are added with an `order` after the last one. One map from
+  every imported id to its final id is applied once to `typeId` and
+  `categoryId` of the imported notes and to `defaultTypeId` of the imported
+  categories, so a note is never moved twice.
+- **Notes.** A new id is added; a note that looks the same as the current one
+  is skipped (`sameNoteContent()` compares only what the user sees: title,
+  description, type, category, status, priority, archived, tasks, and the
+  linked file and lines; every date, the link's state and code snapshot, and
+  any other key such as an old `statusHistory` are left out, so a note saved
+  again without a visible change is skipped and the current one keeps its
+  dates). For a note with a current id and a visible difference, the newest
+  wins with no question (`isNewer()` on `updatedAt`): a newer imported note
+  replaces the current one in place, with all its fields; an older one, a tie,
+  or a missing or invalid date keeps the current one. `updatedAt` changes on
+  every user edit (fields, status, archive, a task, a type reassignment) and
+  not on a link state update, so it marks the last change by the user. Merge
+  never removes a note, and the current Work Pause note is kept.
+- **Backup.** Right before `saveData()`, for Merge and Replace, when the current
+  data has at least one note: `createImportBackup()` copies the data file byte
+  for byte (or writes the data in memory when there is no file yet) to
+  `CommandsDeps.importBackupDir` (`~/.mindstream-notes/`, on the machine where
+  the extension runs) as
+  `<workspace-name>.<yyyy-MM-dd-HH-mm-ss>[-N].mindstream.data.json` (local time,
+  never overwriting). A failed backup stops the import with nothing changed; a
+  failed save removes the backup. The closing message names the backup.
+- **Tests.** `test/importMerge.test.ts`, `test/importBackup.test.ts`,
+  `test/commands.test.ts`, and `e2e/import.spec.ts` (uses `LaunchOptions.home`
+  so the backup goes to the test's folder, and VS Code's in-window file picker).
 - While `getProblem()` returns a problem, the last good data stays in memory
   and `saveData()` throws `StorageError` (`code` `STORAGE_BLOCKED`) before any
   write, so no `.tmp` file is created. A write that fails throws `WRITE_FAILED`
