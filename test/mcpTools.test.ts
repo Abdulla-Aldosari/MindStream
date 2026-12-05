@@ -19,7 +19,7 @@ import { MCP_TOOLS, findTool } from "../src/mcp/tools";
 import { tasksLine } from "../src/mcp/readTools";
 import { STATUS_RULE } from "../src/mcp/toolKit";
 import { ToolResult } from "../src/mcp/mcpTypes";
-import { BLOCKED, FakeFiles, InMemoryStorage } from "./helpers";
+import { BLOCKED, FakeFiles, FakeView, InMemoryStorage } from "./helpers";
 
 function setup() {
   const storage = new InMemoryStorage(createEmptyData());
@@ -30,7 +30,8 @@ function setup() {
   const files = new FakeFiles();
   const links = new LinkTracker(items, files);
   const deps = { storage, items, types, categories, workPause, links, files, priorityEnabled: () => true };
-  const ctx = { notes: new NotesService(deps), query: new NotesQuery(deps) };
+  const view = new FakeView();
+  const ctx = { notes: new NotesService(deps), query: new NotesQuery(deps), view };
   const typeId = types.list()[0].id;
   const call = (name: string, args: unknown): Promise<ToolResult> => findTool(name)!.handler(args, ctx);
   /** Returns a check that the data and the save count are still what they are now. */
@@ -42,8 +43,11 @@ function setup() {
       assert.strictEqual(storage.saved.length, saves);
     };
   };
-  return { storage, items, types, categories, workPause, files, typeId, call, snapshot };
+  return { storage, items, types, categories, workPause, files, typeId, call, snapshot, view };
 }
+
+/** The tools that only change what the open sidebar shows: they write no note, so the write rules (WORK_PAUSED, resume) do not apply to them. */
+const VIEW_TOOLS = ["focus_category"];
 
 /** Words that would tie the Work Pause note to agent sessions (a hand-off between sessions). */
 const SESSION_WORDS = /hand-?off|(start|end) of (a|the) session|where work stopped|earlier session|next session|last time/i;
@@ -67,12 +71,13 @@ function at(result: ToolResult, path: string): unknown {
 }
 
 describe("MCP tool definitions", () => {
-  it("lists the 12 tools of the plan, with unique names", () => {
+  it("lists the 13 tools, with unique names", () => {
     const names = MCP_TOOLS.map((t) => t.name);
     assert.deepStrictEqual(names.slice().sort(), [
       "add_category",
       "add_note",
       "add_type",
+      "focus_category",
       "get_note",
       "get_work_pause_note",
       "list_notes",
@@ -152,7 +157,7 @@ describe("MCP tool definitions", () => {
   });
 
   it("tells the agent never to ask the user to resume so that it can write", () => {
-    for (const tool of MCP_TOOLS.filter((t) => !t.annotations.readOnlyHint)) {
+    for (const tool of MCP_TOOLS.filter((t) => !t.annotations.readOnlyHint && !VIEW_TOOLS.includes(t.name))) {
       assert.ok(tool.description.includes("do not ask the user to resume"), tool.name);
     }
   });
@@ -176,9 +181,30 @@ describe("MCP tool definitions", () => {
   });
 
   it("tells the agent not to retry WORK_PAUSED on every write tool", () => {
-    for (const tool of MCP_TOOLS.filter((t) => !t.annotations.readOnlyHint)) {
+    for (const tool of MCP_TOOLS.filter((t) => !t.annotations.readOnlyHint && !VIEW_TOOLS.includes(t.name))) {
       assert.ok(tool.description.includes("WORK_PAUSED"), tool.name);
     }
+  });
+
+  it("tells the agent that focus_category never opens the sidebar and that a refusal to show is not a failure", () => {
+    const description = findTool("focus_category")!.description;
+    assert.ok(description.includes("never opens it"));
+    assert.ok(description.includes("shown false is not a failure: do not retry"));
+  });
+
+  it("tells the agent that revealInSidebar returns nothing and is not to be waited for, checked, or retried", () => {
+    const tool = findTool("add_note")!;
+    assert.ok(tool.description.includes("It returns nothing and never delays or changes this result: do not wait for it, check it, or retry it."));
+    assert.ok(!tool.description.includes("sidebar field"));
+    const property = (tool.inputSchema.properties as Record<string, { description: string }>).revealInSidebar;
+    assert.ok(property.description.includes("Returns nothing; do not wait for it."));
+  });
+
+  it("keeps focus_category out of the read tools and in the tools that never write notes", () => {
+    const tool = findTool("focus_category")!;
+    assert.strictEqual(tool.annotations.readOnlyHint, false);
+    assert.strictEqual(tool.annotations.destructiveHint, false);
+    assert.strictEqual(tool.annotations.idempotentHint, true);
   });
 
   it("describes the rules of update_note and add_note", () => {
@@ -366,6 +392,127 @@ describe("MCP write tools succeed", () => {
     assert.strictEqual(categories.get(at(category, "category.id") as string)!.label, "Verify by hand");
     const type = await call("add_type", { label: "Check", icon: "beaker" });
     assert.strictEqual(types.get(at(type, "type.id") as string)!.icon, "beaker");
+  });
+});
+
+describe("MCP view tools", () => {
+  it("focus_category shows the category through the view and changes no data", async () => {
+    const { call, categories, view, snapshot } = setup();
+    const category = categories.add("Plan");
+    const unchanged = snapshot();
+    const result = await call("focus_category", { categoryId: category.id });
+    assert.strictEqual(at(result, "shown"), true);
+    assert.deepStrictEqual(view.requests, [{ categoryId: category.id }]);
+    assert.ok(ok(result).summary.includes('"Plan"'));
+    unchanged();
+  });
+
+  it("focus_category accepts all, and refuses an unknown category (NOT_FOUND) without asking the view", async () => {
+    const { call, view } = setup();
+    assert.strictEqual(at(await call("focus_category", { categoryId: "all" }), "shown"), true);
+    assert.deepStrictEqual(view.requests, [{ categoryId: "all" }]);
+    refused(await call("focus_category", { categoryId: "gone" }), "NOT_FOUND");
+    refused(await call("focus_category", { categoryId: "" }), "INVALID_INPUT");
+    refused(await call("focus_category", {}), "INVALID_INPUT");
+    refused(await call("focus_category", { categoryId: "all", noteId: "x" }), "INVALID_INPUT");
+    assert.strictEqual(view.requests.length, 1);
+  });
+
+  it("focus_category reports a sidebar that could not be changed as a result, with the reason", async () => {
+    const { call, view } = setup();
+    view.outcome = { shown: false, reason: "busy", message: "The user has a note form open." };
+    const result = await call("focus_category", { categoryId: "all" });
+    assert.strictEqual(ok(result).ok, true);
+    assert.strictEqual(at(result, "shown"), false);
+    assert.strictEqual(at(result, "reason"), "busy");
+    assert.ok(ok(result).summary.startsWith("Not shown:"));
+  });
+
+  it("focus_category never fails because the view threw", async () => {
+    const { call, view } = setup();
+    view.failWith = new Error("the view is gone");
+    const result = await call("focus_category", { categoryId: "all" });
+    assert.strictEqual(at(result, "shown"), false);
+    assert.strictEqual(at(result, "reason"), "not-responding");
+  });
+
+  it("add_note does not touch the sidebar unless revealInSidebar is true", async () => {
+    const { call, view } = setup();
+    await call("add_note", { title: "A" });
+    await call("add_note", { title: "B", revealInSidebar: false });
+    assert.deepStrictEqual(view.requests, []);
+  });
+
+  it("add_note with revealInSidebar asks the view for the note's category and the note", async () => {
+    const { call, categories, view } = setup();
+    const category = categories.add("Plan");
+    const result = await call("add_note", { title: "Step 1", categoryId: category.id, revealInSidebar: true });
+    const id = at(result, "note.id") as string;
+    assert.deepStrictEqual(view.requests, [{ categoryId: category.id, noteId: id }]);
+  });
+
+  it("add_note returns the same kind of result with revealInSidebar as without it: no extra field, no extra sentence, whatever the view answers", async () => {
+    const { call, view } = setup();
+    const shape = (result: ToolResult) => ({
+      keys: Object.keys(ok(result).data as object),
+      noteKeys: Object.keys(at(result, "note") as object),
+      summary: ok(result).summary.replace(/"[^"]*" \(id [^)]*\)/, "X"),
+    });
+    const plain = shape(await call("add_note", { title: "Plain" }));
+    const outcomes = [
+      { shown: true, message: "ok", noteRevealed: true },
+      { shown: false, reason: "busy" as const, message: "The user has a form open." },
+      { shown: false, reason: "sidebar-not-visible" as const, message: "Not open." },
+    ];
+    for (const outcome of outcomes) {
+      view.outcome = outcome;
+      assert.deepStrictEqual(shape(await call("add_note", { title: "Shown", revealInSidebar: true })), plain);
+    }
+    view.failWith = new Error("boom");
+    assert.deepStrictEqual(shape(await call("add_note", { title: "Thrown", revealInSidebar: true })), plain);
+    assert.deepStrictEqual(plain.keys, ["note"]);
+  });
+
+  it("add_note returns at once when the view never answers, and stores the note", async () => {
+    const { call, items, view } = setup();
+    view.focus = () => new Promise(() => undefined);
+    const raced = await Promise.race([call("add_note", { title: "Not delayed", revealInSidebar: true }), new Promise<"late">((resolve) => setTimeout(() => resolve("late"), 500))]);
+    assert.notStrictEqual(raced, "late");
+    assert.strictEqual(items.list().filter((n) => n.title === "Not delayed").length, 1);
+  });
+
+  it("add_note stays a success, with an unhandled-rejection-free run, when the view throws", async () => {
+    const { call, items, view } = setup();
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", listener);
+    try {
+      view.failWith = new Error("boom");
+      ok(await call("add_note", { title: "Kept", revealInSidebar: true }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    } finally {
+      process.off("unhandledRejection", listener);
+    }
+    assert.deepStrictEqual(unhandled, []);
+    assert.strictEqual(items.list().filter((n) => n.title === "Kept").length, 1);
+  });
+
+  it("add_note refuses a revealInSidebar that is not a boolean and stores nothing", async () => {
+    const { call, view, snapshot } = setup();
+    const unchanged = snapshot();
+    refused(await call("add_note", { title: "A", revealInSidebar: "yes" }), "INVALID_INPUT");
+    unchanged();
+    assert.deepStrictEqual(view.requests, []);
+  });
+
+  it("add_note that is refused (work paused, saving off) never asks the view", async () => {
+    const { call, view, workPause, storage } = setup();
+    storage.problem = BLOCKED;
+    refused(await call("add_note", { title: "A", revealInSidebar: true }), "STORAGE_BLOCKED");
+    storage.problem = undefined;
+    workPause.save("Away", true);
+    refused(await call("add_note", { title: "A", revealInSidebar: true }), "WORK_PAUSED");
+    assert.deepStrictEqual(view.requests, []);
   });
 });
 

@@ -50,8 +50,14 @@ export interface WebviewMessage {
     | "newNoteFormOpened"
     | "openDescriptionEditor"
     | "closeDescriptionEditor"
-    | "setTaskCompleted";
+    | "setTaskCompleted"
+    | "focusCategoryResult";
   id?: string;
+  /** `focusCategoryResult` only: the host's request id echoed back, and what the page did. Never trusted as is (see `parseFocusAnswer`). */
+  requestId?: number;
+  ok?: boolean;
+  reason?: string;
+  noteRevealed?: boolean;
   /** `saveWorkPauseNote` only: also pause work (lock the UI) once saved. */
   pause?: boolean;
   /**

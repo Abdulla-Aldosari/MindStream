@@ -10,7 +10,7 @@ import { ERROR_CODES } from "../src/domainError";
 import { AGENT_RULES, AGENT_RULES_HEADING, AGENT_RULES_HEADING_PREFIX, AGENT_RULES_VERSION, HANDOFF_RULE, RULES_VERSION_RULE, SERVER_INSTRUCTIONS } from "../src/mcp/agentRules";
 import { PROMPTS, findPrompt } from "../src/mcp/prompts";
 import { MCP_TOOLS } from "../src/mcp/tools";
-import { STATUS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "../src/mcp/toolKit";
+import { SHOW_IN_SIDEBAR_RULE, STATUS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "../src/mcp/toolKit";
 
 const TOOL_NAMES = MCP_TOOLS.map((t) => t.name);
 const ROUTING_CODES = ["WORKSPACE_NOT_OPEN", "WORKSPACE_NOT_RESPONDING"];
@@ -146,6 +146,8 @@ describe("the server instructions", () => {
   it("puts the user's own instructions first, and carries the status and Work Pause rules", () => {
     assert.ok(SERVER_INSTRUCTIONS.includes(USER_FIRST_RULE));
     assert.ok(SERVER_INSTRUCTIONS.includes(STATUS_RULE));
+    assert.ok(SERVER_INSTRUCTIONS.includes(SHOW_IN_SIDEBAR_RULE));
+    assert.ok(AGENT_RULES.includes("call `focus_category` with that category first, or pass `revealInSidebar: true` to `add_note`"));
     assert.ok(SERVER_INSTRUCTIONS.includes("do not ask the user to resume"));
     assert.ok(SERVER_INSTRUCTIONS.includes("only when the user asks about it"));
   });

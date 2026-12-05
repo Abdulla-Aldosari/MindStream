@@ -6,6 +6,7 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
+import { MCP_TOOLS } from "../src/mcp/tools";
 import { TestEndpoint, dataOf, legacyRequest, legacyResult, raw, type ToolAnswer } from "./mcpEndpoint";
 
 /**
@@ -33,7 +34,7 @@ describe("MCP endpoint: a client of the 2025 protocol", () => {
     assert.strictEqual(list.status, 200, list.text);
     const tools = legacyResult(list.text).tools as { name: string }[];
     assert.ok(tools.some((t) => t.name === "add_note"));
-    assert.strictEqual(tools.length, 12);
+    assert.strictEqual(tools.length, MCP_TOOLS.length);
   });
 
   it("calls a tool and gets the data as JSON in the text", async () => {

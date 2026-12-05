@@ -8,13 +8,15 @@
 import { MindStreamErrorCode } from "../domainError";
 import { NotesService } from "../notesService";
 import { NotesQuery } from "./notesQuery";
+import { ViewPort } from "./viewPort";
 
 /** Shared types of the tool layer. No MCP SDK import and no `vscode` import. */
 
-/** What a tool handler works on: the one write entry point and the read layer. */
+/** What a tool handler works on: the one write entry point, the read layer, and the only way to change what the sidebar shows. */
 export interface ToolContext {
   notes: NotesService;
   query: NotesQuery;
+  view: ViewPort;
 }
 
 export interface ToolSuccess {

@@ -11,7 +11,7 @@
 import { emptyEl, esc, listEl, persist, state, typeOf } from "./core.js";
 import { buildCard } from "./card.js";
 import { openAdd } from "./noteEditor.js";
-import { setView } from "./toolbar.js";
+import { populateTypeFilter, renderViewOptions, setView } from "./toolbar.js";
 
 // --- Ordering / grouping ---
 
@@ -110,6 +110,56 @@ export function renderList(changedIds) {
 
   // Independent of FLIP, so changed cards flash in every view, new ones included.
   flashChangedCards(changedIds);
+}
+
+// Brings one note into view for a request of an automated caller (the
+// category filter is already the note's category): sets the type filter back
+// to All Types when it hides the note, shows the note's priority when the
+// priority filter hides it, opens its group when that group is collapsed,
+// scrolls its card into view, and flashes it. Returns false when the note is
+// not in the list (archived while the archive is hidden, or not arrived yet).
+export function revealNote(noteId) {
+  const note = itemsInCategory().find((it) => it.id === noteId);
+  if (!note) {
+    return false;
+  }
+  let changed = false;
+  if (state.typeFilter !== "all" && state.typeFilter !== note.typeId) {
+    state.typeFilter = "all";
+    populateTypeFilter();
+    changed = true;
+  }
+  if (note.priority && state.view.hiddenPriorities.includes(note.priority)) {
+    state.view = { ...state.view, hiddenPriorities: state.view.hiddenPriorities.filter((level) => level !== note.priority) };
+    renderViewOptions();
+    changed = true;
+  }
+  const visible = visibleItems();
+  if (!visible.some((it) => it.id === noteId)) {
+    if (changed) {
+      persist();
+      renderList();
+    }
+    return false;
+  }
+  const sorted = ViewOptions.sortItems(visible, state.view, state.priority);
+  const groups = ViewOptions.buildGroups(sorted, state.view, state.priority, state.statusLabels);
+  const group = groups && groups.find((g) => g.items.some((it) => it.id === noteId));
+  if (group && state.collapsed[group.key]) {
+    delete state.collapsed[group.key];
+    changed = true;
+  }
+  if (changed) {
+    persist();
+    renderList();
+  }
+  const card = listEl.querySelector(`.card[data-id="${CSS.escape(noteId)}"]`);
+  if (!card) {
+    return false;
+  }
+  card.scrollIntoView({ block: "nearest" });
+  flashCard(card);
+  return true;
 }
 
 function flashChangedCards(changedIds) {

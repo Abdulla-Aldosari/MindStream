@@ -29,6 +29,7 @@ import { openWeeklyReportModal } from "./weeklyReport.js";
 import { openTypesModal, renderIcons, renderTypes } from "./typesModal.js";
 import { renderEmojiEditPreview } from "./emojiPicker.js";
 import { populateCategoryFilter, populateTypeFilter, renderViewOptions, setArchiveVisible } from "./toolbar.js";
+import { handleFocusCategory } from "./focusCategory.js";
 
 let prevStatusById = {};
 
@@ -36,6 +37,11 @@ export function initMessages() {
   window.addEventListener("message", (event) => {
     const msg = event.data;
     if (!msg) {
+      return;
+    }
+    // A request of an automated caller always gets an answer, whatever the page shows (it checks the locks itself).
+    if (msg.type === "focusCategory") {
+      handleFocusCategory(msg);
       return;
     }
     // The data file is from a newer MindStream: only state messages (which carry the notice) are processed.

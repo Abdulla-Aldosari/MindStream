@@ -9,6 +9,7 @@ import * as vscode from "vscode";
 import { IncomingMessage, ServerResponse } from "http";
 import { NotesService } from "../notesService";
 import { NotesQuery } from "./notesQuery";
+import { ViewPort } from "./viewPort";
 import { InnerServer } from "./innerServer";
 import { McpHttpServer } from "./mcpHttpServer";
 import { createDispatcher } from "./mcpRouter";
@@ -53,6 +54,8 @@ export interface McpControllerDeps {
   folder: vscode.WorkspaceFolder;
   notes: NotesService;
   query: NotesQuery;
+  /** The only way a tool changes what the open sidebar shows. */
+  view: ViewPort;
   /** The existing "MindStream" output channel. */
   output: vscode.OutputChannel;
   /** The connect panel: one tab with the list of the clients and a page for each. */
@@ -94,17 +97,17 @@ export class McpController implements vscode.Disposable {
   private disposed = false;
 
   constructor(private readonly deps: McpControllerDeps) {
-    const { context, folder, notes, query } = deps;
+    const { context, folder, notes, query, view } = deps;
     this.registry = new RouterRegistry({
       dir: vscode.Uri.joinPath(context.globalStorageUri, "router").fsPath,
       platform: currentPlatform(),
       isAlive: processExists,
     });
     const tokenOf = () => this.token;
-    this.inner = new InnerServer({ ctx: { notes, query }, token: tokenOf, log: (line) => this.log(line) });
+    this.inner = new InnerServer({ ctx: { notes, query, view }, token: tokenOf, log: (line) => this.log(line) });
     const dispatch = createDispatcher({
       ownFolder: folder.uri.fsPath,
-      ctx: { notes, query },
+      ctx: { notes, query, view },
       registry: this.registry,
       platform: currentPlatform(),
       token: tokenOf,

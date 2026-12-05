@@ -19,10 +19,11 @@ import { LinkTracker } from "../src/linkTracker";
 import { NotesService } from "../src/notesService";
 import { NotesQuery } from "../src/mcp/notesQuery";
 import { ToolResult } from "../src/mcp/mcpTypes";
+import { ViewPort } from "../src/mcp/viewPort";
 import { InnerServer } from "../src/mcp/innerServer";
 import { RouterRegistry } from "../src/mcp/routerRegistry";
 import { createDispatcher } from "../src/mcp/mcpRouter";
-import { FakeFiles, InMemoryStorage } from "./helpers";
+import { FakeFiles, FakeView, InMemoryStorage } from "./helpers";
 
 /** The token every test window uses. It is not a real secret. */
 export const TEST_TOKEN = "test-token-not-a-real-secret";
@@ -45,7 +46,7 @@ export class TestWindow {
   readonly categories = new CategoriesRegistry(this.storage);
   readonly workPause = new WorkPauseStore(this.storage);
   readonly files = new FakeFiles();
-  readonly ctx: { notes: NotesService; query: NotesQuery };
+  readonly ctx: { notes: NotesService; query: NotesQuery; view: ViewPort };
   readonly registry: RouterRegistry;
   readonly inner: InnerServer;
   token = TEST_TOKEN;
@@ -69,7 +70,7 @@ export class TestWindow {
       files: this.files,
       priorityEnabled: () => true,
     };
-    this.ctx = { notes: new NotesService(deps), query: new NotesQuery(deps) };
+    this.ctx = { notes: new NotesService(deps), query: new NotesQuery(deps), view: new FakeView() };
     this.registry = new RouterRegistry({ dir: registryDir, platform: "posix", isAlive: (p) => alive.has(p), pid, now: () => startedAt });
     this.inner = new InnerServer({ ctx: this.ctx, token: () => this.token });
     alive.add(pid);

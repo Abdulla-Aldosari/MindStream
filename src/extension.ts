@@ -245,6 +245,7 @@ export function activate(context: vscode.ExtensionContext): void {
     folder,
     notes,
     query: new NotesQuery({ storage, items, types, categories, workPause, links: linkTracker, files: linkFiles, priorityEnabled: notesPriorityEnabled }),
+    view: sidebar.view,
     output: outputChannel,
     panel: mcpPanel,
   });

@@ -26,6 +26,8 @@ import { MAX_LABEL, MAX_NOTE_DESCRIPTION, MAX_NOTE_TITLE } from "./noteInput";
 import { MAX_WORK_PAUSE_TEXT, WORK_PAUSE_CONTEXT_KEY, isAllowedDuringWorkPause } from "./workPause";
 import { resolveWorkspaceFolder } from "./workspaceFolder";
 import { DATA_FILE_LOCK_CONTEXT_KEY, DataFileLockView, isAllowedDuringDataFileLock } from "./dataFileLock";
+import { PendingAnswers } from "./mcp/pendingAnswers";
+import { ViewFocus, ViewPort, parseFocusAnswer } from "./mcp/viewPort";
 
 export const VIEW_TYPE = "mindstream.sidebar";
 
@@ -41,6 +43,22 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
   private _archiveVisible = false;
 
   private readonly controller: SidebarController;
+  private readonly pendingFocus = new PendingAnswers();
+  /**
+   * The only way an automated caller changes what the sidebar shows. It never
+   * opens the sidebar and never interrupts the user: see `ViewFocus`.
+   */
+  readonly view: ViewPort = new ViewFocus({
+    isVisible: () => this._view?.visible === true,
+    isPaused: () => this.workPause.isPaused(),
+    isLocked: () => this.dataFileLock() !== undefined,
+    isBusy: () => this.handlingMessages > 0,
+    ask: (request) =>
+      this.pendingFocus.ask((requestId) => {
+        const view = this._view;
+        return view ? view.webview.postMessage({ type: "focusCategory", requestId, ...request }) : false;
+      }),
+  });
   private resolveViewReady: (() => void) | undefined;
   private readonly viewReady = new Promise<void>((resolve) => {
     this.resolveViewReady = resolve;
@@ -253,6 +271,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
 
   private async handleMessageNow(msg: WebviewMessage): Promise<void> {
     try {
+      // The page's answer to a request of an automated caller: it changes nothing, so no lock applies to it.
+      if (msg.type === "focusCategoryResult") {
+        this.pendingFocus.answer(msg.requestId, parseFocusAnswer(msg));
+        return;
+      }
       // A data file from a newer MindStream: the page shows only the notice, and nothing it might still send is run.
       if (this.dataFileLock() && !isAllowedDuringDataFileLock(msg.type)) {
         this.controller.refuseNoteSave(msg);

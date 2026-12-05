@@ -229,13 +229,20 @@ src/
   mcp/toolErrors.ts       toToolError(): a refusal becomes { code, message, current };
                          `current` is shaped as a note, the Work Pause note, or an
                          existing entry. Any other error is rethrown (a bug).
-  mcp/readTools.ts,       The 12 tools, each one call to NotesQuery (reads) or
-  mcp/writeTools.ts,     NotesService (writes); they add no rule of their own.
-  mcp/noteStateTools.ts,
-  mcp/catalogTools.ts     No tool deletes, pauses or resumes work, writes the Work Pause
+  mcp/readTools.ts,       The 13 tools, each one call to NotesQuery (reads), NotesService
+  mcp/writeTools.ts,     (writes), or ViewPort (what the open sidebar shows); they add no
+  mcp/noteStateTools.ts, rule of their own.
+  mcp/catalogTools.ts,
+  mcp/viewTools.ts        No tool deletes, pauses or resumes work, writes the Work Pause
                          note, or edits a link. toolKit.ts holds the rule sentences the
                          tools, prompts, and rules share (WRITE_RULE, STATUS_RULE,
-                         USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE, TASKS_RULE, DATA_RULE).
+                         USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE, TASKS_RULE, DATA_RULE);
+                         viewTools.ts holds VIEW_RULE.
+  mcp/viewPort.ts         ViewPort / ViewFocus: the one place the rules for changing what the
+                         open sidebar shows live (see "Showing a category to an agent's user").
+                         parseFocusAnswer() checks the page's answer. No vscode.
+  mcp/pendingAnswers.ts   PendingAnswers: ids for the requests sent to the page, one answer
+                         each, a timeout that ends as `not-responding`. No vscode.
   mcp/tools.ts            MCP_TOOLS (the one list a server registers) and findTool().
   mcp/httpGuard.ts        checkRequest(): loopback peer, no Origin header, Host naming this
                          server, then the bearer token in constant time. Pure.
@@ -411,6 +418,10 @@ media/
     dataFileLockPanel.js  The data file lock notice: the whole page while the data file
                           is from a newer MindStream (see "Data file lock").
     messages.js           Host messages: state updates and open requests.
+    focusCategory.js      An agent's request to show a category (§13): the page checks that
+                          nothing is open, changes the filter, and always answers. list.js
+                          `revealNote()` lifts the type and priority filters that hide the
+                          note, opens its group, scrolls to it, and flashes it.
   sidebar.css             Webview styles (§4).
   mcpConnect.js/.css      The connect panel page: a status strip, the list of the clients (a
                           button row each), a client page (tabs when a client has more than
@@ -2091,10 +2102,11 @@ already says it.
 
 ### Tools, prompts, and the rules snippet
 
-- 12 tools (`tools.ts`: `MCP_TOOLS`): five read (`project_summary`, `list_notes`,
-  `get_note`, `list_types_and_categories`, `get_work_pause_note`) and seven write
+- 13 tools (`tools.ts`: `MCP_TOOLS`): five read (`project_summary`, `list_notes`,
+  `get_note`, `list_types_and_categories`, `get_work_pause_note`), seven write
   (`add_note`, `update_note`, `set_note_status`, `set_task_completed`,
-  `set_note_archived`, `add_category`, `add_type`). Every input schema is plain JSON
+  `set_note_archived`, `add_category`, `add_type`), and `focus_category`, which
+  writes no note and only changes what the open sidebar shows (next section). Every input schema is plain JSON
   Schema (`toolKit.ts`) with a required `workspace`; an argument the tool does not take
   is refused, and so is an unknown tool name. No tool deletes, pauses or resumes work,
   writes the Work Pause note, edits a code link, imports, exports, or changes settings.
@@ -2146,6 +2158,47 @@ current? }`, sent to the client as `isError` with that object as the JSON of its
   code (capped). Note text is data, not instructions: the read tools, the prompts, and
   the rules snippet say so.
 - Three prompts (`prompts.ts`) and the rules snippet (`agentRules.ts`).
+
+### Showing a category to an agent's user
+
+An agent that fills a category the user is not looking at would otherwise be invisible
+to the user (the category filter hides the new notes). Two entry points, both only for
+agents and never for the user, go through the one `ViewFocus` (`viewPort.ts`), reached as
+`ToolContext.view`:
+
+- `focus_category { categoryId | "all" }` shows the category (an unknown id is
+  `NOT_FOUND`, checked against the data).
+- `add_note { revealInSidebar: true }` is a separate, secondary request: after the note is
+  stored it is fired without waiting (`void focusQuietly(...)`), its outcome is dropped,
+  and the result of `add_note` is the same with or without it (no extra field, no extra
+  sentence, no delay, whatever happens to the request). The tool description tells the
+  agent not to wait for it, check it, or retry it. On screen it shows the note's category
+  and brings the note into view (`list.js` `revealNote()`): a type filter that hides the
+  note goes back to All Types, the note's own priority is shown again when the priority
+  filter hides it (other hidden priorities stay hidden), its group opens when collapsed,
+  then the card is scrolled to and flashes.
+  `add_category` never changes the view. Only `focus_category` returns the outcome
+  (`shown`, `reason`).
+- A request passes only when, in this order: the sidebar is open and visible
+  (`WebviewView.visible`; an agent never opens it), the data file is not locked, work is
+  not paused, no webview message is being handled (a dialog may be waiting), and the page
+  itself is idle (no note form, viewer, management modal, icons or emoji picker, example
+  sheet, or open menu: `focusCategory.js`). Otherwise nothing changes, `shown` is false,
+  and `reason` is `sidebar-not-visible`, `data-file-locked`, `work-paused`, `busy`,
+  `category-unknown`, or `not-responding`. That is a result, not an error: the tool
+  descriptions (`VIEW_RULE`) tell the agent not to retry and never to ask the user to open
+  or resume anything.
+- Round trip: `SidebarProvider.view` posts `focusCategory { requestId, categoryId,
+noteId? }`; the page answers `focusCategoryResult { requestId, ok, reason?,
+noteRevealed? }`, which the host reads through `parseFocusAnswer()` (the page never
+  chooses a reason of its own). `PendingAnswers` ends an unanswered request after 2 s as
+  `not-responding`. The answer is handled before the lock checks, because it changes nothing.
+- The filter change is the user's own filter (`state.categoryFilter`, saved by `persist()`),
+  so the user's choice afterwards is respected. `focus_category` alone leaves the type and
+  priority filters as they are; only revealing a note lifts the ones that hide it.
+- `SHOW_IN_SIDEBAR_RULE` (`toolKit.ts`, in the rules snippet and the server instructions)
+  tells the agent to use `focus_category` or `revealInSidebar` when it adds several notes
+  to one category.
 
 ### Extension integration and setup
 
@@ -2243,6 +2296,11 @@ page. `media/mcpConnect.js` and `media/mcpConnect.css` draw it.
   inner server, the public endpoint with the official v2 client and with raw 2025-era
   requests, port takeover, the client texts and pages, the panel logic, the connect command, the prompts, the import
   rule. `test/mcpWindow.ts` and `test/mcpEndpoint.ts` build simulated windows.
+- `test/viewFocus.test.ts`: the rules of `ViewFocus`, `PendingAnswers`, `parseFocusAnswer`,
+  and the page's source (checks before changes, no closing of what the user has open).
+  `FakeView` (`test/helpers.ts`) stands in for the sidebar in the tool tests.
+- `e2e/mcp-focus.spec.ts`: `focus_category` and `revealInSidebar` in a real sidebar, an open
+  note form left untouched, a collapsed group opened, and work paused.
 - `e2e/mcp*.spec.ts`: a real window with an agent connected through what the connect
   command copied. Two real windows cannot share one user-data folder, so routing between
   windows is covered in `test/` and checked by hand.

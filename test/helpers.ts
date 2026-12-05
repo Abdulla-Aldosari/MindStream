@@ -8,6 +8,21 @@
 import { MindStreamData } from "../src/models";
 import { IStorage, StorageError, StorageProblem, blockedSaveMessage, serializeFailedMessage } from "../src/storage";
 import { LinkFiles } from "../src/linkTracker";
+import { ViewFocusOutcome, ViewFocusRequest, ViewPort } from "../src/mcp/viewPort";
+
+/** A sidebar for tool tests: records every request and answers with `outcome`. */
+export class FakeView implements ViewPort {
+  requests: ViewFocusRequest[] = [];
+  outcome: ViewFocusOutcome = { shown: true, message: "The sidebar now shows this category.", noteRevealed: true };
+  failWith: Error | undefined;
+  async focus(request: ViewFocusRequest): Promise<ViewFocusOutcome> {
+    this.requests.push(request);
+    if (this.failWith) {
+      throw this.failWith;
+    }
+    return this.outcome;
+  }
+}
 
 /** Workspace files for link tests: relative path to lines; records every read. */
 export class FakeFiles implements LinkFiles {

@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { DATA_RULE, STATUS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "./toolKit";
+import { DATA_RULE, SHOW_IN_SIDEBAR_RULE, STATUS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "./toolKit";
 
 /**
  * The rules snippet a user copies into the rules file of their AI agent. Tools
@@ -59,6 +59,7 @@ MindStream keeps this project's notes: what is pending, what is in progress, and
 - Suggest, do not record on your own. The notes are the user's. When something comes up that is worth keeping and is outside the task at hand (a problem you found, a decision, a piece of information, or work for later), tell the user what you would write and suggest recording it as a note. Call \`add_note\` only after the user agrees.
 - Fit each note to the user's own structure: read \`list_types_and_categories\` and choose the type and category that match what the note is (a plan goes where plans are kept). If nothing fits, suggest a new category or type and ask before creating it with \`add_category\`.
 - ${HANDOFF_RULE}
+- ${SHOW_IN_SIDEBAR_RULE.replace("focus_category", "`focus_category`").replace("revealInSidebar: true", "`revealInSidebar: true`").replace("add_note", "`add_note`")}
 - When a note is about specific code, link it with \`codeLocation\` (the exact lines). When you changed code that you could not verify, suggest a "verify by hand" note with one task per manual check.
 - If the user has told you when, where, and how to record notes (names, format, tasks), follow that instead of these defaults.
 - To add findings to a note, use \`update_note\` with \`appendDescription\`: it never overwrites. To replace a description or a task list, read the note with \`get_note\` and pass its \`updatedAt\` as \`expectedUpdatedAt\`. On CONFLICT, redo your change on the current note the error returns.
@@ -91,5 +92,6 @@ export const SERVER_INSTRUCTIONS = [
   STATUS_RULE,
   "If a write is refused with WORK_PAUSED, do not retry, and do not ask the user to resume so that you can write: only the user resumes work, by their own decision.",
   WORK_PAUSE_NOTE_RULE,
+  SHOW_IN_SIDEBAR_RULE,
   DATA_RULE,
 ].join(" ");
