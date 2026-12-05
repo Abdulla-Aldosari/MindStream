@@ -96,6 +96,16 @@ description, and the Work Pause note show a counter (such as `1,234 / 50,000`)
 once you are close to the limit, turn it red over it, and **Save** waits until
 you shorten the text. What you pasted stays in the field.
 
+### Why is the description still read-only after I switched its tab to the preview?
+
+While the description is open in a VS Code tab, the form only mirrors it, so the
+text has one source. **Open as Preview** keeps the same description in that tab,
+so the form stays locked; **Reopen as source file** brings the editable view
+back. Close the tab (every view of it) to edit the description in the form again.
+A preview opened from a card or from the note viewer shows the stored note: it is
+read-only and follows every saved change. Without VS Code's built-in Markdown
+extension enabled, no preview can open.
+
 ## Code links
 
 ### How do I link a note to code?

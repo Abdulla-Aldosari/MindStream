@@ -130,15 +130,20 @@ class FakeUi implements SidebarUi {
     this.saveAnswers.push(itemId === undefined ? { saveId, ok } : { saveId, ok, itemId });
   }
 
-  descriptionOpens: { title: string; text: string }[] = [];
+  descriptionOpens: { title: string; text: string; preview: boolean }[] = [];
   descriptionCloses = 0;
+  notePreviews: { id: string; title: string }[] = [];
 
-  async openDescriptionEditor(title: string, text: string): Promise<void> {
-    this.descriptionOpens.push({ title, text });
+  async openDescriptionEditor(title: string, text: string, preview: boolean): Promise<void> {
+    this.descriptionOpens.push({ title, text, preview });
   }
 
   async closeDescriptionEditor(): Promise<void> {
     this.descriptionCloses += 1;
+  }
+
+  async openNotePreview(id: string, title: string): Promise<void> {
+    this.notePreviews.push({ id, title });
   }
 }
 
@@ -1067,7 +1072,7 @@ describe("SidebarController note editor save answer", () => {
     it("openDescriptionEditor passes the title and text to the host and stores nothing", async () => {
       const { controller, ui, storage, items } = setup();
       await controller.handleMessage({ type: "openDescriptionEditor", title: "Idea", description: "Long text" });
-      assert.deepStrictEqual(ui.descriptionOpens, [{ title: "Idea", text: "Long text" }]);
+      assert.deepStrictEqual(ui.descriptionOpens, [{ title: "Idea", text: "Long text", preview: false }]);
       assert.strictEqual(storage.saved.length, 0);
       assert.strictEqual(items.list().length, 0);
     });
@@ -1075,7 +1080,18 @@ describe("SidebarController note editor save answer", () => {
     it("openDescriptionEditor treats a missing title or text as empty", async () => {
       const { controller, ui } = setup();
       await controller.handleMessage({ type: "openDescriptionEditor", title: 5 as unknown as string, description: undefined });
-      assert.deepStrictEqual(ui.descriptionOpens, [{ title: "", text: "" }]);
+      assert.deepStrictEqual(ui.descriptionOpens, [{ title: "", text: "", preview: false }]);
+    });
+
+    it("openDescriptionEditor asks for the Markdown preview only when preview is exactly true", async () => {
+      const { controller, ui, storage } = setup();
+      await controller.handleMessage({ type: "openDescriptionEditor", title: "Idea", description: "x", preview: true });
+      await controller.handleMessage({ type: "openDescriptionEditor", title: "Idea", description: "x", preview: "yes" as unknown as boolean });
+      assert.deepStrictEqual(
+        ui.descriptionOpens.map((o) => o.preview),
+        [true, false]
+      );
+      assert.strictEqual(storage.saved.length, 0);
     });
 
     it("closeDescriptionEditor asks the host to close the tab", async () => {
@@ -1093,12 +1109,47 @@ describe("SidebarController note editor save answer", () => {
       assert.strictEqual(storage.saved.length, saves);
     });
 
+    it("a Markdown preview request is refused while work is paused", async () => {
+      const { controller, ui } = setup();
+      await controller.handleMessage({ type: "saveWorkPauseNote", text: "Locked", pause: true });
+      await controller.handleMessage({ type: "openDescriptionEditor", title: "Idea", description: "x", preview: true });
+      assert.strictEqual(ui.descriptionOpens.length, 0);
+    });
+
     it("a refused note save leaves the data untouched while the description came from the tab", async () => {
       const { controller, items, storage, typeId } = setup();
       storage.problem = BLOCKED;
       await assert.rejects(controller.handleMessage({ type: "addItem", title: "A", description: "from the tab", typeId, saveId: 1 }), StorageError);
       assert.strictEqual(items.list().length, 0);
       assert.strictEqual(storage.saved.length, 0);
+    });
+  });
+
+  describe("note preview", () => {
+    it("openNotePreview opens the stored note by id, with its stored title, and writes nothing", async () => {
+      const { controller, ui, storage, items, typeId } = setup();
+      const note = items.create({ title: "Plan", description: "# Big plan", typeId });
+      const saves = storage.saved.length;
+      await controller.handleMessage({ type: "openNotePreview", id: note.id, title: "Forged title" });
+      assert.deepStrictEqual(ui.notePreviews, [{ id: note.id, title: "Plan" }]);
+      assert.strictEqual(storage.saved.length, saves);
+    });
+
+    it("openNotePreview does nothing for a note without a description, an unknown id, or no id", async () => {
+      const { controller, ui, items, typeId } = setup();
+      const empty = items.create({ title: "Empty", typeId });
+      await controller.handleMessage({ type: "openNotePreview", id: empty.id });
+      await controller.handleMessage({ type: "openNotePreview", id: "missing" });
+      await controller.handleMessage({ type: "openNotePreview" });
+      assert.deepStrictEqual(ui.notePreviews, []);
+    });
+
+    it("openNotePreview is refused while work is paused", async () => {
+      const { controller, ui, items, typeId } = setup();
+      const note = items.create({ title: "Plan", description: "text", typeId });
+      await controller.handleMessage({ type: "saveWorkPauseNote", text: "Locked", pause: true });
+      await controller.handleMessage({ type: "openNotePreview", id: note.id });
+      assert.deepStrictEqual(ui.notePreviews, []);
     });
   });
 });

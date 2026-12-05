@@ -26,6 +26,7 @@ import { WorkPauseStore } from "./workPauseStore";
 import { NotesService } from "./notesService";
 import { normalizePriorityStyle } from "./priority";
 import { DescriptionEditor } from "./descriptionEditor";
+import { NotePreviewEditor } from "./notePreviewEditor";
 import { WorkPauseDocument } from "./workPauseDocument";
 import { normalizeTabCloseBehavior } from "./noteFormSettings";
 import { WORK_PAUSE_CONTEXT_KEY, guardWhenWorkPaused } from "./workPause";
@@ -211,6 +212,15 @@ export function activate(context: vscode.ExtensionContext): void {
   const unlessWorkPaused = <A extends unknown[], R>(handler: (...args: A) => R) => unlessDataFileLocked(unlessPaused(handler));
   const descriptionEditor = new DescriptionEditor(() => normalizeTabCloseBehavior(vscode.workspace.getConfiguration("mindstream").get<string>("descriptionTab.onClose")));
   context.subscriptions.push(descriptionEditor);
+  // A note's description in the Markdown preview: read-only, follows the data, unreadable while the notes are hidden.
+  const notePreview = new NotePreviewEditor(
+    (id) => {
+      const note = items.get(id);
+      return note ? (note.description ?? "") : undefined;
+    },
+    () => !workPause.isPaused() && dataFileLock() === undefined
+  );
+  context.subscriptions.push(notePreview);
   const workPauseDocument = new WorkPauseDocument(() => workPause.get().text);
   context.subscriptions.push(workPauseDocument);
   sidebar = new SidebarProvider(
@@ -224,6 +234,7 @@ export function activate(context: vscode.ExtensionContext): void {
     linkTracker,
     notes,
     descriptionEditor,
+    notePreview,
     workPauseDocument,
     dataFileLock,
     isDevMode

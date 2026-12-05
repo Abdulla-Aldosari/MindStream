@@ -344,9 +344,15 @@ src/
                          stored note's id on success) and
                          every Work Pause Save through SidebarUi.answerWorkPauseSave.
   descriptionDraft.ts     Pure rules of the description editor tab (§12): the one active
-                          draft with its saved and live texts, draftFileName(), normalizeEol().
+                          draft with its saved and live texts, draftFileName(), normalizeEol(),
+                          showsDraft() (a text or Markdown preview tab of the draft).
   descriptionEditor.ts    DescriptionEditor: the `vscode` layer of §12 (a FileSystemProvider
                           for the `mindstream-desc` scheme, tab opening/closing, change events).
+                          Also tabUri() / activateTab() for text and custom editor tabs.
+  notePreview.ts          Pure rules of a stored note's Markdown preview (§12): the
+                          `mindstream-preview` paths and NotePreviewFiles (text, mtime, change).
+  notePreviewEditor.ts    NotePreviewEditor: the `vscode` layer (a read-only
+                          FileSystemProvider, tab opening, reload on data change, closeAll()).
   noteFormSettings.ts     Pure values and normalizers of the two close-with-changes settings
                           (`descriptionTab.onClose`, `noteForm.onCloseWithChanges`). See §12.
   sidebarProvider.ts      SidebarProvider (WebviewViewProvider): renders the sidebar
@@ -399,7 +405,9 @@ media/
                           description editor tab link (§12).
     priorityControl.js    The editor's priority radiogroup (§7).
     noteViewer.js         Read-only viewer and its options menu (Copy ID /
-                          Copy content, sent to the host as copyToClipboard).
+                          Copy content, sent to the host as copyToClipboard;
+                          Open in Markdown preview, disabled without a description).
+                          openNotePreview() is shared with the card's View button.
                           Checks tasks of a task group; refreshView() keeps the
                           open viewer in line with each state (§11). Archived
                           notes: no Edit, read-only checklist.
@@ -1871,6 +1879,35 @@ Save.
 - `SidebarProvider` receives the `DescriptionEditor` through its constructor,
   forwards both events to the webview, and implements
   `SidebarUi.openDescriptionEditor` / `closeDescriptionEditor`.
+- A draft can also be shown in VS Code's Markdown preview: a custom editor tab
+  (`TabInputCustom`, view type `MARKDOWN_PREVIEW_VIEW_TYPE` =
+  `vscode.markdown.preview.editor`) on the same `mindstream-desc` URI. Every tab
+  check goes through `tabUri()` and `showsDraft()`, so a preview tab counts like
+  a text tab: the draft lives on while any of them is open, `closeTabs()` closes
+  previews too, and a dirty tab is shown with `activateTab()` before it is
+  reverted. `open(title, text, preview)` with `preview` shows the open preview
+  tab, or opens one with `vscode.openWith` (beside the text tab when one is open).
+
+### Stored note in the Markdown preview
+
+- Ctrl+Click on a card's View button (`.card-view-btn`, shown only for a
+  description too long for the card) or "Open in Markdown preview" in the note
+  viewer's options menu posts `openNotePreview { id }`. The controller reads the
+  stored note (the webview sends only the id) and does nothing for a note
+  without a description. The menu item is disabled (`aria-disabled`,
+  `.cs-item-disabled`, a tooltip) for such a note; `bindActionMenu()` ignores a
+  click on an `aria-disabled` item.
+- `NotePreviewEditor` (`src/notePreviewEditor.ts`) is a read-only
+  `FileSystemProvider` (`isReadonly`) for `mindstream-preview:/<note id>/<title>.md`,
+  so "Reopen as source file" shows a read-only text editor and nothing is ever
+  written. One tab per note: opening again reveals it.
+- It follows the data: `SidebarProvider.refresh()` (run after every change from
+  any caller) calls `notesChanged()`, which fires a change for the open previews
+  whose text differs (`NotePreviewFiles.hasChanged()`), so VS Code reloads them.
+  A deleted note keeps showing its last text.
+- While the notes are hidden (work paused, data file lock) the files cannot be
+  read and `closeAll()` closes their tabs; `openNotePreview` is refused like any
+  other message then (not in `ALLOWED_WHILE_PAUSED`).
 
 ### Settings
 
@@ -1888,6 +1925,8 @@ form's own Save stores the note. The second setting reaches the webview as
 | Situation                                                  | Result                                                                                                                                   |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Click `#f-desc-external`                                   | the tab opens with the form's description; the button stays active (blue icon) and further clicks only reveal the tab                    |
+| Ctrl+Click `#f-desc-external`                              | the draft opens in the Markdown preview, beside an open text tab; an empty description does nothing                                      |
+| "Open as Preview" / "Reopen as source file" in the tab     | the same draft switches views; the field stays read-only and every edit still reaches the form                                           |
 | Edit in the tab                                            | the form's textarea follows at once                                                                                                      |
 | Ctrl+S in the tab                                          | updates the form only (the data file is not written); with `ask` it shows a status bar message                                           |
 | Description field while the tab is open                    | read-only and mirrored from the tab; the button stays active and an "Editor tab..." hint ripples beside it; no emoji is inserted into it |
@@ -1896,15 +1935,16 @@ form's own Save stores the note. The second setting reaches the webview as
 | Cancel, X or Esc with a changed field (`ask`)              | a modal asks Save / Discard / Cancel before anything closes (see "Closing the form" below)                                               |
 | Cancel, X or Esc with a changed field (`discard`)          | the form and the tab close at once; the changes are lost                                                                                 |
 | Save refused (storage problem, work paused)                | the form and the tab stay open, nothing is lost                                                                                          |
-| The user closes the tab (`keep`)                           | the textarea is editable again with the latest text, with no question                                                                    |
+| The user closes the last tab (text or preview) (`keep`)    | the textarea is editable again with the latest text, with no question                                                                    |
 | The user closes the tab with unsaved edits (`ask`)         | VS Code asks; Save and Don't Save both end the draft, Don't Save returns only the text saved in the tab                                  |
 | Work is paused                                             | the tab closes (`SidebarProvider.syncWorkPauseContext()`); the open message is refused like any write                                    |
 | Sidebar page rebuilt, or window reloaded                   | leftover `mindstream-desc` tabs are closed (`resolveWebviewView()` and the `DescriptionEditor` constructor)                              |
 
 ### Messages
 
-- Webview → host: `openDescriptionEditor` (`title`, `description`),
-  `closeDescriptionEditor`, and `confirmCloseNoteForm`. All are blocked while
+- Webview → host: `openDescriptionEditor` (`title`, `description`, `preview`:
+  only `true` asks for the Markdown preview), `closeDescriptionEditor`,
+  `openNotePreview` (`id`), and `confirmCloseNoteForm`. All are blocked while
   work is paused.
 - `confirmCloseNoteForm` only asks: `SidebarUi.confirmCloseNoteForm()` shows a
   modal `showWarningMessage` ("Save your changes to the note?", Save / Discard,
@@ -1963,6 +2003,9 @@ into `#f-desc` while the tab is open.
 `active` class / `aria-pressed`. `openAdd()`, `openEdit()`, and `closeModal()`
 end the draft first. A `descriptionEditorOpened` answer that arrives after the
 form closed sends `closeDescriptionEditor`, so no tab is left without an owner.
+`openDescriptionEditor(event)` sends `preview: true` on Ctrl/Cmd+Click (nothing
+with an empty description); `refreshPreviewHint()` sets the button's
+`data-tooltip-footer` from the description (on `input`, open, and tab text).
 Focus mode hides the whole description field, button included.
 
 ### Length counters (no silent cutting)

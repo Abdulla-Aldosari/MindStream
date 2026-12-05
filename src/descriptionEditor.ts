@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import * as vscode from "vscode";
-import { DESCRIPTION_SCHEME, DescriptionDraft } from "./descriptionDraft";
+import { DESCRIPTION_SCHEME, DescriptionDraft, MARKDOWN_PREVIEW_VIEW_TYPE, showsDraft } from "./descriptionDraft";
 import { DEFAULT_TAB_CLOSE_BEHAVIOR, TabCloseBehavior } from "./noteFormSettings";
 
 const SAVED_NOTICE = "MindStream: description updated in the note form. Click Save in the note to store it.";
@@ -14,8 +14,27 @@ const SAVED_NOTICE_MS = 6000;
 /** Pause after the last keystroke before the tab saves itself (keeps the tab from ever staying "modified"). */
 const AUTO_SAVE_DELAY_MS = 150;
 
-function isSchemeTab(tab: vscode.Tab): tab is vscode.Tab & { input: vscode.TabInputText } {
-  return tab.input instanceof vscode.TabInputText && tab.input.uri.scheme === DESCRIPTION_SCHEME;
+/** The file a tab shows: a text editor or a custom editor such as the Markdown preview. */
+export function tabUri(tab: vscode.Tab): vscode.Uri | undefined {
+  const input = tab.input;
+  return input instanceof vscode.TabInputText || input instanceof vscode.TabInputCustom ? input.uri : undefined;
+}
+
+/**
+ * Shows `tab` again so the active-editor commands apply to it: a text tab in
+ * the text editor, a custom editor tab (the Markdown preview) in its own editor.
+ */
+export async function activateTab(tab: vscode.Tab): Promise<void> {
+  const input = tab.input;
+  if (input instanceof vscode.TabInputCustom) {
+    await vscode.commands.executeCommand("vscode.openWith", input.uri, input.viewType, { viewColumn: tab.group.viewColumn, preview: false });
+  } else if (input instanceof vscode.TabInputText) {
+    await vscode.window.showTextDocument(input.uri, { viewColumn: tab.group.viewColumn, preview: false });
+  }
+}
+
+function allTabs(): vscode.Tab[] {
+  return vscode.window.tabGroups.all.flatMap((group) => group.tabs);
 }
 
 /**
@@ -65,14 +84,24 @@ export class DescriptionEditor implements vscode.FileSystemProvider, vscode.Disp
     return this.draft.liveText();
   }
 
-  /** Opens the draft in a tab, or shows the tab again when it is already open. */
-  async open(title: string, text: string): Promise<void> {
+  /**
+   * Opens the draft in a tab, or shows its tab again when it is already open.
+   * With `preview`, the draft is shown in VS Code's Markdown preview instead of
+   * the text editor: beside the text tab when that one is open, so the preview
+   * follows the typing. The preview's own "Reopen as source file" button opens
+   * the same draft in the text editor.
+   */
+  async open(title: string, text: string, preview = false): Promise<void> {
     const existing = this.draft.info();
     const info = existing ?? this.draft.open(title, text);
     const uri = vscode.Uri.from({ scheme: DESCRIPTION_SCHEME, path: info.path });
     try {
-      const doc = await vscode.workspace.openTextDocument(uri);
-      await vscode.window.showTextDocument(doc, { preview: false });
+      if (preview) {
+        await this.showPreview(uri, info.path);
+      } else {
+        const doc = await vscode.workspace.openTextDocument(uri);
+        await vscode.window.showTextDocument(doc, { preview: false });
+      }
     } catch (err) {
       if (!existing) {
         this.draft.close();
@@ -80,7 +109,19 @@ export class DescriptionEditor implements vscode.FileSystemProvider, vscode.Disp
       throw err;
     }
     // Any other leftover description tab (an older draft) is closed.
-    await this.closeTabs((tab) => tab.input.uri.path !== info.path);
+    await this.closeTabs((uri) => uri.path !== info.path);
+  }
+
+  /** Shows the open preview tab of the draft, or opens one (beside its text tab when there is one). */
+  private async showPreview(uri: vscode.Uri, path: string): Promise<void> {
+    const draftTabs = allTabs().filter((tab) => showsDraft(tabUri(tab), path));
+    const previewTab = draftTabs.find((tab) => tab.input instanceof vscode.TabInputCustom && tab.input.viewType === MARKDOWN_PREVIEW_VIEW_TYPE);
+    if (previewTab) {
+      await activateTab(previewTab);
+      return;
+    }
+    const viewColumn = draftTabs.length > 0 ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active;
+    await vscode.commands.executeCommand("vscode.openWith", uri, MARKDOWN_PREVIEW_VIEW_TYPE, { viewColumn, preview: false });
   }
 
   /** Ends the draft and closes its tab. The tab is closed without asking to save. */
@@ -106,11 +147,12 @@ export class DescriptionEditor implements vscode.FileSystemProvider, vscode.Disp
     this.draft.close();
   }
 
-  private async closeTabs(match: (tab: vscode.Tab & { input: vscode.TabInputText }) => boolean): Promise<void> {
-    const tabs = vscode.window.tabGroups.all
-      .flatMap((group) => group.tabs)
-      .filter(isSchemeTab)
-      .filter(match);
+  /** Closes the description tabs whose file matches, text editors and Markdown previews alike. */
+  private async closeTabs(match: (uri: vscode.Uri) => boolean): Promise<void> {
+    const tabs = allTabs().filter((tab) => {
+      const uri = tabUri(tab);
+      return uri !== undefined && showsDraft(uri) && match(uri);
+    });
     const clean = tabs.filter((tab) => !tab.isDirty);
     if (clean.length > 0) {
       await vscode.window.tabGroups.close(clean);
@@ -118,7 +160,7 @@ export class DescriptionEditor implements vscode.FileSystemProvider, vscode.Disp
     // Closing an edited tab would ask "Save changes?". The text already reached
     // the form (or is being discarded on purpose), so the tab is reverted first.
     for (const tab of tabs.filter((t) => t.isDirty)) {
-      await vscode.window.showTextDocument(tab.input.uri, { preview: false });
+      await activateTab(tab);
       await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
     }
   }
@@ -161,12 +203,14 @@ export class DescriptionEditor implements vscode.FileSystemProvider, vscode.Disp
     if (!info || this.closing) {
       return;
     }
-    const isDraftTab = (tab: vscode.Tab): boolean => isSchemeTab(tab) && tab.input.uri.path === info.path;
+    const isDraftTab = (tab: vscode.Tab): boolean => showsDraft(tabUri(tab), info.path);
     if (!closed.some(isDraftTab)) {
       return;
     }
-    // The same file may still be shown in a split: the draft lives on then.
-    if (vscode.window.tabGroups.all.some((group) => group.tabs.some(isDraftTab))) {
+    // The same file may still be shown in a split, or in the Markdown preview
+    // ("Open as Preview" replaces the text tab with one): the draft lives on then,
+    // so "Reopen as source file" finds it.
+    if (allTabs().some(isDraftTab)) {
       return;
     }
     // "keep": every edit goes back to the form. "ask": the user answered VS Code's

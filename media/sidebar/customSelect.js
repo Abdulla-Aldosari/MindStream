@@ -158,6 +158,8 @@ export function bindCustomSelect(wrapperId, btnId, menuId, onChange) {
 // Item schema:
 //   { action, label, icon?, tooltip?, danger? }  - a clickable action
 //   { divider: true }                            - a horizontal separator
+// The caller may disable an item later by setting aria-disabled="true" on it
+// (plus the cs-item-disabled class): bindActionMenu() then ignores its clicks.
 export function renderActionMenu(menuId, items, extraClass) {
   const children = items
     .map(function (item) {
@@ -242,6 +244,10 @@ export function bindActionMenu(triggerId, menuId, onTrigger) {
 
   menu.querySelectorAll(".cs-item[data-action]").forEach(function (item) {
     item.addEventListener("click", function () {
+      // A disabled action (aria-disabled, set by the caller) does nothing and keeps the menu open.
+      if (item.getAttribute("aria-disabled") === "true") {
+        return;
+      }
       onTrigger(item.dataset.action);
       closeMenu();
     });

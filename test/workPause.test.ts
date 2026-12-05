@@ -113,7 +113,19 @@ describe("isAllowedDuringWorkPause", () => {
   });
 
   it("blocks every other message, including destructive ones", () => {
-    for (const type of ["addItem", "updateItem", "deleteItem", "deleteCategory", "deleteType", "toggleArchive", "openLink", "copyToClipboard", ""]) {
+    for (const type of [
+      "addItem",
+      "updateItem",
+      "deleteItem",
+      "deleteCategory",
+      "deleteType",
+      "toggleArchive",
+      "openLink",
+      "copyToClipboard",
+      "openDescriptionEditor",
+      "openNotePreview",
+      "",
+    ]) {
       assert.strictEqual(isAllowedDuringWorkPause(type), false, type);
     }
   });

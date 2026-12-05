@@ -42,6 +42,15 @@ let openAfterSave = null;
 // then read-only and shows the tab's text, so the text has a single source.
 let descExternal = false;
 
+const PREVIEW_HINT = "Ctrl+Click: open in the Markdown preview";
+const PREVIEW_HINT_EMPTY = "Ctrl+Click: Markdown preview (the description is empty)";
+
+// The button's tooltip says whether Ctrl+Click can show a preview: an empty
+// description has nothing to show, so Ctrl+Click does nothing then.
+function refreshPreviewHint() {
+  $("f-desc-external").dataset.tooltipFooter = $("f-desc").value ? PREVIEW_HINT : PREVIEW_HINT_EMPTY;
+}
+
 // Locks or unlocks the description textarea for the editor tab. `text`, when
 // given, becomes the textarea's value (the tab's latest text).
 function setDescExternal(on, text) {
@@ -56,6 +65,7 @@ function setDescExternal(on, text) {
   const btn = $("f-desc-external");
   btn.classList.toggle("active", on);
   btn.setAttribute("aria-pressed", String(on));
+  refreshPreviewHint();
 }
 
 // Ends the description tab when the form no longer needs it (the host closes it).
@@ -66,11 +76,18 @@ function endExternalDescription() {
   setDescExternal(false);
 }
 
-function openDescriptionEditor() {
+// Click: the description in an editor tab. Ctrl+Click (Cmd+Click on macOS):
+// in VS Code's Markdown preview, beside the tab when it is open. The preview
+// shows the same draft, so the textarea stays locked until its last tab closes.
+function openDescriptionEditor(event) {
   if (pendingNoteSave) {
     return;
   }
-  vscode.postMessage({ type: "openDescriptionEditor", title: $("f-title").value.trim(), description: $("f-desc").value });
+  const preview = !!(event && (event.ctrlKey || event.metaKey));
+  if (preview && !$("f-desc").value) {
+    return;
+  }
+  vscode.postMessage({ type: "openDescriptionEditor", title: $("f-title").value.trim(), description: $("f-desc").value, preview });
 }
 
 // The host opened (or revealed) the tab and sends its text, which may be newer
@@ -89,6 +106,7 @@ export function handleDescriptionEditorText(msg) {
   if (descExternal && !modalEl.hidden) {
     $("f-desc").value = msg.text;
     refreshLimit("f-desc");
+    refreshPreviewHint();
   }
 }
 
@@ -321,6 +339,7 @@ export function openAdd(link) {
   $("f-desc").value = "";
   refreshLimit("f-title");
   refreshLimit("f-desc");
+  refreshPreviewHint();
   // Default to the currently filtered category when adding a note.
   const catId = state.categoryFilter !== "all" ? state.categoryFilter : (state.categories[0] && state.categories[0].id) || null;
   fillCategorySelect(catId);
@@ -348,6 +367,7 @@ export function openEdit(item) {
   $("f-desc").value = item.description || "";
   refreshLimit("f-title");
   refreshLimit("f-desc");
+  refreshPreviewHint();
   fillTypeSelect(item.typeId);
   fillCategorySelect(item.categoryId);
   // A note without a priority opens with nothing selected (plus a hint).
@@ -488,6 +508,7 @@ export function initNoteEditor() {
   $("modal-cancel").addEventListener("click", requestCloseModal);
   $("modal-save").addEventListener("click", saveModal);
   $("f-desc-external").addEventListener("click", openDescriptionEditor);
+  $("f-desc").addEventListener("input", refreshPreviewHint);
 
   // Persist the description height only when the user manually resizes the
   // textarea (never on the programmatic apply that runs when the editor opens).

@@ -19,6 +19,7 @@ import { normalizeFormCloseBehavior } from "./noteFormSettings";
 import { getBodyClass } from "./util";
 import { DEFAULT_PRIORITY, normalizePriorityStyle, PRIORITIES, PRIORITY_LABEL, PriorityStyle, priorityFeatures } from "./priority";
 import { DescriptionEditor } from "./descriptionEditor";
+import { NotePreviewEditor } from "./notePreviewEditor";
 import { WorkPauseStore } from "./workPauseStore";
 import { WorkPauseDocument } from "./workPauseDocument";
 import { NotesService } from "./notesService";
@@ -75,6 +76,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
     private readonly links: LinkTracker,
     private readonly notes: NotesService,
     private readonly descriptionEditor: DescriptionEditor,
+    private readonly notePreview: NotePreviewEditor,
     private readonly workPauseDocument: WorkPauseDocument,
     /** The notice to show instead of the notes while the data file is from a newer MindStream, or `undefined`. */
     private readonly dataFileLock: () => DataFileLockView | undefined,
@@ -114,6 +116,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
   refresh(): void {
     this.syncWorkPauseContext();
     this.syncDataFileLockContext();
+    // Every change to the data ends in a refresh, so open note previews follow it from here.
+    this.notePreview.notesChanged();
     this.updateBadge();
     this.postState();
   }
@@ -127,8 +131,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
     const locked = this.dataFileLock() !== undefined;
     void vscode.commands.executeCommand("setContext", DATA_FILE_LOCK_CONTEXT_KEY, locked);
     if (locked) {
-      // The notice replaces the note form, so its description tab must go too.
+      // The notice replaces the note form, so its description tab must go too, and the notes' previews with it.
       void this.descriptionEditor.close();
+      void this.notePreview.closeAll();
     }
   }
 
@@ -142,8 +147,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
     const paused = this.workPause.isPaused();
     void vscode.commands.executeCommand("setContext", WORK_PAUSE_CONTEXT_KEY, paused);
     if (paused) {
-      // The lock hides the note form, so its description tab must go too.
+      // The lock hides the note form, so its description tab must go too, and the notes' previews with it.
       void this.descriptionEditor.close();
+      void this.notePreview.closeAll();
     }
   }
 
@@ -423,14 +429,18 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
     void this._view?.webview.postMessage({ type: "noteSaveResult", saveId, ok, itemId });
   }
 
-  async openDescriptionEditor(title: string, text: string): Promise<void> {
-    await this.descriptionEditor.open(title, text);
+  async openDescriptionEditor(title: string, text: string, preview: boolean): Promise<void> {
+    await this.descriptionEditor.open(title, text, preview);
     // The answer carries the draft's text: a tab that was already open may hold newer text than the form.
     void this._view?.webview.postMessage({ type: "descriptionEditorOpened", text: this.descriptionEditor.text() ?? text });
   }
 
   async closeDescriptionEditor(): Promise<void> {
     await this.descriptionEditor.close();
+  }
+
+  async openNotePreview(id: string, title: string): Promise<void> {
+    await this.notePreview.open(id, title);
   }
 
   showInfo(message: string): void {
@@ -579,7 +589,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
           <div class="field-label-actions">
             <span id="f-desc-limit" class="field-limit" role="status" aria-live="polite" hidden></span>
             <span id="f-desc-external-hint" class="desc-external-hint" hidden data-tooltip="Editing in the editor tab. Save there to update this note form." data-tooltip-footer="Click the icon to reveal the open tab.">Editor tab...</span>
-            <button id="f-desc-external" class="icon-btn" type="button" aria-label="Edit description in an editor tab" aria-pressed="false" data-tooltip="Edit in an editor tab">
+            <button id="f-desc-external" class="icon-btn" type="button" aria-label="Edit description in an editor tab" aria-pressed="false" data-tooltip="Edit in an editor tab" data-tooltip-footer="Ctrl+Click: open in the Markdown preview">
               <span class="codicon codicon-go-to-file" aria-hidden="true"></span>
             </button>
           </div>

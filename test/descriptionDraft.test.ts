@@ -6,7 +6,25 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
-import { DESCRIPTION_SCHEME, DescriptionDraft, draftFileName, normalizeEol } from "../src/descriptionDraft";
+import { DESCRIPTION_SCHEME, DescriptionDraft, MARKDOWN_PREVIEW_VIEW_TYPE, draftFileName, normalizeEol, showsDraft } from "../src/descriptionDraft";
+
+describe("showsDraft", () => {
+  it("counts any editor of the draft scheme, so the Markdown preview keeps the draft alive", () => {
+    assert.strictEqual(showsDraft({ scheme: DESCRIPTION_SCHEME, path: "/2/Idea.md" }), true);
+    assert.strictEqual(showsDraft({ scheme: DESCRIPTION_SCHEME, path: "/2/Idea.md" }, "/2/Idea.md"), true);
+  });
+
+  it("refuses another draft's path, another scheme, and a tab without a file", () => {
+    assert.strictEqual(showsDraft({ scheme: DESCRIPTION_SCHEME, path: "/1/Idea.md" }, "/2/Idea.md"), false);
+    assert.strictEqual(showsDraft({ scheme: "file", path: "/2/Idea.md" }, "/2/Idea.md"), false);
+    assert.strictEqual(showsDraft({ scheme: "file", path: "/2/Idea.md" }), false);
+    assert.strictEqual(showsDraft(undefined), false);
+  });
+
+  it("names VS Code's built-in Markdown preview editor", () => {
+    assert.strictEqual(MARKDOWN_PREVIEW_VIEW_TYPE, "vscode.markdown.preview.editor");
+  });
+});
 
 describe("draftFileName", () => {
   it("uses the note title with a .md extension", () => {

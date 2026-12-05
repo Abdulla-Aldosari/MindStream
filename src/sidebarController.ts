@@ -50,6 +50,7 @@ export interface WebviewMessage {
     | "newNoteFormOpened"
     | "openDescriptionEditor"
     | "closeDescriptionEditor"
+    | "openNotePreview"
     | "setTaskCompleted"
     | "focusCategoryResult";
   id?: string;
@@ -94,6 +95,8 @@ export interface WebviewMessage {
   /** `setTaskCompleted`: position of the task, its expected title, and the new value. */
   index?: number;
   completed?: boolean;
+  /** `openDescriptionEditor`: show the description in the Markdown preview instead of the text editor. */
+  preview?: boolean;
 }
 
 /** The answer to "this note form has changes: save, discard, or keep editing?". */
@@ -137,11 +140,14 @@ export interface SidebarUi {
   /**
    * Shows the note form's description in an editor tab (or reveals the tab when
    * it is already open). The text goes back to the form as the user edits it;
-   * nothing is stored until the form's own Save.
+   * nothing is stored until the form's own Save. With `preview`, the tab is
+   * VS Code's Markdown preview of the draft.
    */
-  openDescriptionEditor(title: string, text: string): Promise<void>;
+  openDescriptionEditor(title: string, text: string, preview: boolean): Promise<void>;
   /** Ends the description draft and closes its tab. */
   closeDescriptionEditor(): Promise<void>;
+  /** Shows a stored note's description in a read-only Markdown preview tab that follows the data. */
+  openNotePreview(id: string, title: string): Promise<void>;
 }
 
 /**
@@ -278,11 +284,19 @@ export class SidebarController {
         this.offeredLink = undefined;
         break;
       case "openDescriptionEditor":
-        await this.ui.openDescriptionEditor(typeof msg.title === "string" ? msg.title : "", typeof msg.description === "string" ? msg.description : "");
+        await this.ui.openDescriptionEditor(typeof msg.title === "string" ? msg.title : "", typeof msg.description === "string" ? msg.description : "", msg.preview === true);
         break;
       case "closeDescriptionEditor":
         await this.ui.closeDescriptionEditor();
         break;
+      case "openNotePreview": {
+        // Only the id comes from the webview: the title and the text are read from the stored note.
+        const note = typeof msg.id === "string" ? this.items.get(msg.id) : undefined;
+        if (note?.description) {
+          await this.ui.openNotePreview(note.id, note.title);
+        }
+        break;
+      }
       case "addItem": {
         const previousLink = this.pendingLink;
         const link = msg.linked === true ? previousLink : undefined;

@@ -228,6 +228,12 @@ body.dev-mode #toolbar {
   color: var(--vscode-errorForeground);
 }
 
+/* A disabled action stays in the menu (and keeps its tooltip), dimmed. */
+.cs-item.cs-item-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* ===== Full-width variant ===== */
 .cs-wrap-full {
   display: block;

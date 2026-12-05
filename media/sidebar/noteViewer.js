@@ -171,6 +171,7 @@ function renderView(item) {
   // there is no Edit button.
   $("view-edit").hidden = !!item.archived;
   $("view-archived-hint").hidden = !item.archived;
+  refreshPreviewOption(item);
 }
 
 export function closeView(options) {
@@ -234,6 +235,30 @@ function copyTextToClipboard(text) {
   vscode.postMessage({ type: "copyToClipboard", text });
 }
 
+// Shows the note's stored description in VS Code's Markdown preview. Only the
+// id is sent: the host reads the text, and the tab follows every later change.
+export function openNotePreview(item) {
+  if (item && item.description) {
+    vscode.postMessage({ type: "openNotePreview", id: item.id });
+  }
+}
+
+// "Open in Markdown preview" is disabled (not hidden) for a note without a description.
+function refreshPreviewOption(item) {
+  const option = document.querySelector('#viewer-options-menu .cs-item[data-action="open-preview"]');
+  if (!option) {
+    return;
+  }
+  const empty = !item.description;
+  option.classList.toggle("cs-item-disabled", empty);
+  option.setAttribute("aria-disabled", String(empty));
+  if (empty) {
+    option.dataset.tooltip = "This note has no description";
+  } else {
+    delete option.dataset.tooltip;
+  }
+}
+
 function handleViewerOption(action) {
   if (!viewingItem) {
     return;
@@ -242,6 +267,8 @@ function handleViewerOption(action) {
     copyTextToClipboard(viewingItem.id);
   } else if (action === "copy-content") {
     copyTextToClipboard(buildNoteCopyText(viewingItem));
+  } else if (action === "open-preview") {
+    openNotePreview(viewingItem);
   }
 }
 
@@ -268,6 +295,8 @@ export function initNoteViewer() {
       [
         { action: "copy-id", label: "Copy ID", icon: "link" },
         { action: "copy-content", label: "Copy content", icon: "copy" },
+        { divider: true },
+        { action: "open-preview", label: "Open in Markdown preview", icon: "open-preview" },
       ],
       ""
     )

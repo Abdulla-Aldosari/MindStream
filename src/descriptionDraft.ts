@@ -20,6 +20,18 @@
 /** URI scheme of the virtual files that hold a description draft. */
 export const DESCRIPTION_SCHEME = "mindstream-desc";
 
+/** View type of VS Code's built-in Markdown preview editor ("Open as Preview"). */
+export const MARKDOWN_PREVIEW_VIEW_TYPE = "vscode.markdown.preview.editor";
+
+/**
+ * True when an editor tab shows a description draft file: any editor of the
+ * `mindstream-desc` scheme counts, the text editor and the Markdown preview
+ * alike, since both show the same document. With `path`, only that draft.
+ */
+export function showsDraft(resource: { scheme: string; path: string } | undefined, path?: string): boolean {
+  return resource !== undefined && resource.scheme === DESCRIPTION_SCHEME && (path === undefined || resource.path === path);
+}
+
 const MAX_FILE_STEM_LENGTH = 60;
 const FALLBACK_FILE_STEM = "Note description";
 const RESERVED_FILE_CHARS = '\\/:*?"<>|';

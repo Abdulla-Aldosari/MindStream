@@ -23,8 +23,16 @@ const baseScopes = [
   ],
   [
     "sidebar",
-    "sidebar webview host: message handling, data mutations, confirm dialogs, view provider rendering, state posting, activity-bar badge, the description editor tab, the close-with-changes settings",
-    ["src/sidebarController.ts", "src/sidebarProvider.ts", "src/descriptionDraft.ts", "src/descriptionEditor.ts", "src/noteFormSettings.ts"],
+    "sidebar webview host: message handling, data mutations, confirm dialogs, view provider rendering, state posting, activity-bar badge, the description editor tab, a note's read-only Markdown preview, the close-with-changes settings",
+    [
+      "src/sidebarController.ts",
+      "src/sidebarProvider.ts",
+      "src/descriptionDraft.ts",
+      "src/descriptionEditor.ts",
+      "src/notePreview.ts",
+      "src/notePreviewEditor.ts",
+      "src/noteFormSettings.ts",
+    ],
   ],
   ["webview", "sidebar webview UI scripts and styles: note cards, modals, custom dropdowns, tooltips, emoji picker, view options, icon classes", ["media/"]],
 

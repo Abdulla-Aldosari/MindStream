@@ -302,8 +302,8 @@ Now you ask it to record the plan.
    holds no phase details. Each of the other four is **one phase**, with its
    own decisions, steps, and checks.
 4. A card can hold a long, formatted description: headings, tables, lists, and
-   code. Open it in an editor tab and use VS Code's **Markdown: Open Preview**
-   to read it as a page.
+   code. `Ctrl+Click` the card's eye icon to read it as a page in VS Code's
+   Markdown preview.
 
 Nothing is carried out here: the plan only waits, in cards, for the day you say
 "start".
@@ -375,6 +375,12 @@ note is stored only when you click **Save** in the form. What closing the tab
 does with your edits is set by
 [Description tab close behavior](docs/settings.md#description-tab-close-behavior).
 
+To read it as a page instead, `Ctrl+Click` the same icon: the description opens
+in VS Code's Markdown preview, beside the editor tab when that one is open, and
+follows your typing. VS Code's **Open as Preview** and **Reopen as source file**
+buttons switch the same tab between the two views; the description stays tied
+to the form until you close its last tab.
+
 ## Weekly Report
 
 <!-- asset: weekly-report.png -->
@@ -396,6 +402,10 @@ description, the checklist, the code link, and the dates. The viewer's options
 menu copies the note's ID, or its content as Markdown (title, description, and
 tasks). To add the category, type, status, and dates to the copy, turn on
 [Copy note info](docs/settings.md#copy-note-info).
+
+**Open in Markdown preview** in the same menu (or `Ctrl+Click` on a card's eye
+icon) shows the description as a formatted page in an editor tab. The page is
+read-only and stays up to date: when the note changes, the page changes with it.
 
 ## Emoji Picker
 
@@ -561,6 +571,8 @@ On macOS, use `Cmd` wherever `Ctrl` is shown.
 | Status badge             | `Ctrl+Click`                        | Pending → Completed, or In Progress → Pending            |
 | Status badge             | `Ctrl+Shift+Click`                  | Canceled, or back to Pending                             |
 | Card                     | Double-click                        | Open the note viewer                                     |
+| Card eye icon            | `Ctrl+Click`                        | Open the description in the Markdown preview             |
+| Description editor icon  | `Ctrl+Click`                        | Open the form's description in the Markdown preview      |
 | Title, description, task | `Ctrl+Shift+/`                      | Open the emoji picker                                    |
 | Title, description, task | `Ctrl+/`                            | Insert the emoji you used last                           |
 | Task                     | `Enter`                             | Add a task below                                         |

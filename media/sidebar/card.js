@@ -12,7 +12,7 @@
 import { esc, state, typeOf, vscode } from "./core.js";
 import { buildLinkBadge, linkRowObserver } from "./linkBadge.js";
 import { openEdit } from "./noteEditor.js";
-import { openView } from "./noteViewer.js";
+import { openNotePreview, openView } from "./noteViewer.js";
 import { buildProgressBar } from "./taskProgress.js";
 
 // "canceled" is deliberately outside the click cycle: only Ctrl+Shift+Click
@@ -142,8 +142,17 @@ export function buildCard(item) {
   const actions = document.createElement("div");
   actions.className = "card-actions";
 
-  const viewBtn = btnIcon("codicon-eye", "View note", () => openView(item));
+  // The button shows only for a description too long for the card, so Ctrl+Click
+  // always has a description to show in the Markdown preview.
+  const viewBtn = btnIcon("codicon-eye", "View note", (e) => {
+    if (e.ctrlKey || e.metaKey) {
+      openNotePreview(item);
+    } else {
+      openView(item);
+    }
+  });
   viewBtn.classList.add("card-view-btn");
+  viewBtn.dataset.tooltipFooter = "Ctrl+Click: open in the Markdown preview";
   actions.appendChild(viewBtn);
   if (!item.archived) {
     actions.appendChild(btnIcon("codicon-edit", "Edit", () => openEdit(item)));
