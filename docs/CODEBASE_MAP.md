@@ -1098,10 +1098,17 @@ magic numbers:
 - `--status-in-progress-color` / `--status-completed-color` - resolve to
   `var(--vscode-charts-orange)` / `var(--vscode-charts-green)` (with a fixed
   hex fallback only for very old VS Code builds that predate those
-  variables), so the in-progress/completed status colors stay theme-aware instead of
-  being hardcoded hex values that can fail contrast in some themes.
+  variables). In dark themes the status badges use them as text and outline
+  colors.
+- `--ms-status-badge-text-color` / `--ms-status-in-progress-fill` /
+  `--ms-status-completed-fill` / `--ms-status-canceled-fill` - defined on
+  `body.vscode-light` / `body.vscode-high-contrast-light`. In light themes
+  the In Progress, Completed, and Canceled badges are filled with these
+  fixed colors and white text; Pending keeps its outline. They are fixed hex
+  values, not theme tokens, so a theme cannot change what a status looks like
+  (`test/statusBadgeCss.test.ts` checks they stay fixed).
 - `--ms-status-canceled-color` / `--ms-status-canceled-border-color` - the
-  Canceled card title, card border, and status badge. They are defined on
+  Canceled card title, card border, and (in dark themes) status badge. They are defined on
   `body`, not `:root`, because they mix `--ms-blend-color` /
   `--ms-deep-color`, which exist only on `body.vscode-dark` /
   `body.vscode-light`; on `:root` they would always resolve to the fallback.
