@@ -406,6 +406,8 @@ tasks). To add the category, type, status, and dates to the copy, turn on
 **Open in Markdown preview** in the same menu (or `Ctrl+Click` on a card's eye
 icon) shows the description as a formatted page in an editor tab. The page is
 read-only and stays up to date: when the note changes, the page changes with it.
+While a note is open in the preview, its eye icon stays highlighted, so you can
+see which cards you have already opened; it clears when you close the tab.
 
 ## Emoji Picker
 

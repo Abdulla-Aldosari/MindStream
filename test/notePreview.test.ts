@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
-import { NOTE_PREVIEW_SCHEME, NotePreviewFiles, notePreviewId, notePreviewPath } from "../src/notePreview";
+import { NOTE_PREVIEW_SCHEME, NotePreviewFiles, notePreviewId, notePreviewPath, openPreviewIds } from "../src/notePreview";
 import { DESCRIPTION_SCHEME } from "../src/descriptionDraft";
 
 describe("notePreviewPath / notePreviewId", () => {
@@ -74,5 +74,17 @@ describe("NotePreviewFiles", () => {
     const { files } = setup({});
     assert.strictEqual(files.read("missing"), undefined);
     assert.strictEqual(files.hasChanged("missing"), false);
+  });
+});
+
+describe("openPreviewIds", () => {
+  it("lists the notes of the preview files, once each and sorted", () => {
+    const paths = [notePreviewPath("b", "Second"), notePreviewPath("a", "First"), notePreviewPath("b", "Second renamed")];
+    assert.deepStrictEqual(openPreviewIds(paths), ["a", "b"]);
+  });
+
+  it("skips paths that are not preview files, and is empty without any", () => {
+    assert.deepStrictEqual(openPreviewIds(["", "/a/b/c.md", "/only"]), []);
+    assert.deepStrictEqual(openPreviewIds([]), []);
   });
 });

@@ -153,6 +153,7 @@ export function buildCard(item) {
   });
   viewBtn.classList.add("card-view-btn");
   viewBtn.dataset.tooltipFooter = "Ctrl+Click: open in the Markdown preview";
+  setPreviewMark(viewBtn, state.previewOpenIds.includes(item.id));
   actions.appendChild(viewBtn);
   if (!item.archived) {
     actions.appendChild(btnIcon("codicon-edit", "Edit", () => openEdit(item)));
@@ -170,6 +171,30 @@ export function buildCard(item) {
   });
 
   return card;
+}
+
+// Marks a View button whose note is open in a Markdown preview tab (the same
+// pressed look as the note form's editor-tab button), so the cards still to be
+// opened stand out from the ones already open.
+function setPreviewMark(btn, open) {
+  btn.classList.toggle("preview-open", open);
+  btn.setAttribute("aria-pressed", String(open));
+  if (open) {
+    btn.dataset.tooltipHeader = "Open in the Markdown preview";
+  } else {
+    delete btn.dataset.tooltipHeader;
+  }
+}
+
+// Re-marks every card's View button after a preview tab opened or closed, with
+// no redraw of the list.
+export function markOpenPreviews() {
+  document.querySelectorAll(".card").forEach((card) => {
+    const btn = card.querySelector(".card-view-btn");
+    if (btn) {
+      setPreviewMark(btn, state.previewOpenIds.includes(card.dataset.id));
+    }
+  });
 }
 
 export function buildReportCard(item) {

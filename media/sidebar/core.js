@@ -54,6 +54,8 @@ export const state = {
   copyIncludeNoteInfo: true,
   // What closing the note form with changes does: "ask" or "discard" (mindstream.noteForm.onCloseWithChanges).
   noteFormCloseBehavior: "ask",
+  // Ids of the notes open in a Markdown preview tab: their cards' View buttons are marked.
+  previewOpenIds: [],
   emojiTarget: null,
 };
 

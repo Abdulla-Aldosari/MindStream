@@ -36,6 +36,18 @@ export function notePreviewId(path: string): string | undefined {
   }
 }
 
+/** The notes whose preview files are among `paths`: unique ids, sorted, so equal sets compare equal. */
+export function openPreviewIds(paths: readonly string[]): string[] {
+  const ids = new Set<string>();
+  for (const path of paths) {
+    const id = notePreviewId(path);
+    if (id !== undefined) {
+      ids.add(id);
+    }
+  }
+  return [...ids].sort();
+}
+
 export interface NotePreviewFile {
   text: string;
   /** Moves every time the text changes, so VS Code reloads an open preview. */

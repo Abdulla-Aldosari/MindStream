@@ -9,6 +9,7 @@
 
 import { $, DEFAULT_DESCRIPTION_HEIGHT, modalEl, state } from "./core.js";
 import { renderList } from "./list.js";
+import { markOpenPreviews } from "./card.js";
 import { fillPriorityControl } from "./priorityControl.js";
 import {
   applyFormDirection,
@@ -89,6 +90,11 @@ export function initMessages() {
     if (isWorkPaused() && msg.type !== "state") {
       return;
     }
+    if (msg.type === "notePreviewsOpen") {
+      state.previewOpenIds = Array.isArray(msg.ids) ? msg.ids : [];
+      markOpenPreviews();
+      return;
+    }
     if (msg.type === "openAddNote") {
       requestOpenAdd(msg.link);
       return;
@@ -148,6 +154,7 @@ export function initMessages() {
     state.descriptionHeight = typeof msg.descriptionHeight === "number" ? msg.descriptionHeight : DEFAULT_DESCRIPTION_HEIGHT;
     state.copyIncludeNoteInfo = msg.copyIncludeNoteInfo !== false;
     state.noteFormCloseBehavior = msg.noteFormCloseBehavior === "discard" ? "discard" : "ask";
+    state.previewOpenIds = Array.isArray(msg.notePreviewIds) ? msg.notePreviewIds : [];
     const prevPriorityEditor = state.priority.editor;
     state.priority = ViewOptions.normalizeFeatures(msg.priority);
     renderViewOptions();

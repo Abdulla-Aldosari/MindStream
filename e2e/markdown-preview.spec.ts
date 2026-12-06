@@ -205,3 +205,51 @@ test("the viewer's Open in Markdown preview is disabled without a description, a
   await expect(sidebar.locator("body")).toHaveClass(/work-pause-locked/);
   await expect(tabsOf(session.page, "Full one.md")).toHaveCount(0);
 });
+
+test("a card's View button is marked while its note is open in the preview, and follows the tabs", async ({ launch }) => {
+  const session = await launch({
+    data: buildData([
+      { title: "First long", description: longText },
+      { title: "Second long", description: longText },
+    ]),
+  });
+  const sidebar = await showSidebar(session.page);
+  const viewBtn = (title: string) => sidebar.locator(".card", { hasText: title }).locator(".card-view-btn");
+
+  await expect(viewBtn("First long")).toBeVisible();
+  await expect(viewBtn("First long")).not.toHaveClass(/preview-open/);
+
+  // Open the first, then the second: each button is marked while its own tab is open.
+  await viewBtn("First long").click({ modifiers: ["Control"] });
+  await expect(tabsOf(session.page, "First long.md")).toHaveCount(1);
+  await expect(viewBtn("First long")).toHaveClass(/preview-open/);
+  await expect(viewBtn("First long")).toHaveAttribute("aria-pressed", "true");
+  await expect(viewBtn("Second long")).not.toHaveClass(/preview-open/);
+
+  await viewBtn("Second long").click({ modifiers: ["Control"] });
+  await expect(tabsOf(session.page, "Second long.md")).toHaveCount(1);
+  await expect(viewBtn("Second long")).toHaveClass(/preview-open/);
+  await expect(viewBtn("First long")).toHaveClass(/preview-open/);
+
+  // Closing the second tab clears only its mark.
+  await tabsOf(session.page, "Second long.md").click();
+  await session.page.keyboard.press("Control+W");
+  await expect(tabsOf(session.page, "Second long.md")).toHaveCount(0);
+  await expect(viewBtn("Second long")).not.toHaveClass(/preview-open/);
+  await expect(tabsOf(session.page, "First long.md")).toHaveCount(1);
+  await expect(viewBtn("First long")).toHaveClass(/preview-open/);
+  await expect(viewBtn("Second long")).toHaveAttribute("aria-pressed", "false");
+
+  // The mark survives a redraw of the list (a note changes), and ends with the last tab.
+  await sidebar.locator(".card", { hasText: "Second long" }).dblclick();
+  await sidebar.locator("#view-edit").click();
+  await sidebar.locator("#f-title").fill("Second renamed");
+  await sidebar.locator("#modal-save").click();
+  await expect(viewBtn("Second renamed")).toBeVisible();
+  await expect(viewBtn("First long")).toHaveClass(/preview-open/);
+
+  await tabsOf(session.page, "First long.md").click();
+  await session.page.keyboard.press("Control+W");
+  await expect(tabsOf(session.page, "First long.md")).toHaveCount(0);
+  await expect(viewBtn("First long")).not.toHaveClass(/preview-open/);
+});

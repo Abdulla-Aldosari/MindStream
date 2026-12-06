@@ -853,6 +853,14 @@ body.vscode-high-contrast-light .status.canceled {
   display: inline-block;
 }
 
+/* The note is open in a Markdown preview tab: the button stays visible in its
+   hovered look with a blue icon, like the note form's editor-tab button. */
+.card .card-view-btn.preview-open {
+  display: inline-block;
+  background: var(--vscode-toolbar-hoverBackground);
+  color: var(--vscode-focusBorder);
+}
+
 .archived .card-title {
   opacity: 0.6;
 }

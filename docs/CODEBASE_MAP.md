@@ -1908,6 +1908,15 @@ Save.
 - While the notes are hidden (work paused, data file lock) the files cannot be
   read and `closeAll()` closes their tabs; `openNotePreview` is refused like any
   other message then (not in `ALLOWED_WHILE_PAUSED`).
+- The cards show which notes are open: `NotePreviewEditor.onDidChangeOpen` fires
+  the ids of the notes in a preview tab (`openPreviewIds()`, only when the set
+  changed, from `tabGroups.onDidChangeTabs`), and `SidebarProvider` posts
+  `notePreviewsOpen { ids }`; every `state` message carries `notePreviewIds` too.
+  The webview keeps `state.previewOpenIds`; `card.js` `setPreviewMark()` gives an
+  open note's `.card-view-btn` the `preview-open` class (visible even when the
+  description fits the card, blue icon in its hovered look) and
+  `aria-pressed="true"`, and `markOpenPreviews()` updates the buttons in place
+  without redrawing the list.
 
 ### Settings
 
@@ -1950,7 +1959,8 @@ form's own Save stores the note. The second setting reaches the webview as
   modal `showWarningMessage` ("Save your changes to the note?", Save / Discard,
   Esc = cancel) and `answerCloseNoteForm()` replies `noteCloseAnswer { choice }`
   with `save`, `discard`, or `cancel`. The host never reads or writes a note here.
-- Host → webview: `descriptionEditorOpened` (`text`: the draft's text, which may
+- Host → webview: `notePreviewsOpen` (`ids`: the notes open in a preview tab),
+  `descriptionEditorOpened` (`text`: the draft's text, which may
   be newer than the form's when the tab was already open),
   `descriptionEditorText` (`text`), `descriptionEditorClosed` (`text`), and
   `noteCloseAnswer` (`choice`).

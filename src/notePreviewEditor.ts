@@ -8,7 +8,7 @@
 import * as vscode from "vscode";
 import { MARKDOWN_PREVIEW_VIEW_TYPE } from "./descriptionDraft";
 import { activateTab, tabUri } from "./descriptionEditor";
-import { NOTE_PREVIEW_SCHEME, NotePreviewFiles, notePreviewId, notePreviewPath } from "./notePreview";
+import { NOTE_PREVIEW_SCHEME, NotePreviewFiles, notePreviewId, notePreviewPath, openPreviewIds } from "./notePreview";
 
 /**
  * Shows a stored note's description in VS Code's Markdown preview (Ctrl+Click
@@ -24,9 +24,13 @@ import { NOTE_PREVIEW_SCHEME, NotePreviewFiles, notePreviewId, notePreviewPath }
 export class NotePreviewEditor implements vscode.FileSystemProvider, vscode.Disposable {
   private readonly files: NotePreviewFiles;
   private readonly fileChanges = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
+  private readonly openChanges = new vscode.EventEmitter<string[]>();
   private readonly subscriptions: vscode.Disposable[];
+  private lastOpenKey = "";
 
   readonly onDidChangeFile = this.fileChanges.event;
+  /** Fires with the ids of the notes shown in a preview tab whenever that set changes. */
+  readonly onDidChangeOpen = this.openChanges.event;
 
   /**
    * `description` returns a note's stored description ("" when it has none), or
@@ -38,7 +42,12 @@ export class NotePreviewEditor implements vscode.FileSystemProvider, vscode.Disp
     private readonly available: () => boolean
   ) {
     this.files = new NotePreviewFiles(description);
-    this.subscriptions = [vscode.workspace.registerFileSystemProvider(NOTE_PREVIEW_SCHEME, this, { isCaseSensitive: true, isReadonly: true }), this.fileChanges];
+    this.subscriptions = [
+      vscode.workspace.registerFileSystemProvider(NOTE_PREVIEW_SCHEME, this, { isCaseSensitive: true, isReadonly: true }),
+      vscode.window.tabGroups.onDidChangeTabs(() => this.checkOpen()),
+      this.fileChanges,
+      this.openChanges,
+    ];
     // Tabs restored by a window reload show the current notes, unless they are hidden.
     if (!available()) {
       void this.closeAll();
@@ -54,6 +63,20 @@ export class NotePreviewEditor implements vscode.FileSystemProvider, vscode.Disp
     }
     const uri = vscode.Uri.from({ scheme: NOTE_PREVIEW_SCHEME, path: notePreviewPath(id, title) });
     await vscode.commands.executeCommand("vscode.openWith", uri, MARKDOWN_PREVIEW_VIEW_TYPE, { preview: false });
+  }
+
+  /** The ids of the notes shown in a preview tab right now. */
+  openIds(): string[] {
+    return openPreviewIds(this.tabs().map((tab) => tabUri(tab)?.path ?? ""));
+  }
+
+  private checkOpen(): void {
+    const ids = this.openIds();
+    const key = ids.join("\n");
+    if (key !== this.lastOpenKey) {
+      this.lastOpenKey = key;
+      this.openChanges.fire(ids);
+    }
   }
 
   /** Tells VS Code which open previews show a note whose description changed, so they reload. */

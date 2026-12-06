@@ -91,6 +91,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
     this.descriptionEditor.onDidCloseByUser((text) => {
       void this._view?.webview.postMessage({ type: "descriptionEditorClosed", text });
     });
+    // The cards mark the notes that are open in a preview tab, and follow it as tabs open and close.
+    this.notePreview.onDidChangeOpen((ids) => {
+      void this._view?.webview.postMessage({ type: "notePreviewsOpen", ids });
+    });
   }
 
   resolveWebviewView(webviewView: vscode.WebviewView, _context: vscode.WebviewViewResolveContext, _token: vscode.CancellationToken): void {
@@ -478,6 +482,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
       descriptionHeight: this.uiPrefs.descriptionHeight(),
       copyIncludeNoteInfo: this.getCopyIncludeNoteInfo(),
       noteFormCloseBehavior: this.getFormCloseBehavior(),
+      notePreviewIds: this.notePreview.openIds(),
       priority: {
         ...priorityFeatures(this.getPriorityStyle()),
         levels: PRIORITIES,
