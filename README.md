@@ -40,7 +40,8 @@ _A thought strikes mid-code. One shortcut later, it's a saved note, without ever
 
 - **Your notes, your files.** Everything lives in one JSON file inside your
   project. Commit it to share it with your team, or ignore it to keep it
-  private. No account, no cloud, no telemetry.
+  private ([which to choose](docs/faqs.md#should-i-commit-the-data-file-to-git)).
+  No account, no cloud, no telemetry.
 
 - **Your agent can work with your notes.** Through MCP it can read them and,
   when you ask, add or update them. You decide what it records and how.
@@ -88,6 +89,7 @@ _A thought strikes mid-code. One shortcut later, it's a saved note, without ever
 | [Two Stories](#what-you-can-do-with-it-two-stories)           | A feature plan and a launch, as cards your agent writes |
 | [Priority Levels](#priority-levels)                           | Critical, High, Medium, Low, in the style you choose    |
 | [Description in an Editor Tab](#description-in-an-editor-tab) | Write long descriptions in a full editor                |
+| [Markdown Preview](#markdown-preview)                         | Read a description as a formatted page                  |
 | [Weekly Report](#weekly-report)                               | What you created, finished, and archived this week      |
 | [Note Viewer and Copy](#note-viewer-and-copy)                 | Read a note in full and copy it as Markdown             |
 | [Emoji Picker](#emoji-picker)                                 | Emoji in titles, descriptions, and tasks                |
@@ -165,7 +167,8 @@ Every note has a status, changed with one click on its badge.
 - A plain click moves forward: Pending → In Progress → Completed → Pending. On macOS, use
   `Cmd` instead of `Ctrl`.
 - **Canceled** is never set by accident: only `Ctrl+Shift+Click` moves a note
-  into or out of it.
+  into or out of it. See
+  [How do I mark a note as canceled?](docs/faqs.md#how-do-i-mark-a-note-as-canceled)
 - The MindStream icon in the Activity Bar shows how many notes are **In
   Progress**.
 - **Archive** a note to put it away without changing its status. The
@@ -203,7 +206,8 @@ list, all from the sidebar._
 > [!WARNING]
 > Deleting a category permanently deletes every note in it (you are asked to
 > confirm first). A type can be deleted only when no note uses it and it is not
-> the last type.
+> the last type. See
+> [what happens when you delete a type or a category](docs/faqs.md#what-happens-when-i-delete-a-type-or-a-category).
 
 ## Task Checklists
 
@@ -238,7 +242,8 @@ stopped and what comes next. When you come back, it is the first thing you see.
   note, and save it. The panel is locked and shows only that note until you
   click **Resume work** on it.
 - While work is paused, every change is refused, an AI agent's included, so
-  the project stays exactly as you left it.
+  the project stays exactly as you left it. An agent can never pause or resume
+  work: see [Can an AI agent pause or resume work?](docs/faqs.md#can-an-ai-agent-pause-or-resume-work)
 - The note understands light formatting: `# ` headings, `[ ]` / `[x]`
   checkboxes, `---` dividers, and `` `code` ``. **Preview formatting** shows
   the result before you save, and **Formatting example** shows every pattern.
@@ -277,12 +282,30 @@ model call of its own: the intelligence is whatever model your agent already
 runs. Setup takes one command; see
 [Use MindStream with AI Agents (MCP)](#use-mindstream-with-ai-agents-mcp).
 
+> [!NOTE]
+> An agent can reach your notes only while
+> [`mindstream.mcp.enabled`](docs/settings.md#mcp-server) is on. It is on by
+> default; if you turned it off, no agent can connect until you turn it back on.
+
 ## What You Can Do with It: Two Stories
 
 A note is not only a line you jot down. It can hold a long, formatted text, a
 checklist, and a link to code, and your agent can write whole sets of them in
 one go. The two stories below follow one made-up project, Tablo, a table
 booking app.
+
+> [!TIP]
+> **Notes read like pages.** The Markdown you see in these clips is VS Code's
+> own preview, dressed by
+> [**Markdown Preview GH**](https://marketplace.visualstudio.com/items?itemName=Abdulla-Aldosari.markdown-preview-gh),
+> an extension by the author of MindStream. It gives the preview GitHub's own
+> typography, tables, code blocks, and alert boxes, in light and dark, so a
+> long plan reads the way it will on GitHub. MindStream works the same without
+> it; this just makes the page prettier.
+>
+> Get it from the
+> [Marketplace](https://marketplace.visualstudio.com/items?itemName=Abdulla-Aldosari.markdown-preview-gh)
+> or from [Open VSX](https://open-vsx.org/extension/Abdulla-Aldosari/markdown-preview-gh).
 
 ### 1. Plan a feature as a category of cards
 
@@ -328,6 +351,12 @@ Later, the feature is done and its cards are completed. You ask for the launch.
 Each project phase gets its own category, so the cards you are working on are
 never mixed with the rest. Your agent can change what the sidebar shows, but it
 never opens it for you and never interrupts a form you have open.
+
+> [!NOTE]
+> Both stories need your agent connected to MindStream, which works only while
+> [`mindstream.mcp.enabled`](docs/settings.md#mcp-server) is on (the default).
+> To connect an agent, see
+> [Use MindStream with AI Agents (MCP)](#use-mindstream-with-ai-agents-mcp).
 
 ## Priority Levels
 
@@ -375,11 +404,44 @@ note is stored only when you click **Save** in the form. What closing the tab
 does with your edits is set by
 [Description tab close behavior](docs/settings.md#description-tab-close-behavior).
 
-To read it as a page instead, `Ctrl+Click` the same icon: the description opens
-in VS Code's Markdown preview, beside the editor tab when that one is open, and
-follows your typing. VS Code's **Open as Preview** and **Reopen as source file**
-buttons switch the same tab between the two views; the description stays tied
-to the form until you close its last tab.
+## Markdown Preview
+
+<!-- asset: markdown-preview.gif -->
+
+### Three ways to open a note description in the Markdown preview
+
+![Opening a description in the Markdown preview from a card, from the note viewer, and from the note form](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/markdown-preview.gif)
+
+A description is written in Markdown, so it can hold headings, tables, lists,
+and code. Read it the way it was meant to look: as a formatted page in VS
+Code's own Markdown preview, in a large editor tab. There are three ways in:
+
+- **From a card:** `Ctrl+Click` its eye icon. The icon shows on cards whose
+  description is longer than the card can display.
+- **From the note viewer:** open the options menu (`...`) and choose **Open in
+  Markdown preview**.
+- **From the note form:** `Ctrl+Click` the **Edit in an editor tab** icon next
+  to **Description**. The preview opens beside the editor tab when that one is
+  open, and follows your typing. VS Code's **Open as Preview** and **Reopen as
+  source file** buttons switch the same tab between the two views, and the
+  description stays tied to the form until you close its last tab.
+
+A note opened from a card or from the viewer shows the stored description. The
+page is read-only and stays up to date: when the note changes, the page changes
+with it. While a note is open in the preview, its eye icon stays highlighted, so
+you can see which cards you have already opened; it clears when you close the
+tab. A note without a description has nothing to show: the viewer's menu item
+is disabled, and the form's icon does nothing and says why in its tooltip. If the
+description stays read-only after you switch its tab to the preview, see
+[why the form stays locked while a preview is open](docs/faqs.md#why-is-the-description-still-read-only-after-i-switched-its-tab-to-the-preview).
+
+> [!TIP]
+> The pages in the clip above are drawn by
+> [**Markdown Preview GH**](https://marketplace.visualstudio.com/items?itemName=Abdulla-Aldosari.markdown-preview-gh),
+> which gives VS Code's preview GitHub's look: alerts, task lists, tables, code,
+> and diagrams. Install it from the
+> [Marketplace](https://marketplace.visualstudio.com/items?itemName=Abdulla-Aldosari.markdown-preview-gh)
+> or [Open VSX](https://open-vsx.org/extension/Abdulla-Aldosari/markdown-preview-gh).
 
 ## Weekly Report
 
@@ -440,7 +502,9 @@ projects.
   `.mindstream-notes` in your home folder.
 
 All three are in the **More** (`...`) menu. See the
-[import and export FAQ](docs/faqs.md#import-and-export).
+[import and export FAQ](docs/faqs.md#import-and-export), in particular
+[the difference between Merge and Replace](docs/faqs.md#what-is-the-difference-between-merge-and-replace)
+and [where the backup is made](docs/faqs.md#where-is-the-backup-made-before-an-import).
 
 > [!WARNING]
 > **Replace** removes every current note, type, and category. The backup made
@@ -468,7 +532,11 @@ MindStream treats your notes as something you cannot afford to lose:
 - **Outside changes show up by themselves.** Editing the data file by hand,
   switching branches, or pulling new notes refreshes the panel.
 
-See [what to do when a save is refused](docs/faqs.md#data-safety).
+#### When something goes wrong
+
+- [What to do when a save is refused](docs/faqs.md#data-safety)
+- [What to do when the form says a note was changed elsewhere](docs/faqs.md#the-form-says-the-note-was-changed-elsewhere-what-now)
+- [Whether a crash can corrupt your notes](docs/faqs.md#can-a-crash-corrupt-my-notes)
 
 ## Use MindStream with AI Agents (MCP)
 
@@ -485,13 +553,17 @@ serves that folder's notes on `127.0.0.1`, with nothing to turn on. It adds
 nothing to the status bar while it works; a `$(warning) MCP` item appears only
 when another program holds its port. If you do not use AI agents, turn it off
 with [`mindstream.mcp.enabled`](docs/settings.md#mcp-server): no port is opened
-and nothing is registered with GitHub Copilot, with no reload.
+and nothing is registered with GitHub Copilot, with no reload. The same setting
+is what lets an agent connect: while it is off, no agent can reach your notes,
+and turning it on again brings the server back with no reload.
 
 ### Connect an agent, once
 
 1. Run **`MindStream: Connect an AI agent (MCP)`** (Command Palette or the **More** menu). A panel opens with the list of the agents.
 2. Click your agent. Its page shows how to set it up, the values to copy, and where they go, with a copy button for each one.
 3. Do it once. It is a single global entry named `mindstream`, the same for every project: you never configure a project separately.
+
+The panel shows a status strip, hides the token until you ask, and can be opened from several places: see [Connect an AI agent (the panel)](docs/settings.md#connect-an-ai-agent-the-panel).
 
 | Agent              | What you do                                                                                                    |
 | ------------------ | -------------------------------------------------------------------------------------------------------------- |
@@ -506,13 +578,14 @@ and nothing is registered with GitHub Copilot, with no reload.
 | Google Antigravity | Add the entry inside `mcpServers` of `~/.gemini/config/mcp_config.json`.                                       |
 | Any other agent    | Give your agent the prompt on the page, or enter the address and the `Authorization` header (Streamable HTTP). |
 
-A client that uses a JSON file has two ways on its page: one for a file that is empty or new (the whole text) and one for a file that already has content (only the entry). MindStream never edits another tool'"'"'s file, and never writes the token into a file of your project, because such a file can be committed.
+A client that uses a JSON file has two ways on its page: one for a file that is empty or new (the whole text) and one for a file that already has content (only the entry). MindStream never edits another tool's file, and never writes the token into a file of your project, because such a file can be committed.
 
 > [!NOTE]
-> **The token stays hidden on the page** until you press the eye button, and it is never written to a file. A copy button always copies the current token, so after **Regenerate MCP token** the next copy is the new one. The panel opens even while MindStream is starting or another program holds the port: a strip at the top says which, and the buttons that copy the token wait until it is ready.
+> **The token stays hidden on the page** until you press the eye button, and it is never written to a file. A copy button always copies the current token, so after **Regenerate MCP token** the next copy is the new one. The panel opens even while MindStream is starting or another program holds the port: a strip at the top says which, and the buttons that copy the token wait until it is ready. Why it is hidden: [Why is the token hidden in the panel?](docs/faqs.md#why-is-the-token-hidden-in-the-panel)
 
 > [!NOTE]
-> **Claude Code:** the Claude Code extension for VS Code does not put the `claude` command on your PATH, so the first way needs no terminal: type `/mcp` in the Claude Code chat, add a server, and copy the name, the address, and the header from the page. The command needs the standalone Claude Code CLI.
+> **Claude Code:** the Claude Code extension for VS Code does not put the `claude` command on your PATH, so the first way needs no terminal: type `/mcp` in the Claude Code chat, add a server, and copy the name, the address, and the header from the page. The command needs the standalone Claude Code CLI. The steps, with a picture of the page, are in [How do I connect Claude Code if `claude` is not recognized?](docs/faqs.md#how-do-i-connect-claude-code-if-claude-is-not-recognized)
+
 > [!TIP]
 > Run **`MindStream: Copy agent rules for MCP`** and paste the result into your agent's rules file (for example `AGENTS.md`). It tells the agent how to work with your notes: when something is worth keeping (a problem, a decision, work for later, or a hand-off to a new conversation), the agent suggests a note and you decide.
 
@@ -554,6 +627,8 @@ MindStream runs on the machine of the window, so the agent and the project must 
 - An agent on Windows cannot reach a project inside WSL while a Windows window of the same editor holds its port.
 - An agent on your computer reaching an SSH project may see a different forwarded port.
 - With WSL mirrored networking, Windows and WSL share the port, so the side that does not hold it is not reachable.
+
+If an agent on Windows cannot reach your WSL project, see [how to fix it](docs/faqs.md#an-agent-on-windows-cannot-reach-my-wsl-project).
 
 ### Troubleshooting
 
@@ -630,6 +705,11 @@ Each setting is explained, with examples, in the
 | [`mindstream.noteForm.onCloseWithChanges`](docs/settings.md#note-form-close-behavior)  | `ask`   | Ask, or discard, when closing a changed note form       |
 | [`mindstream.mcp.enabled`](docs/settings.md#mcp-server)                                | `true`  | Run the local MCP server, or turn it off completely     |
 | [`mindstream.mcp.port`](docs/settings.md#mcp-port)                                     | (none)  | The local port AI agents connect to (advanced)          |
+
+Some choices are remembered by VS Code instead of being settings: the emoji
+list, the height of the description field, and the grouping and sorting of the
+**View** menu. See
+[Preferences that are not settings](docs/settings.md#preferences-that-are-not-settings).
 
 ## Data and Storage
 
