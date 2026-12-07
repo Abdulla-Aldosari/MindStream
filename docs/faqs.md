@@ -231,6 +231,16 @@ write it, pause, or resume. Only you resume work.
 Before you choose, MindStream shows how many notes, types, and categories each
 side has, and what Merge would add.
 
+<!-- asset: import-merge-replace-dialog.png -->
+
+![The Import JSON question: the counts of both sides, what Merge would do, and where the backup goes](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/import-merge-replace-dialog.png)
+
+After you choose, a message tells what was done and where the backup is.
+
+<!-- asset: import-merge-result.png -->
+
+![The message after Merge: what was added and updated, which note was kept, and the path of the backup](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/import-merge-result.png)
+
 > [!WARNING]
 > **Replace** removes every current note, type, and category. MindStream backs
 > them up first (see below).
