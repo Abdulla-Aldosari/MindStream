@@ -2,9 +2,9 @@
 
 # MindStream for Visual Studio Code
 
-Capture notes and ideas as they happen, link them to the exact lines of code
-they are about, organize them into your own types and categories, and track
-them from idea to completion, without ever leaving the editor.
+Capture notes and ideas as they happen, optionally link them to the exact lines of code they are about, organize them into your own types and categories, and track them from idea to completion, without ever leaving the editor.
+
+Let your AI agent read your notes through MindStream's built-in MCP server. When you ask, your agent can add, update, and archive notes, and turn a plan into a new category of cards, one for each stage.
 
 <!-- asset: hero-screenshot.gif -->
 
