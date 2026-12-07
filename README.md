@@ -590,11 +590,11 @@ A client that uses a JSON file has two ways on its page: one for a file that is 
 > **Claude Code:** the Claude Code extension for VS Code does not put the `claude` command on your PATH, so the first way needs no terminal: type `/mcp` in the Claude Code chat, add a server, and copy the name, the address, and the header from the page. The command needs the standalone Claude Code CLI. The steps, with a picture of the page, are in [How do I connect Claude Code if `claude` is not recognized?](docs/faqs.md#how-do-i-connect-claude-code-if-claude-is-not-recognized)
 
 > [!TIP]
-> Run **`MindStream: Copy agent rules for MCP`** and paste the result into your agent's rules file (for example `AGENTS.md`). It tells the agent how to work with your notes: when something is worth keeping (a problem, a decision, work for later, or a hand-off to a new conversation), the agent suggests a note and you decide.
+> Run **`MindStream: Copy agent rules for MCP`** and paste the result into your agent's rules file (for example `AGENTS.md`). It tells the agent how to work with your notes: when something is worth keeping (a problem, a decision, work for later, or a hand-off to a new conversation), the agent suggests a note and you decide. To read them first, see [the default rules](docs/mindStreamAgentDefaultRules.md).
 
 ### Tell your agent how you work
 
-The rules are only defaults. You know how you like your notes, so tell your agent, in the same rules file or in the chat:
+The rules are only defaults ([read them here](docs/mindStreamAgentDefaultRules.md)). You know how you like your notes, so tell your agent, in the same rules file or in the chat:
 
 - **When** to suggest a note, and when never to.
 - **Where** it goes: fixed category and type names of your choice (for example plans in one category, hand-offs in another).

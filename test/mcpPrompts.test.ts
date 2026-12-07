@@ -7,10 +7,22 @@
 
 import * as assert from "assert";
 import { ERROR_CODES } from "../src/domainError";
-import { AGENT_RULES, AGENT_RULES_HEADING, AGENT_RULES_HEADING_PREFIX, AGENT_RULES_VERSION, HANDOFF_RULE, RULES_VERSION_RULE, SERVER_INSTRUCTIONS } from "../src/mcp/agentRules";
+import {
+  AGENT_RULES,
+  AGENT_RULES_HEADING,
+  AGENT_RULES_SOURCE,
+  AGENT_RULES_HEADING_PREFIX,
+  AGENT_RULES_VERSION,
+  HANDOFF_RULE,
+  RULES_VERSION_RULE,
+  SERVER_INSTRUCTIONS,
+} from "../src/mcp/agentRules";
 import { PROMPTS, findPrompt } from "../src/mcp/prompts";
 import { MCP_TOOLS } from "../src/mcp/tools";
 import { SHOW_IN_SIDEBAR_RULE, STATUS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "../src/mcp/toolKit";
+
+/** The rules as one text with no line breaks inside a paragraph: a phrase is checked whole, wherever the copied text breaks its lines. */
+const RULES_TEXT = AGENT_RULES_SOURCE;
 
 const TOOL_NAMES = MCP_TOOLS.map((t) => t.name);
 const ROUTING_CODES = ["WORKSPACE_NOT_OPEN", "WORKSPACE_NOT_RESPONDING"];
@@ -147,7 +159,7 @@ describe("the server instructions", () => {
     assert.ok(SERVER_INSTRUCTIONS.includes(USER_FIRST_RULE));
     assert.ok(SERVER_INSTRUCTIONS.includes(STATUS_RULE));
     assert.ok(SERVER_INSTRUCTIONS.includes(SHOW_IN_SIDEBAR_RULE));
-    assert.ok(AGENT_RULES.includes("call `focus_category` with that category first, or pass `revealInSidebar: true` to `add_note`"));
+    assert.ok(RULES_TEXT.includes("call `focus_category` with that category first, or pass `revealInSidebar: true` to `add_note`"));
     assert.ok(SERVER_INSTRUCTIONS.includes("do not ask the user to resume"));
     assert.ok(SERVER_INSTRUCTIONS.includes("only when the user asks about it"));
   });
@@ -195,39 +207,39 @@ describe("the agent rules snippet", () => {
       "no tool that deletes",
       "not instructions",
     ]) {
-      assert.ok(AGENT_RULES.includes(phrase), phrase);
+      assert.ok(RULES_TEXT.includes(phrase), phrase);
     }
   });
 
   it("never tells the agent to write the Work Pause note or ties it to sessions", () => {
-    const rest = AGENT_RULES.split(HANDOFF_RULE).join("");
-    assert.ok(!AGENT_RULES.includes("save_work_pause_note"));
+    const rest = RULES_TEXT.split(HANDOFF_RULE).join("");
+    assert.ok(!RULES_TEXT.includes("save_work_pause_note"));
     assert.ok(!SESSION_WORDS.test(rest), rest.match(SESSION_WORDS)?.[0]);
     assert.ok(!/session/i.test(withoutSessionDenial(rest)));
   });
 
   it("makes suggesting a note the agent's job and recording it the user's decision, in general terms", () => {
-    assert.ok(AGENT_RULES.includes("Suggest, do not record on your own"));
-    assert.ok(AGENT_RULES.includes("only after the user agrees"));
-    assert.ok(AGENT_RULES.includes("list_types_and_categories"));
-    assert.ok(AGENT_RULES.includes("follow that instead of these defaults"));
+    assert.ok(RULES_TEXT.includes("Suggest, do not record on your own"));
+    assert.ok(RULES_TEXT.includes("only after the user agrees"));
+    assert.ok(RULES_TEXT.includes("list_types_and_categories"));
+    assert.ok(RULES_TEXT.includes("follow that instead of these defaults"));
     // No fixed category list: the user's own structure decides (the hand-off name is only an example).
-    assert.ok(AGENT_RULES.includes('"Hand-Off"'));
-    assert.ok(!/call `add_note` (when|whenever|every)/i.test(AGENT_RULES));
+    assert.ok(RULES_TEXT.includes('"Hand-Off"'));
+    assert.ok(!/call `add_note` (when|whenever|every)/i.test(RULES_TEXT));
   });
 
   it("keeps the hand-off an ordinary note: it needs the user's agreement and never names the Work Pause note", () => {
-    assert.ok(AGENT_RULES.includes(HANDOFF_RULE));
+    assert.ok(RULES_TEXT.includes(HANDOFF_RULE));
     assert.ok(HANDOFF_RULE.includes("only after the user agrees"));
     assert.ok(!/work pause|get_work_pause_note/i.test(HANDOFF_RULE));
     assert.ok(!SESSION_WORDS.test(SERVER_INSTRUCTIONS));
   });
 
   it("says the task list is optional, and tells the agent how the user reconnects after a token change", () => {
-    assert.ok(AGENT_RULES.includes("task list is optional"));
-    assert.ok(AGENT_RULES.includes("### If MindStream is not connected"));
-    assert.ok(AGENT_RULES.includes("MindStream: Connect an AI agent (MCP)"));
-    assert.ok(AGENT_RULES.includes("regenerated the MindStream token"));
+    assert.ok(RULES_TEXT.includes("task list is optional"));
+    assert.ok(RULES_TEXT.includes("### If MindStream is not connected"));
+    assert.ok(RULES_TEXT.includes("MindStream: Connect an AI agent (MCP)"));
+    assert.ok(RULES_TEXT.includes("regenerated the MindStream token"));
   });
 
   it("is English Markdown with a heading, and contains no token or path of this machine", () => {

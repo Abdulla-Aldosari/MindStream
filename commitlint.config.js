@@ -78,8 +78,20 @@ const baseScopes = [
   // Tooling and infrastructure
   [
     "tooling",
-    "build, lint, format, TypeScript, test-runner, packaging-ignore, and editor/debugger configuration",
-    ["esbuild.js", "eslint.config.js", "tsconfig.json", "playwright.config.ts", ".mocharc.json", ".prettierrc", ".prettierignore", ".gitignore", ".vscodeignore", ".vscode/"],
+    "build, lint, format, TypeScript, test-runner, packaging-ignore, and editor/debugger configuration, and the maintenance scripts under scripts/ (for example the generator of the agent rules file)",
+    [
+      "esbuild.js",
+      "scripts/",
+      "eslint.config.js",
+      "tsconfig.json",
+      "playwright.config.ts",
+      ".mocharc.json",
+      ".prettierrc",
+      ".prettierignore",
+      ".gitignore",
+      ".vscodeignore",
+      ".vscode/",
+    ],
   ],
   ["ci", "GitHub Actions pipelines for lint, test, audit, and CodeQL, and the Dependabot update schedule", [".github/workflows/", ".github/dependabot.yml"]],
   ["husky", "git hook scripts that run on commit and push", [".husky/"]],

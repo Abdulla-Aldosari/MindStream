@@ -450,6 +450,21 @@ never fight over one: VS Code uses 18741, Cursor 18742, and so on up to
 18798 for other editors. The panel of each editor shows its own address. Add an
 agent once for each editor you want it to reach, with that editor's address.
 
+### What are the MindStream default rules?
+
+They are the text that **MindStream: Copy agent rules for MCP** copies, for you
+to paste into your agent's rules file (for example `AGENTS.md`, `CLAUDE.md`, or
+`.cursor/rules`). They tell the agent how to work with your notes: it suggests a
+note when something is worth keeping, and you decide.
+
+- **They are defaults.** Change them, or add your own instructions, to fit how
+  you work. Your instructions always come first, and the rules say so.
+- **The number in the heading** (`rules v1`) is their version. MindStream cannot
+  change the copy in your file, so when the meaning of the rules changes the
+  number goes up, and your agent tells you once to copy them again.
+- **Read them in full:** [mindStreamAgentDefaultRules.md](mindStreamAgentDefaultRules.md).
+  It is the same text the command copies.
+
 ### Does MindStream call an AI model?
 
 No. It makes no model call and needs no API key. The intelligence is whatever

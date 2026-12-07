@@ -47,11 +47,12 @@ npm install
 
 `npm install` also installs the Git hooks (see [Quality checks](#quality-checks)).
 
-| Command           | What it does                                   |
-| ----------------- | ---------------------------------------------- |
-| `npm run compile` | Builds the extension into `dist/` with esbuild |
-| `npm run watch`   | Rebuilds on every change                       |
-| `npm run package` | Builds and packages a `.vsix` with vsce        |
+| Command              | What it does                                                                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `npm run compile`    | Builds the extension into `dist/` with esbuild                                                                             |
+| `npm run watch`      | Rebuilds on every change                                                                                                   |
+| `npm run package`    | Builds and packages a `.vsix` with vsce                                                                                    |
+| `npm run docs:rules` | Rewrites `docs/mindStreamAgentDefaultRules.md` from the agent rules in `src/mcp/agentRules.ts`; run it after changing them |
 
 Press `F5` in VS Code (**Run Extension (F5)**) to compile and open an
 Extension Development Host window with your build. Open a folder in that window:

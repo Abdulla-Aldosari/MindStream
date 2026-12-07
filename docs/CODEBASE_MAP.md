@@ -297,7 +297,13 @@ src/
   mcp/agentRules.ts       AGENT_RULES: the English Markdown snippet a user copies into the
                          agent's rules file, with an "If MindStream is not connected"
                          section. No token and no address. The command "Copy agent rules
-                         for MCP" and the panel's footer button copy it. General criteria
+                         for MCP" and the panel's footer button copy it. It is
+                         AGENT_RULES_SOURCE (the text built from the rule constants) broken
+                         into lines of at most AGENT_RULES_WIDTH (100) characters by
+                         `wrapRules()` (wrapRules.ts: nothing is split inside backticks or a
+                         link, a list item continues on lines indented by two spaces;
+                         `unwrapRules()` undoes it, so the meaning and the version are
+                         untouched). General criteria
                          only: the agent SUGGESTS a note (a finding, a decision, work for
                          later, a hand-off to a new conversation: `HANDOFF_RULE`), fits it
                          to the user's own types and categories, and calls `add_note` only
@@ -310,6 +316,13 @@ src/
                           number) and in the `agentRulesVersion` field of project_summary. Raise
                           it when the meaning of the rules, a tool name, or a code they mention
                           changes; rewording alone does not.
+  mcp/agentRulesDoc.ts     renderAgentRulesDoc(): the content of
+                           docs/mindStreamAgentDefaultRules.md (a generated-file comment, then
+                           AGENT_RULES). The file is written by `npm run docs:rules`
+                           (scripts/generate-agent-rules.ts, run with ts-node; outside the
+                           bundle and the VSIX), and test/wrapRules.test.ts fails when it
+                           differs from the code. The docs and the README link to that file;
+                           none of them copies the rules.
 
   mcp/editorPort.ts       portForEditor(): the port of each editor from vscode.env.uriScheme,
                          with no setting. A table gives the known editors one port each (VS Code

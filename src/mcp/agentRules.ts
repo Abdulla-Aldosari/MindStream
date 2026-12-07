@@ -6,6 +6,7 @@
  *-------------------------------------------------*/
 
 import { DATA_RULE, SHOW_IN_SIDEBAR_RULE, STATUS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "./toolKit";
+import { wrapRules } from "./wrapRules";
 
 /**
  * The rules snippet a user copies into the rules file of their AI agent. Tools
@@ -49,7 +50,7 @@ export const AGENT_RULES_HEADING_PREFIX = "## MindStream notes (MCP) - rules v";
 /** The heading of the current snippet, such as `## MindStream notes (MCP) - rules v1`. */
 export const AGENT_RULES_HEADING = `${AGENT_RULES_HEADING_PREFIX}${AGENT_RULES_VERSION}`;
 
-export const AGENT_RULES = `${AGENT_RULES_HEADING}
+export const AGENT_RULES_SOURCE = `${AGENT_RULES_HEADING}
 
 MindStream keeps this project's notes: what is pending, what is in progress, and what must be verified by hand. Use its tools instead of keeping that in the chat.
 
@@ -74,6 +75,17 @@ MindStream keeps this project's notes: what is pending, what is in progress, and
 
 If the MindStream tools are missing or every call fails (the client says "Not connected", 401, or Unauthorized), the usual cause is that the user regenerated the MindStream token and your client still sends the old one. There is nothing for you to enable, install, or reload. Tell the user: run "MindStream: Connect an AI agent (MCP)" in VS Code, paste the copied entry over the old MindStream entry of this client, then reconnect the server in the client. If that does not help, a VS Code window with the project folder must be open (MindStream serves a folder only while its window is open).
 `;
+
+/** The longest line of the copied snippet, in characters (a single backticked name or link is never split, so it may run over). */
+export const AGENT_RULES_WIDTH = 100;
+
+/**
+ * The snippet the user copies, and the text of `docs/mindStreamAgentDefaultRules.md`: `AGENT_RULES_SOURCE` broken
+ * into lines of at most `AGENT_RULES_WIDTH` characters, so it reads well in a rules file. A line break inside a
+ * paragraph or list item is a space to every reader, so wrapping never changes the meaning (and never raises
+ * `AGENT_RULES_VERSION`); `unwrapRules(AGENT_RULES)` is `AGENT_RULES_SOURCE`.
+ */
+export const AGENT_RULES = wrapRules(AGENT_RULES_SOURCE, AGENT_RULES_WIDTH);
 
 /**
  * The instructions the server sends when a client connects (MCP

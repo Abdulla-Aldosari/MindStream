@@ -433,6 +433,7 @@
     "test": "npm run compile && mocha",
     "test:e2e": "npm run compile && playwright test",
     "e2e:profile": "ts-node e2e/capture-profile.ts",
+    "docs:rules": "ts-node scripts/generate-agent-rules.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "prettier:check": "prettier --check .",
