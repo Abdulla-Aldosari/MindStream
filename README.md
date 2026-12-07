@@ -484,7 +484,9 @@ In a title, a description, or a task, press `Ctrl+Shift+/` (`Cmd+Shift+/` on
 macOS) to open the emoji picker, or `Ctrl+/` (`Cmd+/`) to insert the emoji you
 used last. The emoji list is yours to edit, and **Restore original emoji list**
 brings back the default. The list and your recent emoji are shared by all your
-projects.
+projects. How to edit the list, what stays fixed, and what Restore does are in
+[How do I add emoji to a note, and how do I change the list?](docs/faqs.md#how-do-i-add-emoji-to-a-note-and-how-do-i-change-the-list)
+and [How do I get the original emoji list back?](docs/faqs.md#how-do-i-get-the-original-emoji-list-back)
 
 ## Export and Import
 

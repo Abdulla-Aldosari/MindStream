@@ -87,6 +87,48 @@ Set [Text direction](settings.md#text-direction) to `rtl` so titles and
 descriptions read right-to-left. The Work Pause note picks its direction by
 itself.
 
+### How do I add emoji to a note, and how do I change the list?
+
+The title, the description, and each task title take emoji. Open the picker with
+`Ctrl+Shift+/` (`Cmd+Shift+/` on macOS) or with the **💡** hint at the bottom of
+the form; `Ctrl+/` (`Cmd+/`) inserts the last emoji you used, with no popup.
+
+The picker has three parts:
+
+- **Recent:** the last 12 emoji you used. It fills by itself and cannot be edited.
+- **Symbols:** a fixed row of plain symbols (`❖ ★ ◆ ▶ ✔ ☑` and others). It is part
+  of MindStream: no edit can remove or change it, and it is never in your list.
+- **The list:** the emoji you choose from. This is the part you manage.
+
+To change the list, click **Edit list** in the picker. The list opens as plain
+text, with a preview below it:
+
+- **Delete** an emoji with the keyboard, as you delete any text.
+- **Add** emoji by typing or pasting them. Text that is not an emoji is left
+  out, and an emoji that is already in the list is refused with a red
+  **Already exists** notice.
+- **Save** keeps your changes; **Cancel** drops them.
+
+![Managing the emoji list: the picker, Edit list, deleting emoji, pasting new
+ones, the Already exists notice, and the saved list in the picker](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/emoji-manage.gif)
+
+The list is yours, not the project's: it is kept by VS Code for your user and is
+the same in every project. It is not in the data file, so it never reaches Git
+and a teammate's list is their own. Changing it does not touch emoji already
+written in your notes.
+
+### How do I get the original emoji list back?
+
+In **Edit list**, click **Restore original emoji list** and confirm.
+
+![The question before the list is restored: it resets the current list and any
+emoji you added will be lost](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/emoji-restore-confirm.png)
+
+> [!WARNING]
+> **Restore** replaces the list at once, and every emoji you added is lost.
+> Only the list is reset: the **Recent** row and the fixed **Symbols** are not
+> touched.
+
 ### How long can a note be?
 
 A title can have up to 300 characters, a description up to 50,000, and a note
