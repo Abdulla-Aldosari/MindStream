@@ -530,7 +530,8 @@ MindStream treats your notes as something you cannot afford to lose:
   the problem is fixed. It never replaces a file it cannot read.
 - **No silent overwrites.** If a note changes elsewhere (another window, a
   `git pull`, an AI agent) while you edit it, the form tells you and keeps what
-  you typed instead of overwriting either version.
+  you typed instead of overwriting either version. See
+  [The form says the note was changed elsewhere](docs/faqs.md#the-form-says-the-note-was-changed-elsewhere-what-now).
 - **Outside changes show up by themselves.** Editing the data file by hand,
   switching branches, or pulling new notes refreshes the panel.
 

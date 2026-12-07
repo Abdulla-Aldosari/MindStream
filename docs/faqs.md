@@ -352,6 +352,10 @@ away or replaced), the sidebar comes back by itself; no reload is needed.
 
 ### The form says the note was changed elsewhere. What now?
 
+<!-- asset: note-changed-elsewhere.png -->
+
+![The note form with the notice that the note was changed elsewhere, and the title typed so far still in its field](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/note-changed-elsewhere.png)
+
 Someone else changed the note after you opened it: another window, a
 `git pull`, or an AI agent. To avoid overwriting their change, **Save** is
 refused, and the form keeps what you typed. Copy what you need, cancel, open the
