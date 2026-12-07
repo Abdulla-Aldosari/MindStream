@@ -1,7 +1,7 @@
 {
   "name": "mindstream-notes",
   "displayName": "MindStream - Notes",
-  "description": "Capture notes and ideas as they happen, organize them into custom types and categories, and track their status.",
+  "description": "Capture notes and ideas as they happen, organize them your way, link a note to its code when it helps, and let your AI agent work with them through a built-in MCP server.",
   "version": "1.0.0",
   "publisher": "Abdulla-Aldosari",
   "icon": "icons/mindstream.png",
@@ -38,7 +38,7 @@
     "vscode-extension"
   ],
   "galleryBanner": {
-    "color": "#121314",
+    "color": "#191919",
     "theme": "dark"
   },
   "private": false,
