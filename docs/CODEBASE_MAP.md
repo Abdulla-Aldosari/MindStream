@@ -366,6 +366,11 @@ src/
                           `mindstream-preview` paths and NotePreviewFiles (text, mtime, change).
   notePreviewEditor.ts    NotePreviewEditor: the `vscode` layer (a read-only
                           FileSystemProvider, tab opening, reload on data change, closeAll()).
+  markdownCheck.ts        Pure, read-only checks of the text a Markdown preview hides or
+                          changes (checkMarkdown, checkInlineText, checkNotes, previewWarning,
+                          describeIssues) and the `markdownCheck.warn` setting name. See "Markdown check".
+  markdownWarning.ts      The `vscode` layer of the check: warnAboutPreview() (the notification
+                          shown when a preview tab opens) and turnMarkdownCheckOff().
   noteFormSettings.ts     Pure values and normalizers of the two close-with-changes settings
                           (`descriptionTab.onClose`, `noteForm.onCloseWithChanges`). See §12.
   sidebarProvider.ts      SidebarProvider (WebviewViewProvider): renders the sidebar
@@ -377,13 +382,17 @@ src/
                          skips posting while hidden, and waits for the view when first used.
   commands.ts             Command handlers (export/import Markdown/JSON, weekly report,
                          requireWorkspace) with an injected CommandsDeps I/O surface.
+                         exportMarkdown asks what to export first. See "Export Markdown".
                          importJson does nothing while the Work Pause lock is on, and
                          rejects a file that is not a MindStream data file (error, no
                          Merge/Replace dialog, nothing changed). See "Import JSON".
-  export.ts               Pure functions: buildMarkdownExport(), buildWeeklyReportText(),
-                         validateImportData() (checks a parsed file has types, categories
-                         and items lists with well-formed entries; one bad entry rejects
-                         the whole file).
+  export.ts               Pure functions: buildMarkdownExport() (takes the notes to write
+                         and writes their text as stored),
+                         buildWeeklyReportText(), validateImportData() (checks a parsed
+                         file has types, categories and items lists with well-formed
+                         entries; one bad entry rejects the whole file).
+  exportSelection.ts      Pure ExportFilter (statuses, type ids, category ids, include
+                         archived) and filterNotes(), used by the Markdown export.
   importMerge.ts          Pure merge of an imported file: planMerge() (returns new data and
                          a MergeSummary, changes neither input), labelKey(),
                          sameNoteContent(), isNewer(). See "Import JSON".
@@ -718,6 +727,87 @@ nothing at all, and its message alone explains it.
 - `validateImportData()` refuses a file with `version > DATA_VERSION` before any
   dialog. An older file (or one without `version`) is accepted and goes through
   `normalizeData()`, like a data file being loaded.
+
+### Export Markdown (`commands.ts`, `export.ts`, `exportSelection.ts`)
+
+`exportMarkdown` is read-only: it never writes the data file, so it needs no
+save guard, and `unlessWorkPaused` still keeps it off while work is paused.
+
+1. No notes at all: an information message, nothing else.
+2. `deps.pickExportScope()` asks **Everything** (every note, archived ones
+   included) or **Custom…**. Cancelling ends the command.
+3. **Custom…** asks, in order, with `deps.pickMany()` (a multi-select
+   `showQuickPick`): the four statuses (all ticked) plus **Include archived
+   notes** (not ticked), then the types, then the categories that the notes use
+   (all ticked). A types or categories list is skipped when the notes use only
+   one. Cancelling any list ends the command. `filterNotes()` applies the
+   answers.
+4. A choice that matches no note shows a message and opens no save dialog.
+5. With `mindstream.markdownCheck.warn` on (`deps.markdownCheckEnabled()`, read
+   when the export runs), `checkNotes()` reads the title, the description, and
+   the task titles of the chosen notes. When a note has a problem, a modal
+   warning (`deps.showWarningMessage`) lists up to five notes with the first
+   problem of each and offers **Export anyway**, **Cancel**, and **Don't show
+   again** (`deps.disableMarkdownCheck()` turns the setting off, then the export
+   goes on). Cancelling or closing the warning ends the command before the save
+   dialog. Nothing is written to the data file, and no text is changed.
+6. The save dialog title reads `MindStream: N notes will be exported`.
+7. `buildMarkdownExport(items, types, categories, { notes })` writes the notes
+   with the title, the description, and the task titles exactly as stored. Before
+   every note except the first it writes three paragraphs that hold only
+   `U+3164`, each between blank lines (a letter, so Markdown keeps it as an
+   empty-looking paragraph that tools do not strip). A blank line always
+   separates the `---` divider from the first one, so it never becomes a
+   heading.
+
+Nothing else in a note's text changes: the type, status, category, and date
+lines are written as they are.
+
+Tests: `test/exportSelection.test.ts`, `test/export.test.ts`,
+`test/commands.test.ts`, `test/markdownCheck.test.ts`, `e2e/markdown-check.spec.ts`.
+
+### Markdown check (`markdownCheck.ts`, `markdownWarning.ts`)
+
+A note is stored and exported exactly as the user wrote it. MindStream never
+changes its text, not when it is saved, not when a preview shows it, and not when
+it is exported. `markdownCheck.ts` (no `vscode`) only reads a text and reports
+what a Markdown preview hides or changes.
+
+- **Rules.** A rule exists only when the preview hides text or changes the
+  structure, the Markdown rules make it certain, and nobody writes it on purpose.
+  `checkMarkdown(text)` returns `{ rule, line, message }` in line order for:
+  `hiddenTag` (a tag whose name is not in `KNOWN_HTML_ELEMENTS`, such as
+  `<type>`), `headingByDivider` (`---` or `===` directly under a paragraph line),
+  `unclosedCodeBlock` (a fence that never closes; reported on the opening line),
+  and `hiddenBackslash` (a backslash before punctuation in a Windows path that
+  starts with `C:\` or `\\server\share`, or one that ends a line while the
+  paragraph goes on; `\\` and a backslash before a letter or digit show as
+  written and are not reported).
+- **What is never read.** Code fences (an unclosed one runs to the end), code
+  spans, indented code, a tag with a backslash, comments, and automatic links.
+  A heading, a list, `&amp;`, `*`, `_`, a broken link, and text that looks like
+  code are left alone because a writer may mean them.
+- **Title and tasks.** `checkInlineText()` reads one line for `hiddenTag` and
+  `hiddenBackslash` only. `checkNotes()` combines the title, the description, and
+  the task titles into `NoteWarning { title, problems }` for the export.
+- **Preview warning.** `NotePreviewEditor.open()` calls its `onOpened` callback
+  after it opens a new preview tab of a note (a tab that is already open is only
+  shown again, with no callback), with the stored description.
+  `DescriptionEditor.open(..., preview)` calls `onPreviewOpened` with the draft's
+  live text when `showPreview()` opens a new preview tab (it resolves `false` when
+  it only shows an open one). Both are wired to `warnAboutPreview()`, which shows
+  a non-blocking warning with a **Don't show again** button built by
+  `previewWarning()` (the first three problems with their line numbers, then
+  `+N more.`). The check runs once at opening, never on a later change.
+- **Setting.** `mindstream.markdownCheck.warn` (boolean, default `true`; only an
+  explicit `false` turns it off, `isMarkdownCheckOn()`) controls the preview
+  warning and the export warning. `turnMarkdownCheckOff()` writes `false` to the
+  Workspace settings when the setting is set there, and to the User settings
+  otherwise.
+- **Agents.** `MARKDOWN_RULE` (`src/mcp/toolKit.ts`) is one sentence in the agent
+  rules and in the server instructions: note text is shown in a Markdown preview,
+  so keep to plain Markdown. MCP tools return no Markdown warnings and do not
+  read the setting.
 
 ### Import JSON (`commands.ts`, `importMerge.ts`, `importBackup.ts`)
 

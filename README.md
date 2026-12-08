@@ -490,8 +490,12 @@ and [How do I get the original emoji list back?](docs/faqs.md#how-do-i-get-the-o
 
 ## Export and Import
 
-- **Export Markdown** writes every note, archived ones included, to a readable
-  Markdown file.
+- **Export Markdown** writes notes to a readable Markdown file. Choose
+  **Everything** (archived notes included), or **Custom…** to pick the statuses,
+  types, and categories. The notes are written exactly as you stored them. If a
+  note has text that a Markdown preview would hide or change, such as `<type>`,
+  a warning lists it before the save dialog, and you choose **Export anyway** or
+  **Cancel** ([`mindstream.markdownCheck.warn`](docs/settings.md#markdown-check)).
 - **Export JSON** saves a full copy of the project's data, ready to import
   elsewhere.
 - **Import JSON** checks that the file really holds MindStream data, shows how
@@ -699,15 +703,16 @@ Open them with **File → Preferences → Settings** and search for `MindStream`
 Each setting is explained, with examples, in the
 [Settings reference](docs/settings.md).
 
-| Setting                                                                                | Default | In short                                                |
-| -------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------- |
-| [`mindstream.ui.direction`](docs/settings.md#text-direction)                           | `ltr`   | Read note titles and descriptions right-to-left         |
-| [`mindstream.copy.includeNoteInfo`](docs/settings.md#copy-note-info)                   | `false` | Add category, type, status, and dates to copied notes   |
-| [`mindstream.priority.style`](docs/settings.md#priority-style)                         | `chip`  | How priority is shown on cards, or `off` to turn it off |
-| [`mindstream.descriptionTab.onClose`](docs/settings.md#description-tab-close-behavior) | `keep`  | What closing the description tab does with your edits   |
-| [`mindstream.noteForm.onCloseWithChanges`](docs/settings.md#note-form-close-behavior)  | `ask`   | Ask, or discard, when closing a changed note form       |
-| [`mindstream.mcp.enabled`](docs/settings.md#mcp-server)                                | `true`  | Run the local MCP server, or turn it off completely     |
-| [`mindstream.mcp.port`](docs/settings.md#mcp-port)                                     | (none)  | The local port AI agents connect to (advanced)          |
+| Setting                                                                                | Default | In short                                                                      |
+| -------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------- |
+| [`mindstream.ui.direction`](docs/settings.md#text-direction)                           | `ltr`   | Read note titles and descriptions right-to-left                               |
+| [`mindstream.copy.includeNoteInfo`](docs/settings.md#copy-note-info)                   | `false` | Add category, type, status, and dates to copied notes                         |
+| [`mindstream.markdownCheck.warn`](docs/settings.md#markdown-check)                     | `true`  | Warn about text a Markdown preview hides, in the preview and before an export |
+| [`mindstream.priority.style`](docs/settings.md#priority-style)                         | `chip`  | How priority is shown on cards, or `off` to turn it off                       |
+| [`mindstream.descriptionTab.onClose`](docs/settings.md#description-tab-close-behavior) | `keep`  | What closing the description tab does with your edits                         |
+| [`mindstream.noteForm.onCloseWithChanges`](docs/settings.md#note-form-close-behavior)  | `ask`   | Ask, or discard, when closing a changed note form                             |
+| [`mindstream.mcp.enabled`](docs/settings.md#mcp-server)                                | `true`  | Run the local MCP server, or turn it off completely                           |
+| [`mindstream.mcp.port`](docs/settings.md#mcp-port)                                     | (none)  | The local port AI agents connect to (advanced)                                |
 
 Some choices are remembered by VS Code instead of being settings: the emoji
 list, the height of the description field, and the grouping and sorting of the

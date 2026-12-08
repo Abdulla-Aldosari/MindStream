@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { DATA_VERSION, STATUS_LABEL } from "./models";
+import { DATA_VERSION, MindStreamItem, STATUS_LABEL } from "./models";
 import { ItemsStore } from "./itemsStore";
 import { TypesRegistry } from "./typesRegistry";
 import { CategoriesRegistry } from "./categoriesRegistry";
@@ -13,11 +13,34 @@ import { formatDate, WeeklyReportData } from "./report";
 
 export { STATUS_LABEL };
 
-/** Builds the Markdown export content (a list of lines) for all notes. */
-export function buildMarkdownExport(items: ItemsStore, types: TypesRegistry, categories: CategoriesRegistry): string[] {
-  const all = items.list(true);
+/**
+ * U+3164 (Hangul Filler) is a letter, not white space, so a paragraph made only of it is kept
+ * by every Markdown reader and shows as an empty line. It does not depend on trailing spaces
+ * or on HTML, which tools often strip.
+ */
+const SPACER = "\u3164";
+/** Empty paragraphs written between one note and the next. */
+const SPACER_PARAGRAPHS = 3;
+
+/** What to include in the Markdown export; with no options every note is exported as it is stored. */
+export interface MarkdownExportOptions {
+  /** The notes to write, in order. Defaults to every note, archived ones included. */
+  notes?: readonly MindStreamItem[];
+}
+
+/**
+ * Builds the Markdown export content (a list of lines) for the chosen notes, all of them by default.
+ * The text of a title, a description, or a task is written exactly as it is stored: it is never changed.
+ */
+export function buildMarkdownExport(items: ItemsStore, types: TypesRegistry, categories: CategoriesRegistry, options: MarkdownExportOptions = {}): string[] {
+  const all = options.notes ?? items.list(true);
   const lines: string[] = ["# MindStream Notes", ""];
-  for (const it of all) {
+  for (const [index, it] of all.entries()) {
+    if (index > 0) {
+      for (let n = 0; n < SPACER_PARAGRAPHS; n += 1) {
+        lines.push(SPACER, "");
+      }
+    }
     lines.push(`## [${types.label(it.typeId)}] ${it.title}`);
     lines.push(`- Status: ${STATUS_LABEL[it.status]}`);
     lines.push(`- Category: ${categories.label(it.categoryId)}`);

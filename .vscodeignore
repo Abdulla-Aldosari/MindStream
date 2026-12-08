@@ -1,9 +1,9 @@
-.cline/
 .github/
 .husky/
 .devdeck/
 .vsenv/
 .vscode/
+.cline/
 docs/
 src/
 media/

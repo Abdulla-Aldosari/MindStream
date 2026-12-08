@@ -14,7 +14,20 @@ import { ItemsStore } from "../src/itemsStore";
 import { TypesRegistry } from "../src/typesRegistry";
 import { CategoriesRegistry } from "../src/categoriesRegistry";
 import { GENERAL_CATEGORY_ID } from "../src/models";
-import { CommandsDeps, UriLike, exportJson, exportMarkdown, exportWeeklyReport, importJson, requireWorkspace } from "../src/commands";
+import { DONT_SHOW_AGAIN } from "../src/markdownCheck";
+import {
+  CommandsDeps,
+  EXPORT_ANYWAY,
+  ExportScope,
+  INCLUDE_ARCHIVED_CHOICE,
+  PickChoice,
+  UriLike,
+  exportJson,
+  exportMarkdown,
+  exportWeeklyReport,
+  importJson,
+  requireWorkspace,
+} from "../src/commands";
 import { BLOCKED, InMemoryStorage } from "./helpers";
 
 class FakeDeps implements CommandsDeps {
@@ -28,22 +41,66 @@ class FakeDeps implements CommandsDeps {
   executed: string[] = [];
   warningMessages: string[] = [];
   lastDefaultUri: UriLike | undefined;
+  lastSaveTitle: string | undefined;
+  saveDialogs = 0;
+  /** What the user answers to "Everything / Custom". */
+  scope: ExportScope | undefined = "everything";
+  /** One answer per multi-select list, in the order they are asked; `null` means the user cancelled that list. */
+  manyAnswers: (string[] | null)[] = [];
+  /** The lists that were shown. */
+  manyShown: { title: string; choices: PickChoice[] }[] = [];
+  /** The value of `mindstream.markdownCheck.warn`. */
+  markdownCheck = true;
+  /** How many times the user pressed "Don't show again" (the setting was turned off). */
+  markdownCheckTurnedOff = 0;
+  /** The warning messages shown with their buttons, in order. */
+  warnings: { message: string; modal: boolean | undefined; buttons: string[] }[] = [];
 
   joinPath(basePath: string, fileName: string): UriLike {
     return { fsPath: path.join(basePath, fileName) };
   }
 
-  async showSaveDialog(defaultUri: UriLike | undefined): Promise<UriLike | undefined> {
+  async showSaveDialog(defaultUri: UriLike | undefined, _filters?: Record<string, string[]>, title?: string): Promise<UriLike | undefined> {
     this.lastDefaultUri = defaultUri;
+    this.lastSaveTitle = title;
+    this.saveDialogs += 1;
     return this.saveUri;
+  }
+
+  async pickExportScope(): Promise<ExportScope | undefined> {
+    return this.scope;
+  }
+
+  async pickMany(title: string, choices: PickChoice[]): Promise<string[] | undefined> {
+    this.manyShown.push({ title, choices });
+    const answer = this.manyAnswers.shift();
+    if (answer === null) {
+      return undefined;
+    }
+    return answer ?? choices.filter((c) => c.picked).map((c) => c.id);
+  }
+
+  markdownCheckEnabled(): boolean {
+    return this.markdownCheck;
+  }
+
+  async disableMarkdownCheck(): Promise<void> {
+    this.markdownCheckTurnedOff += 1;
+    this.markdownCheck = false;
+  }
+
+  /** The lists shown before the save dialog (the statuses, types, and categories). */
+  selectionLists(): { title: string; choices: PickChoice[] }[] {
+    return this.manyShown;
   }
 
   async showOpenDialog(): Promise<UriLike[] | undefined> {
     return this.openUris;
   }
 
-  async showWarningMessage(message: string): Promise<string | undefined> {
+  async showWarningMessage(message: string, options?: { modal: boolean }, ...buttons: string[]): Promise<string | undefined> {
     this.warningMessages.push(message);
+    this.warnings.push({ message, modal: options?.modal, buttons });
     return this.warningResult;
   }
 
@@ -119,6 +176,281 @@ describe("exportMarkdown", () => {
     const content = fs.readFileSync(deps.saveUri.fsPath, "utf8");
     assert.ok(content.includes("## [Bug] Fix crash"));
     assert.ok(deps.infos.some((m) => m.includes("1 note(s)")));
+  });
+
+  describe("what to export", () => {
+    /** Two types and two categories, with a note of each combination and one archived note. */
+    function populated() {
+      const storage = new InMemoryStorage(createEmptyData());
+      const items = new ItemsStore(storage);
+      const types = new TypesRegistry(storage);
+      const categories = new CategoriesRegistry(storage);
+      const bug = types.add("Bug").id;
+      const idea = types.add("Idea").id;
+      const work = categories.add("Work").id;
+      items.create({ typeId: bug, title: "Alpha", categoryId: GENERAL_CATEGORY_ID });
+      items.create({ typeId: idea, title: "Beta", categoryId: work });
+      const c = items.create({ typeId: bug, title: "Gamma", categoryId: work });
+      items.changeStatus(c.id, "completed");
+      const d = items.create({ typeId: idea, title: "Delta", categoryId: GENERAL_CATEGORY_ID });
+      items.setArchived(d.id, true);
+      return { items, types, categories, ids: { bug, idea, work } };
+    }
+
+    function exported(deps: FakeDeps): string {
+      return fs.readFileSync(deps.saveUri!.fsPath, "utf8");
+    }
+
+    it("asks nothing more for Everything and exports every note, archived ones included", async () => {
+      const deps = new FakeDeps();
+      const { items, types, categories } = populated();
+      deps.saveUri = { fsPath: tmpFile("all.md") };
+      await exportMarkdown(deps, items, types, categories);
+      const text = exported(deps);
+      for (const title of ["Alpha", "Beta", "Gamma", "Delta"]) {
+        assert.ok(text.includes(`] ${title}`), title);
+      }
+      assert.strictEqual(deps.selectionLists().length, 0);
+      assert.strictEqual(deps.lastSaveTitle, "MindStream: 4 notes will be exported");
+      assert.ok(deps.infos.some((m) => m.includes("4 note(s)")));
+    });
+
+    it("lists every status ticked and the archived choice unticked, then leaves archived notes out", async () => {
+      const deps = new FakeDeps();
+      const { items, types, categories } = populated();
+      deps.scope = "custom";
+      deps.saveUri = { fsPath: tmpFile("custom.md") };
+      await exportMarkdown(deps, items, types, categories);
+
+      const lists = deps.selectionLists();
+      assert.deepStrictEqual(
+        lists[0].choices.map((c) => [c.id, c.picked]),
+        [
+          ["pending", true],
+          ["in-progress", true],
+          ["completed", true],
+          ["canceled", true],
+          [INCLUDE_ARCHIVED_CHOICE, false],
+        ]
+      );
+      assert.deepStrictEqual(
+        lists[1].choices.map((c) => [c.label, c.picked]),
+        [
+          ["Bug", true],
+          ["Idea", true],
+        ]
+      );
+      assert.deepStrictEqual(
+        lists[2].choices.map((c) => [c.label, c.picked]),
+        [
+          ["General", true],
+          ["Work", true],
+        ]
+      );
+      assert.ok(!exported(deps).includes("] Delta"));
+      assert.strictEqual(deps.lastSaveTitle, "MindStream: 3 notes will be exported");
+      assert.ok(deps.infos.some((m) => m.includes("3 note(s)")));
+    });
+
+    it("includes archived notes when that choice is ticked", async () => {
+      const deps = new FakeDeps();
+      const { items, types, categories } = populated();
+      deps.scope = "custom";
+      deps.manyAnswers = [["pending", "in-progress", "completed", "canceled", INCLUDE_ARCHIVED_CHOICE]];
+      deps.saveUri = { fsPath: tmpFile("archived.md") };
+      await exportMarkdown(deps, items, types, categories);
+      assert.ok(exported(deps).includes("] Delta"));
+    });
+
+    it("filters by status, type, and category together", async () => {
+      const deps = new FakeDeps();
+      const { items, types, categories, ids } = populated();
+      deps.scope = "custom";
+      deps.manyAnswers = [["pending"], [ids.idea], [ids.work]];
+      deps.saveUri = { fsPath: tmpFile("combo.md") };
+      await exportMarkdown(deps, items, types, categories);
+      const text = exported(deps);
+      assert.ok(text.includes("] Beta"));
+      for (const other of ["Alpha", "Gamma", "Delta"]) {
+        assert.ok(!text.includes(`] ${other}`), other);
+      }
+    });
+
+    it("skips the type and category lists when the notes use only one of each", async () => {
+      const storage = new InMemoryStorage(createEmptyData());
+      const items = new ItemsStore(storage);
+      const types = new TypesRegistry(storage);
+      const categories = new CategoriesRegistry(storage);
+      const typeId = types.add("Bug").id;
+      types.add("Unused");
+      items.create({ typeId, title: "Only", categoryId: GENERAL_CATEGORY_ID });
+      const deps = new FakeDeps();
+      deps.scope = "custom";
+      deps.saveUri = { fsPath: tmpFile("one.md") };
+      await exportMarkdown(deps, items, types, categories);
+      assert.strictEqual(deps.selectionLists().length, 1);
+      assert.ok(exported(deps).includes("] Only"));
+    });
+
+    it("writes nothing and opens no save dialog when the choice matches no note", async () => {
+      const deps = new FakeDeps();
+      const { items, types, categories } = populated();
+      deps.scope = "custom";
+      deps.manyAnswers = [[]];
+      deps.saveUri = { fsPath: tmpFile("none.md") };
+      await exportMarkdown(deps, items, types, categories);
+      assert.strictEqual(deps.saveDialogs, 0);
+      assert.ok(!fs.existsSync(deps.saveUri.fsPath));
+      assert.ok(deps.infos.some((m) => m.includes("No notes match your choice")));
+    });
+
+    it("writes nothing when the user cancels at any step", async () => {
+      const cases: { name: string; scope: ExportScope | undefined; answers: (ids: { bug: string; idea: string }) => (string[] | null)[] }[] = [
+        { name: "scope", scope: undefined, answers: () => [] },
+        { name: "statuses", scope: "custom", answers: () => [null] },
+        { name: "types", scope: "custom", answers: () => [["pending"], null] },
+        { name: "categories", scope: "custom", answers: (ids) => [["pending"], [ids.bug, ids.idea], null] },
+      ];
+      for (const c of cases) {
+        const deps = new FakeDeps();
+        const { items, types, categories, ids } = populated();
+        deps.scope = c.scope;
+        deps.manyAnswers = c.answers(ids);
+        deps.saveUri = { fsPath: tmpFile("cancelled.md") };
+        await exportMarkdown(deps, items, types, categories);
+        assert.strictEqual(deps.saveDialogs, 0, c.name);
+        assert.ok(!fs.existsSync(deps.saveUri.fsPath), c.name);
+        assert.strictEqual(deps.infos.length, 0, c.name);
+      }
+    });
+
+    it("writes nothing when the user closes the save dialog", async () => {
+      const deps = new FakeDeps();
+      const { items, types, categories } = populated();
+      await exportMarkdown(deps, items, types, categories);
+      assert.strictEqual(deps.saveDialogs, 1);
+      assert.strictEqual(deps.infos.length, 0);
+    });
+  });
+
+  describe("the Markdown warning", () => {
+    const PROBLEM = "Shape <type>(<scope>)\nthen text\n---";
+
+    function withNotes(...notes: { title: string; description?: string; tasks?: { title: string; completed: boolean }[] }[]) {
+      const storage = new InMemoryStorage(createEmptyData());
+      const items = new ItemsStore(storage);
+      const types = new TypesRegistry(storage);
+      const categories = new CategoriesRegistry(storage);
+      const typeId = types.add("Idea").id;
+      for (const note of notes) {
+        items.create({ typeId, ...note });
+      }
+      return { storage, items, types, categories };
+    }
+
+    function fresh(): FakeDeps {
+      const deps = new FakeDeps();
+      deps.saveUri = { fsPath: tmpFile("warned.md") };
+      return deps;
+    }
+
+    it("asks nothing when no note has a problem, and exports", async () => {
+      const deps = fresh();
+      const { items, types, categories } = withNotes({ title: "Clean", description: "plain text\n\n---\n\nmore" });
+      await exportMarkdown(deps, items, types, categories);
+      assert.strictEqual(deps.warnings.length, 0);
+      assert.ok(fs.existsSync(deps.saveUri!.fsPath));
+    });
+
+    it("warns before the save dialog with a modal that names the notes and the first problem of each", async () => {
+      const deps = fresh();
+      deps.warningResult = EXPORT_ANYWAY;
+      const { items, types, categories } = withNotes({ title: "Has problems", description: PROBLEM }, { title: "Clean" });
+      await exportMarkdown(deps, items, types, categories);
+      assert.strictEqual(deps.warnings.length, 1);
+      const [warning] = deps.warnings;
+      assert.strictEqual(warning.modal, true);
+      assert.deepStrictEqual(warning.buttons, [EXPORT_ANYWAY, DONT_SHOW_AGAIN]);
+      assert.ok(warning.message.startsWith("1 note has Markdown that a preview hides or changes. They are exported as they are written."));
+      assert.ok(warning.message.includes("- Has problems: description, line 1: <type> is hidden (+1 more)"), warning.message);
+      assert.ok(!warning.message.includes("Clean"));
+      assert.strictEqual(deps.saveDialogs, 1);
+    });
+
+    it("exports the text exactly as it is stored when the user chooses Export anyway", async () => {
+      const deps = fresh();
+      deps.warningResult = EXPORT_ANYWAY;
+      const { items, types, categories } = withNotes({ title: "Has problems", description: PROBLEM });
+      await exportMarkdown(deps, items, types, categories);
+      assert.ok(fs.readFileSync(deps.saveUri!.fsPath, "utf8").includes(`\n${PROBLEM}\n`));
+      assert.strictEqual(deps.markdownCheckTurnedOff, 0);
+    });
+
+    it("writes nothing and opens no save dialog when the user cancels or dismisses the warning", async () => {
+      for (const answer of [undefined, "Cancel"]) {
+        const deps = fresh();
+        deps.warningResult = answer;
+        const { items, types, categories } = withNotes({ title: "Has problems", description: PROBLEM });
+        await exportMarkdown(deps, items, types, categories);
+        assert.strictEqual(deps.saveDialogs, 0, String(answer));
+        assert.ok(!fs.existsSync(deps.saveUri!.fsPath), String(answer));
+        assert.strictEqual(deps.infos.length, 0, String(answer));
+        assert.strictEqual(deps.markdownCheckTurnedOff, 0, String(answer));
+      }
+    });
+
+    it("turns the setting off and exports when the user chooses Don't show again", async () => {
+      const deps = fresh();
+      deps.warningResult = DONT_SHOW_AGAIN;
+      const { items, types, categories } = withNotes({ title: "Has problems", description: PROBLEM });
+      await exportMarkdown(deps, items, types, categories);
+      assert.strictEqual(deps.markdownCheckTurnedOff, 1);
+      assert.strictEqual(deps.markdownCheck, false);
+      assert.strictEqual(deps.saveDialogs, 1);
+      assert.ok(fs.existsSync(deps.saveUri!.fsPath));
+    });
+
+    it("does not warn, and exports, while the setting is off", async () => {
+      const deps = fresh();
+      deps.markdownCheck = false;
+      const { items, types, categories } = withNotes({ title: "Has problems", description: PROBLEM });
+      await exportMarkdown(deps, items, types, categories);
+      assert.strictEqual(deps.warnings.length, 0);
+      assert.ok(fs.existsSync(deps.saveUri!.fsPath));
+    });
+
+    it("reads the title and the task titles too, and counts the notes beyond the first five", async () => {
+      const deps = fresh();
+      deps.warningResult = EXPORT_ANYWAY;
+      const notes = Array.from({ length: 7 }, (_, n) => ({ title: `Note <a${n}>`, tasks: [{ title: "Open C:\\a\\(b)", completed: false }] }));
+      const { items, types, categories } = withNotes(...notes);
+      await exportMarkdown(deps, items, types, categories);
+      const message = deps.warnings[0].message;
+      assert.ok(message.startsWith("7 notes have Markdown"));
+      assert.ok(message.includes("title: <a0> is hidden (+1 more)"), message);
+      assert.strictEqual(message.split("\n").filter((l) => l.startsWith("- ")).length, 6);
+      assert.ok(message.endsWith("- and 2 more"));
+    });
+
+    it("checks only the notes that are exported", async () => {
+      const deps = fresh();
+      deps.scope = "custom";
+      const { items, types, categories } = withNotes({ title: "Has problems", description: PROBLEM }, { title: "Clean" });
+      items.changeStatus(items.list(true)[0].id, "completed");
+      deps.manyAnswers = [["pending"]];
+      await exportMarkdown(deps, items, types, categories);
+      assert.strictEqual(deps.warnings.length, 0);
+      assert.ok(fs.readFileSync(deps.saveUri!.fsPath, "utf8").includes("] Clean"));
+    });
+
+    it("changes no note: the data is the same after a warned export", async () => {
+      const deps = fresh();
+      deps.warningResult = EXPORT_ANYWAY;
+      const { storage, items, types, categories } = withNotes({ title: "Has problems", description: PROBLEM });
+      const before = JSON.stringify(storage.getData());
+      await exportMarkdown(deps, items, types, categories);
+      assert.strictEqual(JSON.stringify(storage.getData()), before);
+    });
   });
 });
 

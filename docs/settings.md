@@ -23,6 +23,7 @@ Changes take effect at once; the panel does not need to be reopened.
 | ---------------------------------------------------------------------- | ------- | ------------------ |
 | [`mindstream.ui.direction`](#text-direction)                           | `ltr`   | User and Workspace |
 | [`mindstream.copy.includeNoteInfo`](#copy-note-info)                   | `false` | User and Workspace |
+| [`mindstream.markdownCheck.warn`](#markdown-check)                     | `true`  | User and Workspace |
 | [`mindstream.priority.style`](#priority-style)                         | `chip`  | User and Workspace |
 | [`mindstream.descriptionTab.onClose`](#description-tab-close-behavior) | `keep`  | User and Workspace |
 | [`mindstream.noteForm.onCloseWithChanges`](#note-form-close-behavior)  | `ask`   | User and Workspace |
@@ -71,6 +72,56 @@ clipboard.
 ```json
 {
   "mindstream.copy.includeNoteInfo": true
+}
+```
+
+## Markdown check
+
+`mindstream.markdownCheck.warn` · `boolean` · default `true`
+
+Whether MindStream warns about text that a Markdown preview hides or changes. A
+note is stored exactly as you write it, and MindStream never changes it: the
+warning only tells you where the problem is, and you decide what to do.
+
+| Value   | MindStream                                                                                 |
+| ------- | ------------------------------------------------------------------------------------------ |
+| `true`  | Warns when you open a note in the Markdown preview, and before **Export Markdown** writes. |
+| `false` | Never warns. Notes open in the preview and export as they are.                             |
+
+What it looks for (each one is certain, so a note you wrote on purpose is not
+flagged):
+
+- **A tag that is not an HTML element**, such as `<type>`. A preview takes it
+  for an HTML tag it does not know and hides it. Put it between backticks:
+  `` `<type>` ``.
+- **`---` or `===` right under a line of text.** That line becomes a heading.
+  Leave a blank line before it.
+- **A code block that is never closed.** Everything after it shows as code.
+- **A backslash in a Windows path.** `C:\Users\(old) folder\` loses the
+  backslashes before the bracket, and a path such as `\\server\share` loses one.
+  Put the path between backticks.
+
+Text between backticks and inside a code block is never flagged.
+
+Where the warning shows:
+
+- **A notification** when a note opens in the Markdown preview: from a card's
+  View button (**Ctrl+Click**), from the viewer's options, and from the note
+  form's description editor. It is shown once for each time a preview tab opens,
+  not on every change. It names the first three problems with their line
+  numbers, and has a **Don't show again** button.
+- **A dialog before Export Markdown** (after you choose the notes, before the
+  save dialog) that lists the notes with a problem and the first problem of each.
+  **Export anyway** writes the notes as they are, **Cancel** exports nothing, and
+  **Don't show again** turns this setting off and exports.
+
+**Don't show again** sets `mindstream.markdownCheck.warn` to `false`, in the
+Workspace settings when the setting is set there, and otherwise in your User
+settings.
+
+```json
+{
+  "mindstream.markdownCheck.warn": false
 }
 ```
 

@@ -27,6 +27,8 @@ import { NotesService } from "./notesService";
 import { normalizePriorityStyle } from "./priority";
 import { DescriptionEditor } from "./descriptionEditor";
 import { NotePreviewEditor } from "./notePreviewEditor";
+import { MARKDOWN_CHECK_SETTING, isMarkdownCheckOn } from "./markdownCheck";
+import { turnMarkdownCheckOff, warnAboutPreview } from "./markdownWarning";
 import { WorkPauseDocument } from "./workPauseDocument";
 import { normalizeTabCloseBehavior } from "./noteFormSettings";
 import { WORK_PAUSE_CONTEXT_KEY, guardWhenWorkPaused } from "./workPause";
@@ -210,7 +212,10 @@ export function activate(context: vscode.ExtensionContext): void {
   const unlessPaused = guardWhenWorkPaused(() => workPause.isPaused());
   // Every note command: refused while the data file is locked or work is paused.
   const unlessWorkPaused = <A extends unknown[], R>(handler: (...args: A) => R) => unlessDataFileLocked(unlessPaused(handler));
-  const descriptionEditor = new DescriptionEditor(() => normalizeTabCloseBehavior(vscode.workspace.getConfiguration("mindstream").get<string>("descriptionTab.onClose")));
+  const descriptionEditor = new DescriptionEditor(
+    () => normalizeTabCloseBehavior(vscode.workspace.getConfiguration("mindstream").get<string>("descriptionTab.onClose")),
+    warnAboutPreview
+  );
   context.subscriptions.push(descriptionEditor);
   // A note's description in the Markdown preview: read-only, follows the data, unreadable while the notes are hidden.
   const notePreview = new NotePreviewEditor(
@@ -218,7 +223,8 @@ export function activate(context: vscode.ExtensionContext): void {
       const note = items.get(id);
       return note ? (note.description ?? "") : undefined;
     },
-    () => !workPause.isPaused() && dataFileLock() === undefined
+    () => !workPause.isPaused() && dataFileLock() === undefined,
+    warnAboutPreview
   );
   context.subscriptions.push(notePreview);
   const workPauseDocument = new WorkPauseDocument(() => workPause.get().text);
@@ -398,11 +404,35 @@ function createCommandsDeps(): CommandsDeps {
     joinPath(basePath, fileName) {
       return vscode.Uri.joinPath(vscode.Uri.file(basePath), fileName);
     },
-    async showSaveDialog(defaultUri, filters) {
+    async showSaveDialog(defaultUri, filters, title) {
       return vscode.window.showSaveDialog({
         defaultUri: defaultUri ? vscode.Uri.file(defaultUri.fsPath) : undefined,
         filters,
+        title,
       });
+    },
+    async pickExportScope() {
+      const pick = await vscode.window.showQuickPick(
+        [
+          { label: "Everything", description: "Every note, archived ones included", scope: "everything" as const },
+          { label: "Custom…", description: "Choose the statuses, types, and categories", scope: "custom" as const },
+        ],
+        { title: "Export Markdown", placeHolder: "What do you want to export?" }
+      );
+      return pick?.scope;
+    },
+    async pickMany(title, choices) {
+      const picked = await vscode.window.showQuickPick(
+        choices.map((c) => ({ label: c.label, description: c.description, detail: c.detail, picked: c.picked, id: c.id })),
+        { title, canPickMany: true, placeHolder: "Tick what to export, then press Enter" }
+      );
+      return picked?.map((p) => p.id);
+    },
+    markdownCheckEnabled() {
+      return isMarkdownCheckOn(vscode.workspace.getConfiguration("mindstream").get<unknown>(MARKDOWN_CHECK_SETTING));
+    },
+    async disableMarkdownCheck() {
+      await turnMarkdownCheckOff();
     },
     async showOpenDialog() {
       return vscode.window.showOpenDialog({ canSelectMany: false, openLabel: "Import", filters: { JSON: ["json"] } });

@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { DATA_RULE, SHOW_IN_SIDEBAR_RULE, STATUS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "./toolKit";
+import { DATA_RULE, MARKDOWN_RULE, SHOW_IN_SIDEBAR_RULE, STATUS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "./toolKit";
 import { wrapRules } from "./wrapRules";
 
 /**
@@ -69,6 +69,7 @@ MindStream keeps this project's notes: what is pending, what is in progress, and
 - ${WORK_PAUSE_NOTE_RULE.replace("get_work_pause_note", "`get_work_pause_note`")}
 - There is no tool that deletes a note, a type, or a category, none that writes the Work Pause note, and none that edits a code link. Do not look for a way around it.
 - A note's task list is optional. An empty list says nothing about the work: the plan, steps, or checklist may be written in the description. Read the description before concluding that there is nothing to do.
+- ${MARKDOWN_RULE}
 - ${DATA_RULE}
 
 ### If MindStream is not connected
@@ -105,5 +106,6 @@ export const SERVER_INSTRUCTIONS = [
   "If a write is refused with WORK_PAUSED, do not retry, and do not ask the user to resume so that you can write: only the user resumes work, by their own decision.",
   WORK_PAUSE_NOTE_RULE,
   SHOW_IN_SIDEBAR_RULE,
+  MARKDOWN_RULE,
   DATA_RULE,
 ].join(" ");

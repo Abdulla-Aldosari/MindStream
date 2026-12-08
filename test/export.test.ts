@@ -106,6 +106,85 @@ describe("buildMarkdownExport", () => {
     assert.ok(first > 0);
     assert.strictEqual(lines[first + 1], "- [ ] Tag");
   });
+
+  describe("space between notes", () => {
+    const SPACER = "\u3164";
+
+    function three() {
+      const { items, types, categories } = setup();
+      const typeId = types.add("Bug").id;
+      items.create({ typeId, title: "One" });
+      items.create({ typeId, title: "Two" });
+      items.create({ typeId, title: "Three" });
+      return { items, types, categories };
+    }
+
+    it("writes no space for a single note", () => {
+      const { items, types, categories } = setup();
+      items.create({ typeId: types.add("Bug").id, title: "Only" });
+      assert.ok(!buildMarkdownExport(items, types, categories).join("\n").includes(SPACER));
+    });
+
+    it("writes three empty paragraphs before every note except the first", () => {
+      const { items, types, categories } = three();
+      const lines = buildMarkdownExport(items, types, categories);
+      const titles = lines.map((l, i) => (l.startsWith("## [") ? i : -1)).filter((i) => i >= 0);
+      assert.strictEqual(titles.length, 3);
+      assert.ok(!lines.slice(0, titles[0]).includes(SPACER));
+      for (const at of titles.slice(1)) {
+        assert.deepStrictEqual(lines.slice(at - 6, at), [SPACER, "", SPACER, "", SPACER, ""]);
+      }
+      assert.strictEqual(lines.filter((l) => l === SPACER).length, 6);
+    });
+
+    it("keeps a blank line between the divider and the first space, so it never becomes a heading", () => {
+      const { items, types, categories } = three();
+      const lines = buildMarkdownExport(items, types, categories);
+      const first = lines.indexOf(SPACER);
+      assert.strictEqual(lines[first - 1], "");
+      assert.strictEqual(lines[first - 2], "---");
+    });
+
+    it("writes the space only between the notes it is given", () => {
+      const { items, types, categories } = three();
+      const [a, , c] = items.list(true);
+      const lines = buildMarkdownExport(items, types, categories, { notes: [a, c] });
+      assert.strictEqual(lines.filter((l) => l.startsWith("## [")).length, 2);
+      assert.strictEqual(lines.filter((l) => l === SPACER).length, 3);
+    });
+  });
+
+  it("exports only the notes it is given, in that order", () => {
+    const { items, types, categories } = setup();
+    const typeId = types.add("Bug").id;
+    const a = items.create({ typeId, title: "A" });
+    items.create({ typeId, title: "B" });
+    const c = items.create({ typeId, title: "C" });
+    const text = buildMarkdownExport(items, types, categories, { notes: [c, a] }).join("\n");
+    assert.ok(text.indexOf("] C") < text.indexOf("] A"));
+    assert.ok(!text.includes("] B"));
+  });
+
+  it("writes a description and a task list exactly as stored, even one that starts with a heading or leaves a fence open", () => {
+    const { items, types, categories } = setup();
+    const typeId = types.add("Plan").id;
+    const description = "# Side effects to check:\n\n- one\ntwo\n```\nunclosed";
+    items.create({ typeId, title: "Plan", description, tasks: [{ title: "Step", completed: false }] });
+    const lines = buildMarkdownExport(items, types, categories);
+    assert.ok(lines.includes(description));
+    assert.ok(lines.includes("- [ ] Step"));
+  });
+
+  it("never changes the text of a title, a description, or a task, even when a preview would hide it", () => {
+    const { items, types, categories } = setup();
+    const description = "<type>(<scope>): one\ntwo\ntext\n---\nC:\\Users\\dev\\(old) folder\\";
+    items.create({ typeId: types.add("Idea").id, title: "Format <type>: <subject>", description, tasks: [{ title: "Show <scope>", completed: false }] });
+    const lines = buildMarkdownExport(items, types, categories);
+    assert.ok(lines.includes("## [Idea] Format <type>: <subject>"));
+    assert.ok(lines.includes(description));
+    assert.ok(lines.includes("- [ ] Show <scope>"));
+    assert.ok(!lines.join("\n").includes("<!--"));
+  });
 });
 
 describe("buildWeeklyReportText", () => {

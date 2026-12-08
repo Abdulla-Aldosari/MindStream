@@ -66,7 +66,11 @@ export class DescriptionEditor implements vscode.FileSystemProvider, vscode.Disp
   /** Fires with the final text when the user closes the tab (the draft ends). */
   readonly onDidCloseByUser = this.userClosed.event;
 
-  constructor(private readonly tabCloseBehavior: () => TabCloseBehavior = () => DEFAULT_TAB_CLOSE_BEHAVIOR) {
+  constructor(
+    private readonly tabCloseBehavior: () => TabCloseBehavior = () => DEFAULT_TAB_CLOSE_BEHAVIOR,
+    /** Called with the draft's text when a Markdown preview tab has just been opened for it (not when an open one is shown again). */
+    private readonly onPreviewOpened: (text: string) => void = () => undefined
+  ) {
     this.subscriptions = [
       vscode.workspace.registerFileSystemProvider(DESCRIPTION_SCHEME, this, { isCaseSensitive: true }),
       vscode.workspace.onDidChangeTextDocument((e) => this.handleDocumentChange(e)),
@@ -97,7 +101,9 @@ export class DescriptionEditor implements vscode.FileSystemProvider, vscode.Disp
     const uri = vscode.Uri.from({ scheme: DESCRIPTION_SCHEME, path: info.path });
     try {
       if (preview) {
-        await this.showPreview(uri, info.path);
+        if (await this.showPreview(uri, info.path)) {
+          this.onPreviewOpened(this.draft.liveText() ?? text);
+        }
       } else {
         const doc = await vscode.workspace.openTextDocument(uri);
         await vscode.window.showTextDocument(doc, { preview: false });
@@ -112,16 +118,20 @@ export class DescriptionEditor implements vscode.FileSystemProvider, vscode.Disp
     await this.closeTabs((uri) => uri.path !== info.path);
   }
 
-  /** Shows the open preview tab of the draft, or opens one (beside its text tab when there is one). */
-  private async showPreview(uri: vscode.Uri, path: string): Promise<void> {
+  /**
+   * Shows the open preview tab of the draft, or opens one (beside its text tab when there is one).
+   * Resolves to `true` when a new preview tab was opened, `false` when an open one was shown again.
+   */
+  private async showPreview(uri: vscode.Uri, path: string): Promise<boolean> {
     const draftTabs = allTabs().filter((tab) => showsDraft(tabUri(tab), path));
     const previewTab = draftTabs.find((tab) => tab.input instanceof vscode.TabInputCustom && tab.input.viewType === MARKDOWN_PREVIEW_VIEW_TYPE);
     if (previewTab) {
       await activateTab(previewTab);
-      return;
+      return false;
     }
     const viewColumn = draftTabs.length > 0 ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active;
     await vscode.commands.executeCommand("vscode.openWith", uri, MARKDOWN_PREVIEW_VIEW_TYPE, { viewColumn, preview: false });
+    return true;
   }
 
   /** Ends the draft and closes its tab. The tab is closed without asking to save. */

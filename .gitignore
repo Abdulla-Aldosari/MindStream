@@ -1,9 +1,9 @@
-.cline/
 .vsenv/
 .vscode/mindstream.*
 .vscode/runbox.*
 .vscode/settings.json
 .devdeck/
+.cline/
 node_modules/
 dist/
 *.vsix

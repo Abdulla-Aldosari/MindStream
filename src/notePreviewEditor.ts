@@ -38,10 +38,12 @@ export class NotePreviewEditor implements vscode.FileSystemProvider, vscode.Disp
    * notes are hidden.
    */
   constructor(
-    description: (id: string) => string | undefined,
-    private readonly available: () => boolean
+    private readonly description: (id: string) => string | undefined,
+    private readonly available: () => boolean,
+    /** Called with the description when a preview tab has just been opened for a note (not when its open tab is shown again). */
+    private readonly onOpened: (text: string) => void = () => undefined
   ) {
-    this.files = new NotePreviewFiles(description);
+    this.files = new NotePreviewFiles(this.description);
     this.subscriptions = [
       vscode.workspace.registerFileSystemProvider(NOTE_PREVIEW_SCHEME, this, { isCaseSensitive: true, isReadonly: true }),
       vscode.window.tabGroups.onDidChangeTabs(() => this.checkOpen()),
@@ -63,6 +65,7 @@ export class NotePreviewEditor implements vscode.FileSystemProvider, vscode.Disp
     }
     const uri = vscode.Uri.from({ scheme: NOTE_PREVIEW_SCHEME, path: notePreviewPath(id, title) });
     await vscode.commands.executeCommand("vscode.openWith", uri, MARKDOWN_PREVIEW_VIEW_TYPE, { preview: false });
+    this.onOpened(this.description(id) ?? "");
   }
 
   /** The ids of the notes shown in a preview tab right now. */

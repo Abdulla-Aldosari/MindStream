@@ -12,9 +12,11 @@ import { TypesRegistry } from "./typesRegistry";
 import { CategoriesRegistry } from "./categoriesRegistry";
 import { DATA_FILE_LABEL, IStorage, StorageError, normalizeData } from "./storage";
 import { buildMarkdownExport, buildWeeklyReportText, validateImportData } from "./export";
+import { filterNotes } from "./exportSelection";
+import { DONT_SHOW_AGAIN, checkNotes } from "./markdownCheck";
 import { MergeSummary, planMerge } from "./importMerge";
 import { createImportBackup, removeImportBackup } from "./importBackup";
-import { MindStreamData } from "./models";
+import { MINDSTREAM_STATUSES, MindStreamData, MindStreamItem, MindStreamStatus, STATUS_LABEL } from "./models";
 import { buildWeeklyReport } from "./report";
 
 /** Minimal stand-in for `vscode.Uri` so command logic stays free of the `vscode` module. */
@@ -28,7 +30,15 @@ export interface CommandsDeps {
   /** Folder that receives the backup made before an import (`~/.mindstream-notes`). */
   readonly importBackupDir: string;
   joinPath(basePath: string, fileName: string): UriLike;
-  showSaveDialog(defaultUri: UriLike | undefined, filters: Record<string, string[]>): Promise<UriLike | undefined>;
+  showSaveDialog(defaultUri: UriLike | undefined, filters: Record<string, string[]>, title?: string): Promise<UriLike | undefined>;
+  /** Asks whether to export every note or to choose what to export; `undefined` when the user cancels. */
+  pickExportScope(): Promise<ExportScope | undefined>;
+  /** A multi-select list; resolves to the ids of the ticked choices, or `undefined` when the user cancels. */
+  pickMany(title: string, choices: PickChoice[]): Promise<string[] | undefined>;
+  /** The value of `mindstream.markdownCheck.warn`, read at the moment of the export. */
+  markdownCheckEnabled(): boolean;
+  /** Turns `mindstream.markdownCheck.warn` off (the "Don't show again" button of the warning). */
+  disableMarkdownCheck(): Promise<void>;
   showOpenDialog(): Promise<UriLike[] | undefined>;
   showWarningMessage(message: string, options: { modal: boolean } | undefined, ...items: string[]): Promise<string | undefined>;
   showInformationMessage(message: string): Promise<unknown>;
@@ -36,9 +46,31 @@ export interface CommandsDeps {
   executeCommand(command: string): Promise<unknown>;
 }
 
-async function saveDialog(deps: CommandsDeps, fileName: string, filters: Record<string, string[]>): Promise<UriLike | undefined> {
+/** Export every note as it is stored, or let the user choose which notes to export. */
+export type ExportScope = "everything" | "custom";
+
+/** One choice of a multi-select list. */
+export interface PickChoice {
+  id: string;
+  label: string;
+  picked: boolean;
+  /** Short text after the label, on the same line. */
+  description?: string;
+  /** A line of its own under the label, for the explanation. */
+  detail?: string;
+}
+
+/** The id of the "Include archived notes" choice in the status list. */
+export const INCLUDE_ARCHIVED_CHOICE = "archived";
+
+/** The buttons of the warning shown before a Markdown export that has problems. */
+export const EXPORT_ANYWAY = "Export anyway";
+/** The most notes the warning names; the rest are counted. */
+const MAX_WARNED_NOTES = 5;
+
+async function saveDialog(deps: CommandsDeps, fileName: string, filters: Record<string, string[]>, title?: string): Promise<UriLike | undefined> {
   const defaultUri = deps.workspacePath ? deps.joinPath(deps.workspacePath, fileName) : undefined;
-  return deps.showSaveDialog(defaultUri, filters);
+  return deps.showSaveDialog(defaultUri, filters, title);
 }
 
 export async function requireWorkspace(deps: CommandsDeps): Promise<void> {
@@ -48,19 +80,109 @@ export async function requireWorkspace(deps: CommandsDeps): Promise<void> {
   }
 }
 
+/**
+ * Exports notes to a Markdown file. The user first picks "Everything" (every note, archived ones
+ * included) or "Custom", which asks for the statuses (and whether to include archived notes), then the
+ * types and the categories that the notes use. With `mindstream.markdownCheck.warn` on, a warning lists
+ * the notes whose text a Markdown preview hides or changes; the user exports anyway or cancels. The text
+ * of a note is never changed. Cancelling any step, or a choice that matches no note, writes nothing. The
+ * count of notes shows in the title of the save dialog.
+ */
 export async function exportMarkdown(deps: CommandsDeps, items: ItemsStore, types: TypesRegistry, categories: CategoriesRegistry): Promise<void> {
   const all = items.list(true);
   if (all.length === 0) {
     await deps.showInformationMessage("MindStream: There are no notes to export.");
     return;
   }
-  const lines = buildMarkdownExport(items, types, categories);
-  const uri = await saveDialog(deps, "mindstream-notes.md", { Markdown: ["md"] });
+  const scope = await deps.pickExportScope();
+  if (!scope) {
+    return;
+  }
+  let chosen: readonly MindStreamItem[] = all;
+  if (scope === "custom") {
+    const picked = await pickNotes(deps, all, types, categories);
+    if (!picked) {
+      return;
+    }
+    chosen = picked;
+  }
+  if (chosen.length === 0) {
+    await deps.showInformationMessage("MindStream: No notes match your choice, so nothing was exported.");
+    return;
+  }
+  if (deps.markdownCheckEnabled() && !(await confirmMarkdownProblems(deps, chosen))) {
+    return;
+  }
+  const lines = buildMarkdownExport(items, types, categories, { notes: chosen });
+  const uri = await saveDialog(deps, "mindstream-notes.md", { Markdown: ["md"] }, `MindStream: ${count(chosen.length, "note", "notes")} will be exported`);
   if (!uri) {
     return;
   }
   fs.writeFileSync(uri.fsPath, lines.join("\n"), "utf8");
-  await deps.showInformationMessage(`MindStream: Exported ${all.length} note(s) to Markdown.`);
+  await deps.showInformationMessage(`MindStream: Exported ${chosen.length} note(s) to Markdown.`);
+}
+
+/**
+ * Warns, before the save dialog, about notes whose text a Markdown preview hides or changes. The notes are
+ * written as they are either way: the user decides. Resolves to `false` when the user cancels the export.
+ * "Don't show again" turns the setting off and exports.
+ */
+async function confirmMarkdownProblems(deps: CommandsDeps, chosen: readonly MindStreamItem[]): Promise<boolean> {
+  const warnings = checkNotes(chosen);
+  if (warnings.length === 0) {
+    return true;
+  }
+  const shown = warnings.slice(0, MAX_WARNED_NOTES).map((w) => `- ${w.title}: ${w.problems[0]}${w.problems.length > 1 ? ` (+${w.problems.length - 1} more)` : ""}`);
+  if (warnings.length > MAX_WARNED_NOTES) {
+    shown.push(`- and ${warnings.length - MAX_WARNED_NOTES} more`);
+  }
+  const message = [`${count(warnings.length, "note has", "notes have")} Markdown that a preview hides or changes. They are exported as they are written.`, "", ...shown].join("\n");
+  const choice = await deps.showWarningMessage(message, { modal: true }, EXPORT_ANYWAY, DONT_SHOW_AGAIN);
+  if (choice === DONT_SHOW_AGAIN) {
+    await deps.disableMarkdownCheck();
+    return true;
+  }
+  return choice === EXPORT_ANYWAY;
+}
+
+/** The "Custom" steps of the Markdown export; `undefined` when the user cancels one of them. */
+async function pickNotes(deps: CommandsDeps, all: readonly MindStreamItem[], types: TypesRegistry, categories: CategoriesRegistry): Promise<MindStreamItem[] | undefined> {
+  const statusChoices: PickChoice[] = [
+    ...MINDSTREAM_STATUSES.map((status) => ({ id: status, label: STATUS_LABEL[status], picked: true })),
+    { id: INCLUDE_ARCHIVED_CHOICE, label: "Include archived notes", picked: false, description: "Archived notes are left out unless this is ticked" },
+  ];
+  const statusIds = await deps.pickMany("Export Markdown: which statuses?", statusChoices);
+  if (!statusIds) {
+    return undefined;
+  }
+  let typeIds: string[] | undefined;
+  const usedTypes = types.list().filter((t) => all.some((n) => n.typeId === t.id));
+  if (usedTypes.length > 1) {
+    typeIds = await deps.pickMany(
+      "Export Markdown: which types?",
+      usedTypes.map((t) => ({ id: t.id, label: t.label, picked: true }))
+    );
+    if (!typeIds) {
+      return undefined;
+    }
+  }
+  let categoryIds: string[] | undefined;
+  const usedCategories = categories.list().filter((c) => all.some((n) => n.categoryId === c.id));
+  if (usedCategories.length > 1) {
+    categoryIds = await deps.pickMany(
+      "Export Markdown: which categories?",
+      usedCategories.map((c) => ({ id: c.id, label: c.label, picked: true }))
+    );
+    if (!categoryIds) {
+      return undefined;
+    }
+  }
+  return filterNotes(all, {
+    statuses: statusIds.filter((id): id is MindStreamStatus => (MINDSTREAM_STATUSES as readonly string[]).includes(id)),
+    typeIds,
+    categoryIds,
+    includeArchived: statusIds.includes(INCLUDE_ARCHIVED_CHOICE),
+  });
 }
 
 export async function exportJson(deps: CommandsDeps, storage: IStorage): Promise<void> {

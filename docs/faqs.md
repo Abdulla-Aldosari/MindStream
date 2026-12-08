@@ -299,8 +299,55 @@ JSON**. Any other JSON file is refused with the reason, and nothing is changed.
 
 ### What is in the Markdown export?
 
-Every note, archived ones included: its type, title, status, category, dates,
-description, and tasks. The Work Pause note is not exported.
+**Export Markdown** first asks what to export:
+
+- **Everything:** every note, archived ones included.
+- **Custom…:** you tick the statuses (and **Include archived notes**, which is
+  not ticked at first), then the types, then the categories. A list is skipped
+  when your notes use only one type or one category.
+
+The title of the save dialog tells how many notes will be exported. If your
+choice matches no note, nothing is exported. Closing any of the steps exports
+nothing.
+
+The notes are written exactly as you stored them: MindStream never changes the
+text of a note, in the file or anywhere else. If a note has text that a Markdown
+preview would hide or change, a warning lists those notes before the save
+dialog (see [the warning](#why-does-a-warning-say-my-note-has-markdown-a-preview-hides)),
+and you choose **Export anyway** or **Cancel**.
+
+Each note has its type, title, status, category, dates, description, and tasks.
+The Work Pause note is not exported. Between one note and the next there is some
+empty space, so the notes are easy to tell apart in a Markdown preview.
+
+### Why does a warning say my note has Markdown a preview hides?
+
+When you open a note in the Markdown preview (a card's View button with
+**Ctrl+Click**, the viewer's options, or the note form's description editor), or
+before **Export Markdown**, MindStream looks for text that a Markdown preview
+hides or changes. It warns only when it is certain:
+
+- **A tag that is not an HTML element**, such as `<type>`: the preview hides it,
+  so `<type>: <subject>` shows as `:`. Put it between backticks.
+- **`---` or `===` right under a line of text:** that line becomes a heading.
+  Leave a blank line before it.
+- **A code block that is never closed:** everything after it shows as code.
+- **A backslash in a Windows path**, as in `C:\Users\(old) folder\`: the
+  backslashes before a bracket or other punctuation disappear. Put the path
+  between backticks.
+
+MindStream does not change your note, and the warning is only about the text:
+you decide whether to fix it. Text between backticks and inside a code block is
+never flagged. The notification shows once each time a preview tab opens and has
+a **Don't show again** button; to turn the warning off for good, set
+[`mindstream.markdownCheck.warn`](settings.md#markdown-check) to `false`.
+
+### Why do the lines of a description run together in the Markdown preview?
+
+In Markdown, one line break inside a paragraph is read as a space, so lines you
+wrote one under the other join into a single line. MindStream shows your text as
+it is stored and does not change it. To keep a line break in a preview, end the
+line with two spaces or leave a blank line between the lines.
 
 ## Data safety
 

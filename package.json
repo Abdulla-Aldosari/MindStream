@@ -361,6 +361,11 @@
           "default": false,
           "description": "Include the note info section (category, type, status, and timestamps) when copying a note's content from the viewer."
         },
+        "mindstream.markdownCheck.warn": {
+          "type": "boolean",
+          "default": true,
+          "description": "Warn when a note has text that a Markdown preview hides or changes (a tag such as <type>, a line of text above ---, a code block that is never closed, or a backslash that disappears in a Windows path). The warning shows when you open a note in the Markdown preview and before Export Markdown. MindStream never changes the text of a note: it only tells you where the problem is."
+        },
         "mindstream.priority.style": {
           "type": "string",
           "enum": [

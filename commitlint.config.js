@@ -18,23 +18,29 @@ const baseScopes = [
   ],
   [
     "commands",
-    "command handler logic for export, import (merge planning by name, conflict choices, the backup before an import), weekly report, and workspace requirement checks",
-    ["src/commands.ts", "src/importMerge.ts", "src/importBackup.ts"],
+    "the command handlers and their dialog flow: the steps of Export Markdown and Export JSON, the Import JSON dialog, the weekly report command, and the open-a-folder prompt",
+    ["src/commands.ts"],
   ],
   [
     "sidebar",
-    "sidebar webview host: message handling, data mutations, confirm dialogs, view provider rendering, state posting, activity-bar badge, the description editor tab, a note's read-only Markdown preview, the close-with-changes settings",
-    [
-      "src/sidebarController.ts",
-      "src/sidebarProvider.ts",
-      "src/descriptionDraft.ts",
-      "src/descriptionEditor.ts",
-      "src/notePreview.ts",
-      "src/notePreviewEditor.ts",
-      "src/noteFormSettings.ts",
-    ],
+    "sidebar webview host: message handling, data mutations, confirm dialogs, view provider rendering, state posting, activity-bar badge, and the close-with-changes settings of the note form and the description tab",
+    ["src/sidebarController.ts", "src/sidebarProvider.ts", "src/noteFormSettings.ts"],
   ],
-  ["webview", "sidebar webview UI scripts and styles: note cards, modals, custom dropdowns, tooltips, emoji picker, view options, icon classes", ["media/"]],
+  [
+    "description-tab",
+    "editing a note's description in a VS Code editor tab: the draft rules and the virtual mindstream-desc file that only feeds the note form",
+    ["src/descriptionDraft.ts", "src/descriptionEditor.ts"],
+  ],
+  [
+    "preview",
+    "a stored note's read-only Markdown preview: the virtual mindstream-preview files, opening and reusing the tab, and reloading it when the note changes",
+    ["src/notePreview.ts", "src/notePreviewEditor.ts"],
+  ],
+  [
+    "webview",
+    "sidebar webview UI scripts and styles: note cards, modals, custom dropdowns, tooltips, emoji picker, view options, icon classes (the MCP connect page under media/mcpConnect.* belongs to mcp)",
+    ["media/"],
+  ],
 
   // Data and domain logic
   [
@@ -53,7 +59,22 @@ const baseScopes = [
     ["src/linkResolver.ts", "src/linkTracker.ts", "src/linkIntegration.ts"],
   ],
   ["models", "core data types, status enum, shared constants, and id/timestamp helpers", ["src/models.ts", "src/util.ts"]],
-  ["report", "weekly report computation, Markdown/text export, and the check that an imported file is MindStream data", ["src/report.ts", "src/export.ts"]],
+  [
+    "export",
+    "what the exported files contain: the Markdown notes file and its spacing, the choice of which notes to export, the weekly report text, and the check that a file to import is MindStream data",
+    ["src/export.ts", "src/exportSelection.ts"],
+  ],
+  [
+    "import",
+    "Import JSON data rules: the merge plan (matching types and categories by name, keeping the newer note) and the backup written before an import",
+    ["src/importMerge.ts", "src/importBackup.ts"],
+  ],
+  ["report", "the weekly report numbers: notes created, completed, in progress, and archived this week", ["src/report.ts"]],
+  [
+    "markdown-check",
+    "the read-only check of text a Markdown preview hides or changes, and its warnings when a preview opens and before Export Markdown (the markdownCheck.warn setting)",
+    ["src/markdownCheck.ts", "src/markdownWarning.ts"],
+  ],
   ["priority", "note priority levels and the priority.style setting", ["src/priority.ts"]],
   ["emoji", "global emoji palette and recent-emoji tracking", ["src/emojiRegistry.ts"]],
   ["uiPrefs", "global per-user UI preferences such as note-editor description height", ["src/uiPrefs.ts"]],
