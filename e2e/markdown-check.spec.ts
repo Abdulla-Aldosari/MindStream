@@ -69,7 +69,7 @@ test("showing an open preview again does not warn a second time, and opening it 
 });
 
 test("a note without a problem opens in the preview with no warning", async ({ launch }) => {
-  const description = `# Heading\n\nSome \`<type>\` in code\n\n---\n\nC:\\Users\\dev\\Plain\\\n${filler}`;
+  const description = `# Heading\n\nSome \`<type>\` in code\n\n---\n\nC:\\Users\\dev\\Plain\n${filler}`;
   const session = await launch({ data: buildData([{ title: "Clean one", description }]) });
   const sidebar = await showSidebar(session.page);
 
