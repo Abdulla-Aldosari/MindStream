@@ -111,6 +111,11 @@ Where the warning shows:
   form's description editor. It is shown once for each time a preview tab opens,
   not on every change. It names the first three problems with their line
   numbers, and has a **Don't show again** button.
+
+  <!-- asset: markdown-check.png -->
+
+  ![The warning of a note that has an unknown tag, a line above ---, and a backslash in a path](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/markdown-check.png)
+
 - **A dialog before Export Markdown** (after you choose the notes, before the
   save dialog) that lists the notes with a problem and the first problem of each.
   **Export anyway** writes the notes as they are, **Cancel** exports nothing, and
@@ -138,6 +143,10 @@ lines run together.
 | ------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `true`  | Every line stays on its own line, as in the note form.                                                                   |
 | `false` | The lines run together, as in any Markdown file (VS Code's `markdown.preview.breaks` decides, and it is off by default). |
+
+<!-- asset: preview-line-breaks.gif -->
+
+![The Markdown preview of a note with every line on its own line, then with the lines run together](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/preview-line-breaks.gif)
 
 - It applies to the preview of a note only: from a card's View button
   (**Ctrl+Click**), from the viewer's options, and from the note form's
