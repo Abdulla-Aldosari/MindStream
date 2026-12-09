@@ -435,7 +435,14 @@ is disabled, and the form's icon does nothing and says why in its tooltip.
 
 Each line of a note stays on its own line in the preview, as in the note form, while
 other Markdown files keep VS Code's rule
-([Preview line breaks](docs/settings.md#preview-line-breaks)). If the
+([Preview line breaks](docs/settings.md#preview-line-breaks)).
+
+When a note has text that a preview hides or changes, such as `<type>`, opening
+it in the preview shows a warning with the line numbers; MindStream never changes
+the note
+([Markdown check](docs/settings.md#markdown-check)).
+
+If the
 description stays read-only after you switch its tab to the preview, see
 [why the form stays locked while a preview is open](docs/faqs.md#why-is-the-description-still-read-only-after-i-switched-its-tab-to-the-preview).
 
