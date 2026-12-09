@@ -431,7 +431,11 @@ page is read-only and stays up to date: when the note changes, the page changes
 with it. While a note is open in the preview, its eye icon stays highlighted, so
 you can see which cards you have already opened; it clears when you close the
 tab. A note without a description has nothing to show: the viewer's menu item
-is disabled, and the form's icon does nothing and says why in its tooltip. If the
+is disabled, and the form's icon does nothing and says why in its tooltip.
+
+Each line of a note stays on its own line in the preview, as in the note form, while
+other Markdown files keep VS Code's rule
+([Preview line breaks](docs/settings.md#preview-line-breaks)). If the
 description stays read-only after you switch its tab to the preview, see
 [why the form stays locked while a preview is open](docs/faqs.md#why-is-the-description-still-read-only-after-i-switched-its-tab-to-the-preview).
 
@@ -708,6 +712,7 @@ Each setting is explained, with examples, in the
 | [`mindstream.ui.direction`](docs/settings.md#text-direction)                           | `ltr`   | Read note titles and descriptions right-to-left                               |
 | [`mindstream.copy.includeNoteInfo`](docs/settings.md#copy-note-info)                   | `false` | Add category, type, status, and dates to copied notes                         |
 | [`mindstream.markdownCheck.warn`](docs/settings.md#markdown-check)                     | `true`  | Warn about text a Markdown preview hides, in the preview and before an export |
+| [`mindstream.markdownPreview.lineBreaks`](docs/settings.md#preview-line-breaks)        | `true`  | Keep each line of a note on its own line in the Markdown preview              |
 | [`mindstream.priority.style`](docs/settings.md#priority-style)                         | `chip`  | How priority is shown on cards, or `off` to turn it off                       |
 | [`mindstream.descriptionTab.onClose`](docs/settings.md#description-tab-close-behavior) | `keep`  | What closing the description tab does with your edits                         |
 | [`mindstream.noteForm.onCloseWithChanges`](docs/settings.md#note-form-close-behavior)  | `ask`   | Ask, or discard, when closing a changed note form                             |

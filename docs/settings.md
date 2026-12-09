@@ -24,6 +24,7 @@ Changes take effect at once; the panel does not need to be reopened.
 | [`mindstream.ui.direction`](#text-direction)                           | `ltr`   | User and Workspace |
 | [`mindstream.copy.includeNoteInfo`](#copy-note-info)                   | `false` | User and Workspace |
 | [`mindstream.markdownCheck.warn`](#markdown-check)                     | `true`  | User and Workspace |
+| [`mindstream.markdownPreview.lineBreaks`](#preview-line-breaks)        | `true`  | User and Workspace |
 | [`mindstream.priority.style`](#priority-style)                         | `chip`  | User and Workspace |
 | [`mindstream.descriptionTab.onClose`](#description-tab-close-behavior) | `keep`  | User and Workspace |
 | [`mindstream.noteForm.onCloseWithChanges`](#note-form-close-behavior)  | `ask`   | User and Workspace |
@@ -122,6 +123,34 @@ settings.
 ```json
 {
   "mindstream.markdownCheck.warn": false
+}
+```
+
+## Preview line breaks
+
+`mindstream.markdownPreview.lineBreaks` · `boolean` · default `true`
+
+How the Markdown preview of a note shows lines written one under the other. In
+Markdown, a single line break inside a paragraph is read as a space, so those
+lines run together.
+
+| Value   | In the Markdown preview of a note                                                                                        |
+| ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `true`  | Every line stays on its own line, as in the note form.                                                                   |
+| `false` | The lines run together, as in any Markdown file (VS Code's `markdown.preview.breaks` decides, and it is off by default). |
+
+- It applies to the preview of a note only: from a card's View button
+  (**Ctrl+Click**), from the viewer's options, and from the note form's
+  description editor. Every other Markdown file keeps VS Code's own rule.
+- It changes how the preview draws the note, never the note: the stored text,
+  **Copy content**, and **Export Markdown** are exactly what you wrote. In
+  another Markdown reader those lines still run together; end a line with two
+  spaces, or leave a blank line, to keep it apart there too.
+- A preview that is open redraws as soon as the setting changes.
+
+```json
+{
+  "mindstream.markdownPreview.lineBreaks": false
 }
 ```
 

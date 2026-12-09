@@ -345,9 +345,15 @@ a **Don't show again** button; to turn the warning off for good, set
 ### Why do the lines of a description run together in the Markdown preview?
 
 In Markdown, one line break inside a paragraph is read as a space, so lines you
-wrote one under the other join into a single line. MindStream shows your text as
-it is stored and does not change it. To keep a line break in a preview, end the
-line with two spaces or leave a blank line between the lines.
+wrote one under the other join into a single line. The preview of a note keeps
+each line on its own line by default; if yours run together, the setting
+[`mindstream.markdownPreview.lineBreaks`](settings.md#preview-line-breaks) is
+`false`. It only changes how the preview of a note draws it: your note is not
+changed, and other Markdown files keep VS Code's own rule.
+
+An exported or copied note is your text as written, so in another Markdown
+reader those lines still join. To keep a line break everywhere, end the line
+with two spaces or leave a blank line between the lines.
 
 ## Data safety
 

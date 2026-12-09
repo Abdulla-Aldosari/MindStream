@@ -366,6 +366,9 @@ src/
                           `mindstream-preview` paths and NotePreviewFiles (text, mtime, change).
   notePreviewEditor.ts    NotePreviewEditor: the `vscode` layer (a read-only
                           FileSystemProvider, tab opening, reload on data change, closeAll()).
+  previewLineBreaks.ts    Pure markdown-it plugin (addNoteLineBreaks) that shows every line break
+                          of a note's preview as <br>, only for the `mindstream-preview` and
+                          `mindstream-desc` schemes. See "Line breaks in a note's preview" (§12).
   markdownCheck.ts        Pure, read-only checks of the text a Markdown preview hides or
                           changes (checkMarkdown, checkInlineText, checkNotes, previewWarning,
                           describeIssues) and the `markdownCheck.warn` setting name. See "Markdown check".
@@ -2020,6 +2023,31 @@ Save.
   description fits the card, blue icon in its hovered look) and
   `aria-pressed="true"`, and `markOpenPreviews()` updates the buttons in place
   without redrawing the list.
+
+### Line breaks in a note's preview
+
+- `package.json` contributes `"markdown.markdownItPlugins": true`, so VS Code's
+  Markdown extension activates MindStream and calls `extendMarkdownIt(md)` from
+  the object `activate()` returns. Every return path of `activate()` (no folder,
+  no storage, the normal one) returns `markdownExports`.
+- `addNoteLineBreaks(md, enabled)` (`src/previewLineBreaks.ts`, no `vscode`)
+  wraps markdown-it's `softbreak` render rule: it writes `<br>` (`<br />` with
+  `xhtmlOut`) when `enabled()` is true and `env.currentDocument.scheme` is
+  `mindstream-preview` or `mindstream-desc` (`rendersNote()`); otherwise it runs
+  the rule that was there before (or writes `"\n"` when there was none). Other
+  Markdown files keep `markdown.preview.breaks`.
+- `enabled` reads `mindstream.markdownPreview.lineBreaks` (boolean, default
+  `true`; only an explicit `false` turns it off, `isPreviewLineBreaksOn()`) at
+  every render. VS Code caches tokens, not HTML, so the render rule always runs.
+  A change of the setting runs `markdown.preview.refresh` (its failure is
+  ignored: the built-in extension may be disabled), and open previews redraw.
+- Only the preview's HTML changes: the stored text, Copy content, and Export
+  Markdown are the note as written.
+- `env.currentDocument` is not a documented API of VS Code's Markdown
+  extension. If it disappears, `rendersNote()` is false and the preview simply
+  follows `markdown.preview.breaks`. Another plugin that replaces `softbreak`
+  after this one, without calling the previous rule, wins over it.
+- Tests: `test/previewLineBreaks.test.ts` (a fake `md`), `e2e/preview-line-breaks.spec.ts`.
 
 ### Settings
 

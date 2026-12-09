@@ -33,8 +33,8 @@ const baseScopes = [
   ],
   [
     "preview",
-    "a stored note's read-only Markdown preview: the virtual mindstream-preview files, opening and reusing the tab, and reloading it when the note changes",
-    ["src/notePreview.ts", "src/notePreviewEditor.ts"],
+    "a note in the Markdown preview: the read-only virtual mindstream-preview files, opening and reusing the tab, reloading it when the note changes, and the markdown-it plugin that shows every line break of a note (the markdownPreview.lineBreaks setting)",
+    ["src/notePreview.ts", "src/notePreviewEditor.ts", "src/previewLineBreaks.ts"],
   ],
   [
     "webview",

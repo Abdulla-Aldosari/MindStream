@@ -79,6 +79,7 @@
         "label": "MindStream"
       }
     ],
+    "markdown.markdownItPlugins": true,
     "commands": [
       {
         "command": "mindstream.mcp.connect",
@@ -365,6 +366,11 @@
           "type": "boolean",
           "default": true,
           "description": "Warn when a note has text that a Markdown preview hides or changes (a tag such as <type>, a line of text above ---, a code block that is never closed, or a backslash that disappears in a Windows path). The warning shows when you open a note in the Markdown preview and before Export Markdown. MindStream never changes the text of a note: it only tells you where the problem is."
+        },
+        "mindstream.markdownPreview.lineBreaks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show every line break of a note's description in the Markdown preview, so lines written one under the other stay on their own lines. It applies only to MindStream notes (opened from a card, the note viewer, or the note form), never to other Markdown files, and it never changes the text of the note. Turn it off to let VS Code's markdown.preview.breaks setting decide, as for any Markdown file."
         },
         "mindstream.priority.style": {
           "type": "string",

@@ -29,6 +29,7 @@ import { DescriptionEditor } from "./descriptionEditor";
 import { NotePreviewEditor } from "./notePreviewEditor";
 import { MARKDOWN_CHECK_SETTING, isMarkdownCheckOn } from "./markdownCheck";
 import { turnMarkdownCheckOff, warnAboutPreview } from "./markdownWarning";
+import { MarkdownItLike, PREVIEW_LINE_BREAKS_SETTING, addNoteLineBreaks, isPreviewLineBreaksOn } from "./previewLineBreaks";
 import { WorkPauseDocument } from "./workPauseDocument";
 import { normalizeTabCloseBehavior } from "./noteFormSettings";
 import { WORK_PAUSE_CONTEXT_KEY, guardWhenWorkPaused } from "./workPause";
@@ -122,11 +123,35 @@ class NoWorkspaceProvider implements vscode.WebviewViewProvider {
   }
 }
 
-export function activate(context: vscode.ExtensionContext): void {
+/** What `activate()` returns: VS Code's Markdown extension reads `extendMarkdownIt` (`markdown.markdownItPlugins` in package.json). */
+export interface MindStreamExports {
+  extendMarkdownIt<T extends MarkdownItLike>(md: T): T;
+}
+
+/** The setting `mindstream.markdownPreview.lineBreaks`, read at every render of a preview. */
+function previewLineBreaksOn(): boolean {
+  return isPreviewLineBreaksOn(vscode.workspace.getConfiguration("mindstream").get<unknown>(PREVIEW_LINE_BREAKS_SETTING));
+}
+
+const markdownExports: MindStreamExports = {
+  extendMarkdownIt: (md) => addNoteLineBreaks(md, previewLineBreaksOn),
+};
+
+export function activate(context: vscode.ExtensionContext): MindStreamExports {
   // Created once per extension lifetime. Pass it as a
   // constructor argument (dependency injection) to any class that needs to log.
   const outputChannel = vscode.window.createOutputChannel("MindStream");
   context.subscriptions.push(outputChannel);
+
+  // The plugin reads the setting at each render, so open previews only need to redraw.
+  // The built-in Markdown extension may be disabled: then there is nothing to redraw.
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration(`mindstream.${PREVIEW_LINE_BREAKS_SETTING}`)) {
+        void Promise.resolve(vscode.commands.executeCommand("markdown.preview.refresh")).catch(() => undefined);
+      }
+    })
+  );
 
   const deps = createCommandsDeps();
 
@@ -157,12 +182,12 @@ export function activate(context: vscode.ExtensionContext): void {
         await vscode.commands.executeCommand("workbench.view.extension.mindstream");
       })
     );
-    return;
+    return markdownExports;
   }
 
   const storage = createWorkspaceStorage(folder);
   if (!storage) {
-    return;
+    return markdownExports;
   }
   const types = new TypesRegistry(storage);
   const items = new ItemsStore(storage);
@@ -387,6 +412,7 @@ export function activate(context: vscode.ExtensionContext): void {
       await vscode.commands.executeCommand("workbench.view.extension.mindstream");
     })
   );
+  return markdownExports;
 }
 
 /** Stops both MCP servers and removes this window's registry entry, so another window can take the fixed port at once. */
