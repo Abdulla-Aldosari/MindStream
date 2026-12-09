@@ -12,7 +12,7 @@ import { connectionOf, freePort, openConnectPanel, readClipboard, waitForMcp } f
 
 test("the connect panel opens a list of named rows, a client page, and copies from the current values", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port } });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
   await waitForMcp(port);
   await session.app.evaluate(({ clipboard }) => clipboard.writeText("untouched"));
 
@@ -54,7 +54,7 @@ test("the connect panel opens a list of named rows, a client page, and copies fr
 
 test("after Regenerate MCP token, a copy gives the new token, not the old one", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port } });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
   await waitForMcp(port);
   const panel = await openConnectPanel(session);
   await panel.locator('.guide-client[data-client="other"]').click();
@@ -76,7 +76,7 @@ test("after Regenerate MCP token, a copy gives the new token, not the old one", 
 
 test("the eye button shows the real header for a while and the page masks it again", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port } });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
   await waitForMcp(port);
   const panel = await openConnectPanel(session);
   await panel.locator('.guide-client[data-client="other"]').click();
@@ -93,7 +93,7 @@ test("the eye button shows the real header for a while and the page masks it aga
 
 test("Copy agent rules in the footer copies the rules with no token", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port } });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
   await waitForMcp(port);
   const panel = await openConnectPanel(session);
   await panel.locator(".guide-footer-buttons .guide-text-btn", { hasText: "Copy agent rules" }).click();
@@ -106,7 +106,7 @@ test("the strip says that another program holds the port, and the panel still op
   const holder = http.createServer((_req, res) => res.end("not MindStream"));
   await new Promise<void>((resolve) => holder.listen(port, "127.0.0.1", resolve));
   try {
-    const session = await launch({ settings: { "mindstream.mcp.port": port } });
+    const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
     // No wait for the server: the command is registered at once, and the strip follows when the port turns out to be held.
     const panel = await openConnectPanel(session);
     await expect(panel.locator(".guide-strip.strip-blocked")).toContainText(`Port ${port} is used by another program`);
@@ -127,7 +127,7 @@ test("the strip says that another program holds the port, and the panel still op
 
 test("an agent that sends an old token gets a warning whose button opens the panel", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port } });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
   await waitForMcp(port);
   await connectionOf(session);
   const client = new Client({ name: "e2e-old-agent", version: "1.0.0" });
@@ -142,13 +142,13 @@ test("an agent that sends an old token gets a warning whose button opens the pan
 
 test("with no port setting, the strip names the port of the editor, inside the range", async ({ launch }) => {
   // The test window is VS Code, so its port is 18741. The VS Code window the developer works in may hold it: this window is then blocked, and the strip names the same port in its warning. Either way it is the port of the editor.
-  const session = await launch();
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true } });
   const panel = await openConnectPanel(session);
   await expect(panel.locator(".guide-strip")).toContainText(/(127\.0\.0\.1:|Port )18741/);
 });
 test("a port set by the user is the address of the pages, even outside the range", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port } });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
   await waitForMcp(port);
   const panel = await openConnectPanel(session);
   await expect(panel.locator(".guide-strip")).toContainText(`http://127.0.0.1:${port}/mcp`);
@@ -156,7 +156,7 @@ test("a port set by the user is the address of the pages, even outside the range
 
 test("the page of every client draws, and the tab opens with the page of a client", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port } });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
   await waitForMcp(port);
   await runCommand(session.page, "MindStream: Connect an AI agent (MCP)");
   const panel = await guideFrame(session.page);

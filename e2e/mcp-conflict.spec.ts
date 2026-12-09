@@ -10,7 +10,7 @@ import { Agent, freePort, waitForMcp } from "./mcpAgent";
 
 test("a note the agent changes while its form is open is flagged in the form, and Save is refused", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port }, data: buildData([{ title: "Fix save", description: "Line 40" }]) });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port }, data: buildData([{ title: "Fix save", description: "Line 40" }]) });
   const sidebar = await showSidebar(session.page);
   await waitForMcp(port);
   const agent = await Agent.connect(session);
@@ -38,7 +38,7 @@ test("a note the agent changes while its form is open is flagged in the form, an
 
 test("a note the agent adds appears in the sidebar at once, and a status it changes does not block the user's Save", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port }, data: buildData([{ title: "Existing" }]) });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port }, data: buildData([{ title: "Existing" }]) });
   const sidebar = await showSidebar(session.page);
   await waitForMcp(port);
   const agent = await Agent.connect(session);

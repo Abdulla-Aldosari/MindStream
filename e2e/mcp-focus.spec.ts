@@ -17,7 +17,7 @@ function seeded() {
 
 test("an agent's focus_category shows the category in the open sidebar, and add_note with revealInSidebar brings the new note into view", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port }, data: seeded() });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port }, data: seeded() });
   const sidebar = await showSidebar(session.page);
   await waitForMcp(port);
   const agent = await Agent.connect(session);
@@ -46,7 +46,7 @@ test("an agent's focus_category shows the category in the open sidebar, and add_
 
 test("an open note form is never interrupted: the filter stays, the answer says busy, and the note is still saved", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port }, data: seeded() });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port }, data: seeded() });
   const sidebar = await showSidebar(session.page);
   await waitForMcp(port);
   const agent = await Agent.connect(session);
@@ -77,7 +77,7 @@ test("an open note form is never interrupted: the filter stays, the answer says 
 
 test("a collapsed group is opened to show the revealed note", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port }, data: seeded() });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port }, data: seeded() });
   const sidebar = await showSidebar(session.page);
   await waitForMcp(port);
   const agent = await Agent.connect(session);
@@ -98,7 +98,7 @@ test("a collapsed group is opened to show the revealed note", async ({ launch })
 test("revealing a note sets a type filter that hides it back to All Types and shows its hidden priority again, leaving other hidden priorities hidden", async ({ launch }) => {
   const port = await freePort();
   const data = seeded();
-  const session = await launch({ settings: { "mindstream.mcp.port": port }, data });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port }, data });
   const sidebar = await showSidebar(session.page);
   await waitForMcp(port);
   const agent = await Agent.connect(session);
@@ -130,7 +130,7 @@ test("while work is paused, focus_category changes nothing and says why", async 
   const port = await freePort();
   const paused = seeded();
   paused.workPauseNote = { text: "Away", updatedAt: "2026-11-01T10:00:00.000Z", paused: true };
-  const session = await launch({ settings: { "mindstream.mcp.port": port }, data: paused });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port }, data: paused });
   await showSidebar(session.page);
   await waitForMcp(port);
   const agent = await Agent.connect(session);

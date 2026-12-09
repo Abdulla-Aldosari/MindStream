@@ -39,7 +39,7 @@ const statusItem = (session: Session) => session.page.locator('.statusbar-item[a
 
 test("the MCP server is on by default without opening the sidebar, and adds no status bar item while it works", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port } });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
 
   await waitForMcp(port);
   // Give the item a moment it would need to appear, then check it never did.
@@ -49,7 +49,7 @@ test("the MCP server is on by default without opening the sidebar, and adds no s
 
 test("the endpoint refuses a request without the token and one that carries an Origin header", async ({ launch }) => {
   const port = await freePort();
-  await launch({ settings: { "mindstream.mcp.port": port } });
+  await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
   await waitForMcp(port);
 
   const host = { host: `127.0.0.1:${port}` };
@@ -72,7 +72,7 @@ test("a port held by another program shows a status bar warning that says what t
     }
   };
   try {
-    const session = await launch({ settings: { "mindstream.mcp.port": port } });
+    const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
     // A program that is not MindStream holds the port: the item warns, and says what to do.
     await expect(statusItem(session)).toBeVisible({ timeout: 30_000 });
     await expect(statusItem(session)).toContainText("MCP");

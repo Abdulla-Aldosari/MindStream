@@ -12,7 +12,7 @@ import { Agent, dataOf, freePort, readClipboard, waitForMcp } from "./mcpAgent";
 
 test("while work is paused an agent's write is refused and changes nothing, reads still work, and resuming lets the same call succeed", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port }, data: buildData([{ title: "Existing" }]) });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port }, data: buildData([{ title: "Existing" }]) });
   const sidebar = await showSidebar(session.page);
   await waitForMcp(port);
   const agent = await Agent.connect(session);
@@ -49,7 +49,7 @@ test("while work is paused an agent's write is refused and changes nothing, read
 
 test("a folder that is not open is refused with the open folder in the message, and nothing is written", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port }, data: buildData() });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port }, data: buildData() });
   await waitForMcp(port);
   const agent = await Agent.connect(session);
   try {
@@ -71,7 +71,7 @@ test("a folder that is not open is refused with the open folder in the message, 
 
 test("the agent rules version reaches a connected agent: in the instructions, in project_summary, and in the rules the user copies", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port }, data: buildData() });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port }, data: buildData() });
   await showSidebar(session.page);
   await waitForMcp(port);
   const agent = await Agent.connect(session);

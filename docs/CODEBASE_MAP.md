@@ -611,6 +611,10 @@ real VS Code window. `npm test` never runs them (Mocha's spec is
   user's agent does. Two windows cannot share one user-data folder (the second VS Code
   process exits), so routing between windows is tested in `test/` (three windows in one
   process) and checked by hand (plan section 9.2).
+- `launchVscode()` writes `mindstream.mcp.enabled: false` into every window's settings, so a test that has
+  nothing to do with MCP never opens (or fights over) the fixed port 18741, which the developer's own VS
+  Code window may hold. A test of MCP passes `"mindstream.mcp.enabled": true` with its free
+  `mindstream.mcp.port` (every `e2e/mcp*.spec.ts` does).
 - `e2e/mcp-enabled.spec.ts` covers `mindstream.mcp.enabled`: a window started with it off opens no
   port, and a setting rewritten in the running window's `User/settings.json` (as
   `e2e/form-direction.spec.ts` does) starts or stops the server with no reload.

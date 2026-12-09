@@ -11,7 +11,7 @@ import { connectionOf, freePort, openConnectPanel, readClipboard, waitForMcp } f
 
 test("the values copied from the panel work: a real client can add a note with them", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port } });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
   const sidebar = await showSidebar(session.page);
   await waitForMcp(port);
 
@@ -36,7 +36,7 @@ test("the values copied from the panel work: a real client can add a note with t
 
 test("the file clients copy the same address and token, and nothing reaches a project file", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port } });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
   await waitForMcp(port);
   const panel = await openConnectPanel(session);
 
@@ -61,7 +61,7 @@ test("the file clients copy the same address and token, and nothing reaches a pr
 test("the panel is not locked by Work Pause: it only reads", async ({ launch }) => {
   const port = await freePort();
   const session = await launch({
-    settings: { "mindstream.mcp.port": port },
+    settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port },
     data: { ...buildData(), workPauseNote: { text: "Away until Monday", updatedAt: "2026-11-01T10:00:00.000Z", paused: true } },
   });
   await showSidebar(session.page);
@@ -73,7 +73,7 @@ test("the panel is not locked by Work Pause: it only reads", async ({ launch }) 
 
 test("the More menu opens the panel, and no longer lists Copy agent rules while the command still runs", async ({ launch }) => {
   const port = await freePort();
-  const session = await launch({ settings: { "mindstream.mcp.port": port } });
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
   await showSidebar(session.page);
   await waitForMcp(port);
 

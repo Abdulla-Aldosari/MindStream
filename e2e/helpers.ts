@@ -74,7 +74,10 @@ export interface LaunchOptions {
   rawData?: string;
   /** Workspace files written before VS Code starts: relative path to the file's lines. */
   files?: Record<string, string[]>;
-  /** User settings written before VS Code starts (for example a MindStream setting). */
+  /**
+   * User settings written before VS Code starts (for example a MindStream setting). `mindstream.mcp.enabled` is
+   * `false` unless this sets it: a test of MCP passes `"mindstream.mcp.enabled": true`.
+   */
   settings?: Record<string, unknown>;
   /**
    * A home folder for the window (`HOME` and `USERPROFILE`), so files the
@@ -123,7 +126,9 @@ export async function launchVscode(options: LaunchOptions = {}): Promise<Session
   for (const [relPath, lines] of Object.entries(options.files ?? {})) {
     writeWorkspaceFile(workspace, relPath, lines);
   }
-  prepareUserData(userData, options.settings);
+  // The MCP server is off unless a test turns it on: it holds a fixed port (18741) that the developer's own
+  // VS Code window may already use, and a window that is blocked shows a warning that has nothing to do with the test.
+  prepareUserData(userData, { "mindstream.mcp.enabled": false, ...options.settings });
 
   const app = await _electron.launch({
     executablePath: await resolveVscodeExecutable(),
