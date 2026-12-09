@@ -512,7 +512,7 @@ to paste into your agent's rules file (for example `AGENTS.md`, `CLAUDE.md`, or
 note when something is worth keeping, and you decide.
 
 - **They are defaults.** Change them, or add your own instructions, to fit how
-  you work. Your instructions always come first, and the rules say so.
+  you work. Your instructions come first, and the rules say so, except the rule that keeps the agent away from the stored notes file: it must use the MindStream tools only.
 - **The number in the heading** (`rules v1`) is their version. MindStream cannot
   change the copy in your file, so when the meaning of the rules changes the
   number goes up, and your agent tells you once to copy them again.

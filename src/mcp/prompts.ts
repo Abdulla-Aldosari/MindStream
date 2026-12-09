@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { DATA_RULE, STATUS_RULE, TASKS_RULE } from "./toolKit";
+import { DATA_FILE_RULE, DATA_RULE, STATUS_RULE, TASKS_RULE } from "./toolKit";
 
 /**
  * The MCP prompts: ready-made instructions an agent client offers as slash
@@ -56,7 +56,8 @@ export const PROMPTS: readonly PromptDefinition[] = [
         "3. Say, in a few lines, where you propose to continue and why. Do not start working or change any note until the user agrees.",
         STATUS_RULE,
         DATA_RULE,
-        WRITE_LINE
+        WRITE_LINE,
+        DATA_FILE_RULE
       ),
   },
   {
@@ -68,10 +69,11 @@ export const PROMPTS: readonly PromptDefinition[] = [
       lines(
         `Record a "verify by hand" note for this change: ${topic ?? "(no topic given: ask the user)"}`,
         WORKSPACE_LINE,
-        '1. Call `list_types_and_categories`. If there is no verification category, create one with `add_category` (for example "Verify by hand"); if the name exists, use the one it returns.',
+        '1. Call `list_types_and_categories`. If there is no verification category, tell the user and ask before you create one with `add_category` (for example "Verify by hand"); if the name exists, use the one it returns.',
         "2. Call `add_note` in that category. Give it a short title, put what to check in the description, add one task per manual check in `tasks`, and link it to the code you changed with `codeLocation` (a path relative to the project root with / separators, and lines that exist).",
         "3. Tell the user the note's id and what was recorded.",
-        WRITE_LINE
+        WRITE_LINE,
+        DATA_FILE_RULE
       ),
   },
   {
@@ -90,7 +92,8 @@ export const PROMPTS: readonly PromptDefinition[] = [
         STATUS_RULE,
         "4. Never archive a note without asking the user, and there is no tool that deletes one.",
         DATA_RULE,
-        WRITE_LINE
+        WRITE_LINE,
+        DATA_FILE_RULE
       ),
   },
 ];

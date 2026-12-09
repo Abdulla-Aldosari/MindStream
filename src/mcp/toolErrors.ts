@@ -7,6 +7,7 @@
 
 import { DomainError, errorCodeOf } from "../domainError";
 import { MindStreamItem } from "../models";
+import { GENERIC_AGENT_STORAGE_MESSAGE, StorageError } from "../storage";
 import { NotesQuery } from "./notesQuery";
 import { ToolFailure } from "./mcpTypes";
 
@@ -43,7 +44,9 @@ export function toToolError(err: unknown, query: NotesQuery): ToolFailure {
   if (!code) {
     throw err;
   }
-  const failure: ToolFailure = { ok: false, code, message: (err as Error).message };
+  // A storage refusal is worded for an agent: it never names the data file or carries a path or file content.
+  const message = err instanceof StorageError ? (err.agentMessage ?? GENERIC_AGENT_STORAGE_MESSAGE) : (err as Error).message;
+  const failure: ToolFailure = { ok: false, code, message };
   const current = err instanceof DomainError ? shapeCurrent(err.current, query) : undefined;
   if (current !== undefined) {
     failure.current = current;

@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import { MINDSTREAM_STATUSES, MindStreamItem, MindStreamLink, MindStreamLinkState, MindStreamPriority, MindStreamStatus, MindStreamWorkPauseNote } from "../models";
-import { IStorage } from "../storage";
+import { IStorage, blockedSaveAgentMessage, isDataFilePath } from "../storage";
 import { ItemsStore } from "../itemsStore";
 import { TypesRegistry } from "../typesRegistry";
 import { CategoriesRegistry } from "../categoriesRegistry";
@@ -95,7 +95,7 @@ export interface ProjectSummary {
   linkStateCounts: Record<MindStreamLinkState, number>;
   priorityEnabled: boolean;
   workPaused: boolean;
-  /** Why saving is off (the reason and how to fix it), or `null` while the data file is usable. */
+  /** Why saving is off (the kind of problem and what to tell the user, never a file name or path), or `null` while saving works. */
   storageProblem: string | null;
   /** Every code a refused write can carry. */
   errorCodes: string[];
@@ -308,7 +308,8 @@ export class NotesQuery {
     const note = items.get(found.id) ?? found;
     const link: MindStreamLink | undefined = note.link;
     let excerpt: CodeExcerpt | null = null;
-    if (link && link.state !== "missing") {
+    // The notes' own storage is never shown as code, even through a link made before this rule existed.
+    if (link && link.state !== "missing" && !isDataFilePath(link.filePath)) {
       const lines = await files.readLines(link.filePath);
       excerpt = lines ? toCodeExcerpt(lines, link, context) : null;
     }
@@ -363,7 +364,7 @@ export class NotesQuery {
       linkStateCounts,
       priorityEnabled: priorityEnabled(),
       workPaused: workPause.isPaused(),
-      storageProblem: problem ? `${problem.message} ${problem.howToFix}` : null,
+      storageProblem: problem ? blockedSaveAgentMessage(problem) : null,
       errorCodes: [...ERROR_CODES],
       agentRulesVersion: AGENT_RULES_VERSION,
     };

@@ -24,7 +24,9 @@ export const STATUS_RULE = [
   "When the user asks whether everything is finished, list the notes still in progress and say that they still need to be marked completed.",
 ].join(" ");
 export const USER_FIRST_RULE =
-  "These are defaults: the user's own instructions and rules always take precedence. If they require confirmation before changes, ask before every MindStream write.";
+  "These are defaults: the user's own instructions and rules take precedence, except the rule on the data file. If they require confirmation before changes, ask before every MindStream write.";
+export const DATA_FILE_RULE =
+  "Never read, search, list, or edit `.vscode/mindstream.data.json` with any tool or command (file reads, code search, grep, cat, scripts). Exclude it from every search you run; if it appears in a result anyway, ignore its content. Use the MindStream tools only.";
 export const WORK_PAUSE_NOTE_RULE =
   "The Work Pause note is the user's own note, written for themselves before stepping away from the project for a long time; while work is paused the sidebar shows only that note. It is not a record of agent sessions. Read it with get_work_pause_note only when the user asks about it; no tool writes it.";
 export const TASKS_RULE =

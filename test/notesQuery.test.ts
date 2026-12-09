@@ -347,7 +347,8 @@ describe("NotesQuery reads keep working when writes are refused", () => {
     assert.strictEqual(query.listNotes().total, 1);
     assert.strictEqual((await query.getNote(id)).note.title, "A");
     assert.strictEqual(query.getWorkPauseNote().text, "");
-    assert.ok(query.projectSummary().storageProblem?.includes("The data file is not valid."));
+    assert.ok(query.projectSummary().storageProblem?.includes("The stored notes are not valid."));
+    assert.ok(!query.projectSummary().storageProblem?.includes("data file"));
     assert.strictEqual(JSON.stringify(storage.getData()), before);
     assert.strictEqual(storage.saved.length, saves);
   });

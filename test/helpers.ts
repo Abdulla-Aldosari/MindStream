@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import { MindStreamData } from "../src/models";
-import { IStorage, StorageError, StorageProblem, blockedSaveMessage, serializeFailedMessage } from "../src/storage";
+import { IStorage, StorageError, StorageProblem, blockedSaveAgentMessage, blockedSaveMessage, serializeFailedMessage } from "../src/storage";
 import { LinkFiles } from "../src/linkTracker";
 import { ViewFocusOutcome, ViewFocusRequest, ViewPort } from "../src/mcp/viewPort";
 
@@ -59,14 +59,14 @@ export class InMemoryStorage implements IStorage {
   saveData(data: MindStreamData): void {
     if (this.problem) {
       this.data = JSON.parse(this.committed);
-      throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(this.problem));
+      throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(this.problem), blockedSaveAgentMessage(this.problem));
     }
     let text: string;
     try {
       text = JSON.stringify(data);
     } catch (err) {
       this.data = JSON.parse(this.committed);
-      throw new StorageError("WRITE_FAILED", serializeFailedMessage(err));
+      throw new StorageError("WRITE_FAILED", serializeFailedMessage(err), serializeFailedMessage(err));
     }
     this.data = data;
     this.committed = text;

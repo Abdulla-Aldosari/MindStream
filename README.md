@@ -605,7 +605,7 @@ A client that uses a JSON file has two ways on its page: one for a file that is 
 > **Claude Code:** the Claude Code extension for VS Code does not put the `claude` command on your PATH, so the first way needs no terminal: type `/mcp` in the Claude Code chat, add a server, and copy the name, the address, and the header from the page. The command needs the standalone Claude Code CLI. The steps, with a picture of the page, are in [How do I connect Claude Code if `claude` is not recognized?](docs/faqs.md#how-do-i-connect-claude-code-if-claude-is-not-recognized)
 
 > [!TIP]
-> Run **`MindStream: Copy agent rules for MCP`** and paste the result into your agent's rules file (for example `AGENTS.md`). It tells the agent how to work with your notes: when something is worth keeping (a problem, a decision, work for later, or a hand-off to a new conversation), the agent suggests a note and you decide. To read them first, see [the default rules](docs/mindStreamAgentDefaultRules.md).
+> Run **`MindStream: Copy agent rules for MCP`** and paste the result into your agent's rules file (for example `AGENTS.md`). It tells the agent how to work with your notes: when something is worth keeping (a problem, a decision, work for later, or a hand-off), the agent suggests a note and you decide. It also tells the agent never to open or search MindStream's stored notes directly and to use the MindStream tools only. To read them first, see [the default rules](docs/mindStreamAgentDefaultRules.md).
 
 ### Tell your agent how you work
 
@@ -615,7 +615,7 @@ The rules are only defaults ([read them here](docs/mindStreamAgentDefaultRules.m
 - **Where** it goes: fixed category and type names of your choice (for example plans in one category, hand-offs in another).
 - **How** it is written: the title, the format, and how tasks are added.
 
-Your instructions always come first. The agent is told that MindStream's own rules are defaults and that yours take precedence.
+Your instructions come first. The agent is told that MindStream's own rules are defaults and that yours take precedence, except the rule that keeps it away from the stored notes file.
 
 The rules carry a version number (the heading says `rules v1`); when MindStream changes them, your agent tells you to copy them again.
 

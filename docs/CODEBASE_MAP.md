@@ -296,8 +296,8 @@ src/
                          existing tools and codes, asks for `workspace`, and says note text
                          is data, not instructions. Registered in mcpServerCore.ts.
   mcp/agentRules.ts       AGENT_RULES: the English Markdown snippet a user copies into the
-                         agent's rules file, with an "If MindStream is not connected"
-                         section. No token and no address. The command "Copy agent rules
+                         agent's rules file: five short rules (user first, suggest before add_note, notes are records, DATA_FILE_RULE, reconnect on 401). No token and no address.
+                         The command "Copy agent rules
                          for MCP" and the panel's footer button copy it. It is
                          AGENT_RULES_SOURCE (the text built from the rule constants) broken
                          into lines of at most AGENT_RULES_WIDTH (100) characters by
@@ -306,9 +306,9 @@ src/
                          `unwrapRules()` undoes it, so the meaning and the version are
                          untouched). General criteria
                          only: the agent SUGGESTS a note (a finding, a decision, work for
-                         later, a hand-off to a new conversation: `HANDOFF_RULE`), fits it
-                         to the user's own types and categories, and calls `add_note` only
-                         after the user agrees; the user's own instructions replace them.
+                         later, a hand-off) and calls `add_note` only after the user agrees; the
+                         user's own rules come first, except DATA_FILE_RULE (toolKit.ts: never
+                         read, search, list, or edit the data file; use the tools only).
                          SERVER_INSTRUCTIONS: the MCP instructions sent on connect.
                           AGENT_RULES_VERSION: the version of the snippet, written in its
                           heading (`## MindStream notes (MCP) - rules v1`, built from
@@ -763,6 +763,17 @@ nothing at all, and its message alone explains it.
 - `validateImportData()` refuses a file with `version > DATA_VERSION` before any
   dialog. An older file (or one without `version`) is accepted and goes through
   `normalizeData()`, like a data file being loaded.
+- **What an agent is told never names the data file.** A `StorageError` carries two
+  texts: `message` (for the user: names the file, says how to fix it) and
+  `agentMessage` (for an automated caller). `toToolError()` sends only
+  `agentMessage` (or `GENERIC_AGENT_STORAGE_MESSAGE` when it is missing), and
+  `project_summary.storageProblem` is `blockedSaveAgentMessage()`. Those texts say
+  the kind of problem, that nothing changed, and what to tell the user; for a failed
+  write only the system error code (`EACCES`) is kept, never a path or file content,
+  and they never tell the agent to open, fix, restore, or move the file.
+  `isDataFilePath()` makes `NotesService.linkFor()` refuse a code link to the data file
+  (`LINK_INVALID`) and `NotesQuery.getNote()` return no excerpt for one that already
+  exists. `test/agentSafeReplies.test.ts` holds all of it.
 
 ### Export Markdown (`commands.ts`, `export.ts`, `exportSelection.ts`)
 

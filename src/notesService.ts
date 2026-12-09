@@ -15,7 +15,7 @@ import {
   MindStreamTypeDef,
   MindStreamWorkPauseNote,
 } from "./models";
-import { IStorage, StorageError, blockedSaveMessage } from "./storage";
+import { IStorage, StorageError, blockedSaveAgentMessage, blockedSaveMessage, isDataFilePath } from "./storage";
 import { ArchivedNoteError, ItemsStore, UpdateItemInput } from "./itemsStore";
 import { TypesRegistry } from "./typesRegistry";
 import { CategoriesRegistry } from "./categoriesRegistry";
@@ -164,7 +164,7 @@ export class NotesService {
     }
     const problem = storage.getProblem();
     if (problem) {
-      throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(problem));
+      throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(problem), blockedSaveAgentMessage(problem));
     }
   }
 
@@ -259,6 +259,9 @@ export class NotesService {
     const lineEnd = location.lineEnd ?? lineStart;
     if (!isSafeRelativePath(filePath)) {
       throw linkInvalid(`"${String(filePath)}" is not a path inside the project`, "Use a path relative to the project folder with / separators, such as src/app.ts.");
+    }
+    if (isDataFilePath(filePath)) {
+      throw linkInvalid("MindStream's own storage cannot be linked to a note", "Link a source file of the project instead.");
     }
     if (!Number.isInteger(lineStart) || (lineStart as number) < 1 || !Number.isInteger(lineEnd) || (lineEnd as number) < (lineStart as number)) {
       throw linkInvalid("the line range is not valid", "Use 1-based line numbers, with the last line not before the first.");

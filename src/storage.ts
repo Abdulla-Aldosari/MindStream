@@ -48,12 +48,23 @@ export type StorageErrorCode = "STORAGE_BLOCKED" | "WRITE_FAILED";
 export class StorageError extends Error {
   constructor(
     readonly code: StorageErrorCode,
-    message: string
+    message: string,
+    /** The same refusal worded for an automated caller: it never names the data file, its path, or its content. */
+    readonly agentMessage?: string
   ) {
     super(message);
     this.name = "StorageError";
   }
 }
+
+/** True when a workspace-relative path (with / separators) is the notes data file: no code link or code excerpt may use it. */
+export function isDataFilePath(relPath: string): boolean {
+  return relPath.toLowerCase() === DATA_FILE_LABEL;
+}
+
+/** What an automated caller is told when a refusal carries no wording of its own. */
+export const GENERIC_AGENT_STORAGE_MESSAGE =
+  "Not saved: MindStream cannot save its notes right now. Nothing was changed. Tell the user: MindStream shows the reason and the fix in its sidebar. Do not look for the stored notes yourself; use the MindStream tools only.";
 
 /** Errors a rename gets while another process briefly holds the target (antivirus, indexer, file watcher on Windows). */
 const TRANSIENT_RENAME_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
@@ -270,6 +281,31 @@ export function serializeFailedMessage(err: unknown): string {
   return `Not saved: MindStream could not turn the notes into text (${errorDetail(err)}). Nothing was changed. Delete or shorten some notes, then try again.`;
 }
 
+const FIX_IN_SIDEBAR = "The reason and the fix are shown to the user in the MindStream sidebar.";
+
+/**
+ * The refusal of a save because of `problem`, worded for an automated caller: the kind of problem and what to tell
+ * the user, never the data file's name, its path, or anything read from it.
+ */
+export function blockedSaveAgentMessage(problem: StorageProblem): string {
+  const head = "Not saved: saving is turned off in MindStream and nothing was changed.";
+  switch (problem.kind) {
+    case "unreadable":
+      return `${head} MindStream cannot read its stored notes right now. Tell the user. ${FIX_IN_SIDEBAR} Try again only after the user says it is fixed.`;
+    case "invalid":
+      return `${head} The stored notes are not valid. Tell the user to fix them. ${FIX_IN_SIDEBAR} MindStream reloads them by itself once they are fixed, so do not try to repair them yourself.`;
+    case "newer":
+      return `${head} The stored notes were written by a newer version of MindStream (data version ${problem.fileVersion ?? "unknown"}; this version reads up to ${DATA_VERSION}). Tell the user to update MindStream.`;
+  }
+}
+
+/** The refusal of a save that failed while writing, worded for an automated caller (only the system error code, never a path). */
+export function writeFailedAgentMessage(err: unknown): string {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  const detail = typeof code === "string" && /^[A-Z0-9_]+$/.test(code) ? ` (${code})` : "";
+  return `Not saved: MindStream could not write its notes${detail}. Nothing was changed. Ask the user to check that the project folder is writable and the disk has free space, then try again.`;
+}
+
 /**
  * Parses raw backend text. No file and an empty file both mean a new project
  * (fresh default data). Anything that is not a JSON object is a problem, never
@@ -399,7 +435,7 @@ export class StorageService implements IStorage {
   saveData(data: MindStreamData): void {
     if (this.problem) {
       this.restore();
-      throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(this.problem));
+      throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(this.problem), blockedSaveAgentMessage(this.problem));
     }
     // Turning the data into text can fail too (a value JSON cannot hold, or a text longer
     // than the engine allows). It must refuse like a failed write: memory restored, nothing saved.
@@ -408,13 +444,13 @@ export class StorageService implements IStorage {
       text = JSON.stringify(data, null, 2);
     } catch (err) {
       this.restore();
-      throw new StorageError("WRITE_FAILED", serializeFailedMessage(err));
+      throw new StorageError("WRITE_FAILED", serializeFailedMessage(err), serializeFailedMessage(err));
     }
     try {
       this.backend.save(text);
     } catch (err) {
       this.restore();
-      throw new StorageError("WRITE_FAILED", writeFailedMessage(err));
+      throw new StorageError("WRITE_FAILED", writeFailedMessage(err), writeFailedAgentMessage(err));
     }
     this.data = data;
     this.lastKnownText = text;
