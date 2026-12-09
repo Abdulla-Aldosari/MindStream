@@ -60,10 +60,20 @@ MindStream needs one.
 
 ## Tests
 
-| Command            | What it runs                                                  |
-| ------------------ | ------------------------------------------------------------- |
-| `npm test`         | Builds, then runs the unit tests in `test/` (Mocha + ts-node) |
-| `npm run test:e2e` | Builds, then runs the end-to-end tests in `e2e/` (Playwright) |
+| Command                | What it runs                                                              |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `npm test`             | Builds, then runs the unit tests in `test/` (Mocha + ts-node)             |
+| `npm run test:e2e`     | Builds, then runs the end-to-end tests in `e2e/` (Playwright)             |
+| `npm run test:e2e:min` | The same end-to-end tests on the oldest VS Code `engines.vscode` allows   |
+| `npm run test:release` | `npm test`, then `test:e2e`, then `test:e2e:min`; run it before a release |
+
+`npm test` also reads the source of VS Code's Markdown extension from GitHub to
+check what the note preview relies on; without a network it skips that check.
+`test:e2e:min` is slow and is not part of the routine runs. It uses
+`playwright.min.config.ts`, which is `playwright.config.ts` on the oldest VS
+Code version. With the Playwright Test for VS Code extension, pick that file
+from the gear icon of its panel to run a test on that version; the extension
+does not build, so run `npm run watch` first.
 
 - **Unit tests** cover the logic without VS Code: fakes such as
   `InMemoryStorage` live in `test/helpers.ts`. Code that needs `vscode` gets it

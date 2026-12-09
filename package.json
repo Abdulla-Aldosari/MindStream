@@ -443,6 +443,8 @@
     "watch": "node esbuild.js --watch",
     "test": "npm run compile && mocha",
     "test:e2e": "npm run compile && playwright test",
+    "test:e2e:min": "npm run compile && playwright test -c playwright.min.config.ts",
+    "test:release": "npm test && npm run test:e2e && npm run test:e2e:min",
     "e2e:profile": "ts-node e2e/capture-profile.ts",
     "docs:rules": "ts-node scripts/generate-agent-rules.ts",
     "lint": "eslint .",

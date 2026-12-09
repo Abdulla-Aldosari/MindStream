@@ -49,7 +49,9 @@ export async function resolveVscodeExecutable(): Promise<string> {
   if (fromEnv) {
     return fromEnv;
   }
-  return downloadAndUnzipVSCode({ version: "stable", cachePath: VSCODE_CACHE });
+  // `npm run test:e2e:min` pins the minimum supported release; every other run uses the newest stable one.
+  const version = process.env.MINDSTREAM_E2E_VSCODE_VERSION || "stable";
+  return downloadAndUnzipVSCode({ version, cachePath: VSCODE_CACHE });
 }
 
 /** The command-line arguments of every test window. */

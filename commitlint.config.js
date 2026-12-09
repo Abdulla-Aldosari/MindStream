@@ -106,6 +106,7 @@ const baseScopes = [
       "eslint.config.js",
       "tsconfig.json",
       "playwright.config.ts",
+      "playwright.min.config.ts",
       ".mocharc.json",
       ".prettierrc",
       ".prettierignore",

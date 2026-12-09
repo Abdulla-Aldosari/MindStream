@@ -571,6 +571,32 @@ playwright.config.ts      Playwright config: testDir e2e, one worker, HTML repor
 real VS Code window. `npm test` never runs them (Mocha's spec is
 `test/**/*.test.ts`).
 
+- **Minimum VS Code.** `npm run test:e2e:min` runs the same specs on the
+  lowest version `engines.vscode` allows, through `playwright.min.config.ts`:
+  that file re-exports `playwright.config.ts` unchanged and only sets
+  `MINDSTREAM_E2E_VSCODE_VERSION` (read with `minVscodeVersion()`), which
+  `e2e/profile.ts` hands to `@vscode/test-electron`; the default stays
+  `stable`, and `MINDSTREAM_E2E_VSCODE` still wins. The Playwright Test for
+  VS Code extension lists both config files (gear icon of its panel), so a
+  test can be run from it on either version; it does not run `npm run compile`,
+  so build first (`npm run watch`), and it uses its own reporter. The minimum
+  run is never part of `npm test` or `npm run test:e2e`: run it on request and
+  before a release.
+  `npm run test:release` runs `npm test`, `test:e2e`, then `test:e2e:min`,
+  stopping at the first failure. A spec that fails only there is either a
+  selector that differs in the older workbench or a real use of something newer
+  than the minimum: tell them apart before touching the spec.
+- **The VS Code Markdown contract** (`test/vscodeContract.test.ts`, part of
+  `npm test`). The line-break preview depends on `env.currentDocument`, which
+  VS Code does not document, so `tsc` cannot see it disappear. The test reads
+  the real source of the Markdown extension (`markdownEngine.ts`,
+  `markdownExtensions.ts`, `commands/refreshPreview.ts`, from GitHub) for the
+  minimum release and for the newest stable one, and fails when a fact is gone
+  (`scripts/vscodeContract.ts`: `missingContractFacts()`). It does not check
+  `main`, which changes daily. Without a network it skips with a message; a
+  missing file (404) or a missing fact fails. It proves the text is present;
+  `e2e/preview-line-breaks.spec.ts` (also on the minimum) proves the behavior.
+
 - `launchVscode()` starts Electron through Playwright's `_electron.launch` with
   the VS Code build cached in `~/.vscode-test` (resolved by
   `@vscode/test-electron`; `MINDSTREAM_E2E_VSCODE` overrides it for offline
