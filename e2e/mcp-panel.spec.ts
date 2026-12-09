@@ -125,6 +125,73 @@ test("the strip says that another program holds the port, and the panel still op
   }
 });
 
+/** The page's DOM, typed only as far as these tests use it (the e2e project has no DOM library). */
+interface PageDom {
+  document: { createRange(): { selectNodeContents(node: unknown): void } };
+  getSelection(): { removeAllRanges(): void; addRange(range: unknown): void; toString(): string } | null;
+}
+
+/** Selects the whole text of the element, as a user's drag would. */
+const selectAll = (node: unknown) => {
+  const dom = globalThis as unknown as PageDom;
+  const range = dom.document.createRange();
+  range.selectNodeContents(node);
+  dom.getSelection()?.removeAllRanges();
+  dom.getSelection()?.addRange(range);
+};
+
+/** The text the user has selected in the page now. */
+const selectionText = () => (globalThis as unknown as PageDom).getSelection()?.toString() ?? "";
+
+test("with the port held by another program, the panel opens at once on 'checking', turns to blocked, and keeps a selection", async ({ launch }) => {
+  const port = await freePort();
+  const holder = http.createServer((_req, res) => res.end("not MindStream"));
+  await new Promise<void>((resolve) => holder.listen(port, "127.0.0.1", resolve));
+  try {
+    const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
+    // The command opens the tab before any check ends: the panel never waits for the token or the port.
+    const started = Date.now();
+    const panel = await openConnectPanel(session);
+    await expect(panel.locator(".guide-strip.strip-checking")).toContainText(`Checking port ${port}`);
+    await expect(panel.locator(".guide-strip.strip-checking .codicon-loading.codicon-modifier-spin")).toHaveCount(1);
+    expect(Date.now() - started).toBeLessThan(4_000);
+
+    // The strip turns to blocked in place: the list is the same nodes, not drawn again.
+    await panel
+      .locator(".guide-client")
+      .first()
+      .evaluate((node) => node.setAttribute("data-e2e-mark", "kept"));
+    await expect(panel.locator(".guide-strip.strip-blocked")).toContainText(`Port ${port} is used by another program`, { timeout: 30_000 });
+    await expect(panel.locator('.guide-client[data-e2e-mark="kept"]')).toHaveCount(1);
+
+    // A selection of the user stays while the server keeps retrying the port.
+    await panel.locator(".guide-intro").evaluate(selectAll);
+    const selected = () => panel.evaluate(selectionText);
+    expect(await selected()).toContain("Pick the agent you use");
+    await session.page.waitForTimeout(7_000);
+    expect(await selected()).toContain("Pick the agent you use");
+    await expect(panel.locator('.guide-client[data-e2e-mark="kept"]')).toHaveCount(1);
+  } finally {
+    holder.closeAllConnections();
+    await new Promise<void>((resolve) => holder.close(() => resolve()));
+  }
+});
+
+test("a selection on a client page stays while the panel is open", async ({ launch }) => {
+  const port = await freePort();
+  const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
+  await waitForMcp(port);
+  const panel = await openConnectPanel(session);
+  await panel.locator('.guide-client[data-client="cursor"]').click();
+  await expect(panel.locator(".guide-title")).toHaveText("Cursor");
+  await panel.locator("#guide-panel-0 .guide-summary").evaluate(selectAll);
+  const selected = () => panel.evaluate(selectionText);
+  const text = await selected();
+  expect(text.length).toBeGreaterThan(0);
+  await session.page.waitForTimeout(3_000);
+  expect(await selected()).toBe(text);
+});
+
 test("an agent that sends an old token gets a warning whose button opens the panel", async ({ launch }) => {
   const port = await freePort();
   const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });

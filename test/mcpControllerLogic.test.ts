@@ -18,7 +18,9 @@ import {
   copilotServers,
   createServingSwitch,
   createShutdown,
+  isBlockedConfirmed,
   isMcpEnabled,
+  nextToken,
   servingAction,
   userPortSetting,
   endpointUrl,
@@ -30,6 +32,47 @@ import {
   shouldCreateToken,
   statusView,
 } from "../src/mcp/mcpControllerLogic";
+
+describe("the token a window keeps after a read", () => {
+  const TOKEN = "Zk3-test_token-not-a-real-secret-0123456789";
+
+  it("tells nothing when the stored token is the one the window has: a repeated read fires no Copilot update and no panel message", () => {
+    assert.strictEqual(nextToken(TOKEN, TOKEN, true), undefined);
+    assert.strictEqual(nextToken("", undefined, true), undefined);
+    assert.strictEqual(nextToken("", "", true), undefined);
+  });
+
+  it("keeps a new or regenerated token", () => {
+    assert.strictEqual(nextToken("", TOKEN, true), TOKEN);
+    assert.strictEqual(nextToken(TOKEN, "A-new-token", true), "A-new-token");
+  });
+
+  it("forgets the token when the secret is removed", () => {
+    assert.strictEqual(nextToken(TOKEN, undefined, true), "");
+  });
+
+  it("keeps no token while the server is off, and tells only when that is a change", () => {
+    assert.strictEqual(nextToken("", TOKEN, false), undefined);
+    assert.strictEqual(nextToken(TOKEN, TOKEN, false), "");
+  });
+});
+
+describe("whether a blocked port is certain", () => {
+  it("is certain at once when the check that found it had a token", () => {
+    assert.strictEqual(isBlockedConfirmed("blocked", true, false), true);
+  });
+
+  it("is not certain without a token until the wait is over: the holder may be a MindStream window creating the token", () => {
+    assert.strictEqual(isBlockedConfirmed("blocked", false, false), false);
+    assert.strictEqual(isBlockedConfirmed("blocked", false, true), true);
+  });
+
+  it("is never certain for another role", () => {
+    for (const role of ["router", "follower", undefined] as const) {
+      assert.strictEqual(isBlockedConfirmed(role, true, true), false, String(role));
+    }
+  });
+});
 
 describe("mcp port setting", () => {
   it("accepts a whole number from 1024 to 65535", () => {

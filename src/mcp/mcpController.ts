@@ -24,7 +24,6 @@ import { portForEditor } from "./editorPort";
 import {
   BLOCKED_WARNING_DELAY_MS,
   CONNECT_NOW_BUTTON,
-  CONNECT_TOKEN_WAIT_MS,
   OLD_TOKEN_MESSAGE,
   REGENERATE_CONFIRMATION,
   REGENERATED_MESSAGE,
@@ -32,7 +31,6 @@ import {
   PORT_RETRY_MS,
   ServingSwitch,
   TOKEN_SECRET_KEY,
-  TOKEN_WAIT_MS,
   authHeaders,
   blockedMessage,
   copilotServers,
@@ -41,7 +39,9 @@ import {
   configuredPortProblem,
   createServingSwitch,
   createShutdown,
+  isBlockedConfirmed,
   isMcpEnabled,
+  nextToken,
   resolvePort,
   userPortSetting,
   shouldCreateToken,
@@ -93,7 +93,12 @@ export class McpController implements vscode.Disposable {
   private readonly version: string;
   private blockedShown = false;
   private oldTokenShown = false;
-  private tokenTimer: NodeJS.Timeout | undefined;
+  /** Whether the check that found the `blocked` role had a token, so the role is certain at once. */
+  private blockedCheckedWithToken = false;
+  /** Whether the role has stayed `blocked` for `BLOCKED_WARNING_DELAY_MS`, so it is certain without a token. */
+  private blockedWaitedOut = false;
+  /** The one timer of a `blocked` role: it confirms the role once. Nothing in this class polls. */
+  private blockedTimer: NodeJS.Timeout | undefined;
   private disposed = false;
 
   constructor(private readonly deps: McpControllerDeps) {
@@ -189,7 +194,7 @@ export class McpController implements vscode.Disposable {
    * and the Copilot registration.
    */
   async start(): Promise<void> {
-    // The commands are registered first, before any await: a command run while the server is still starting must find a handler. The panel opens anyway and its strip says "starting" (or "turned off").
+    // The commands are registered first, before any await: a command run while the server is still starting must find a handler. The panel opens at once and its strip says "checking", "starting", or "turned off".
     this.disposables.push(
       vscode.commands.registerCommand("mindstream.mcp.regenerateToken", () => this.regenerateToken()),
       vscode.commands.registerCommand("mindstream.mcp.connect", (client?: unknown) => this.connect(client)),
@@ -240,10 +245,7 @@ export class McpController implements vscode.Disposable {
    * forgotten, so the panel can no longer copy it. Safe after a start that failed half way.
    */
   private async stopServing(): Promise<void> {
-    if (this.tokenTimer) {
-      clearTimeout(this.tokenTimer);
-      this.tokenTimer = undefined;
-    }
+    this.resetBlocked();
     this.registry.unregister();
     for (const disposable of this.servingDisposables.splice(0)) {
       disposable.dispose();
@@ -283,22 +285,53 @@ export class McpController implements vscode.Disposable {
     await this.hold?.stop();
     this.role = undefined;
     this.blockedShown = false;
+    this.resetBlocked();
     this.beginHold();
     this.refreshStatus();
     this.definitionsChanged.fire();
+    this.deps.panel.refresh();
   }
 
+  /**
+   * Called only when the role changes (`holdFixedPort` reports changes, not
+   * attempts). A window that is not the router reads the token once here, in case
+   * `secrets.onDidChange` did not reach it; after that it waits for that event.
+   */
   private onRole(role: PortRole, port: number): void {
     this.role = role;
+    if (role === "blocked") {
+      this.blockedCheckedWithToken = this.token !== "";
+      this.confirmBlockedLater(port);
+    } else {
+      this.resetBlocked();
+    }
     if (role === "router") {
       void this.ensureToken();
     } else if (!this.token) {
-      this.waitForToken();
-    }
-    if (role === "blocked") {
-      this.warnBlockedLater(port);
+      void this.readToken();
     }
     this.refreshStatus();
+    this.deps.panel.refresh();
+  }
+
+  /** Forgets that the port was found blocked: the role changed, the port changed, or the server stopped. */
+  private resetBlocked(): void {
+    if (this.blockedTimer) {
+      clearTimeout(this.blockedTimer);
+      this.blockedTimer = undefined;
+    }
+    this.blockedCheckedWithToken = false;
+    this.blockedWaitedOut = false;
+  }
+
+  /** Keeps the token read from the secret; tells Copilot and the panel only when it is a different one. */
+  private applyToken(stored: string | undefined): void {
+    const next = nextToken(this.token, stored, this.serving.serving);
+    if (next === undefined) {
+      return;
+    }
+    this.token = next;
+    this.definitionsChanged.fire();
     this.deps.panel.refresh();
   }
 
@@ -308,59 +341,41 @@ export class McpController implements vscode.Disposable {
     if (shouldCreateToken(this.role, stored)) {
       const created = generateToken();
       await this.deps.context.secrets.store(TOKEN_SECRET_KEY, created);
-      this.token = created;
       this.log("created the MCP token");
+      this.applyToken(created);
     } else {
-      this.token = stored ?? "";
+      this.applyToken(stored);
     }
-    this.definitionsChanged.fire();
-    this.deps.panel.refresh();
   }
 
   private async readToken(): Promise<void> {
-    const stored = (await this.deps.context.secrets.get(TOKEN_SECRET_KEY)) ?? "";
-    // While the server is off the token is not kept in memory, so no copy button can reach it.
-    this.token = this.serving.serving ? stored : "";
-    this.definitionsChanged.fire();
-    this.deps.panel.refresh();
-  }
-
-  /** A window that is not the router re-reads an empty token until the router window has created it. */
-  private waitForToken(): void {
-    if (this.tokenTimer || this.disposed) {
-      return;
-    }
-    const tick = async () => {
-      this.tokenTimer = undefined;
-      await this.readToken();
-      if (!this.token && !this.disposed) {
-        this.tokenTimer = setTimeout(() => void tick(), TOKEN_WAIT_MS);
-      }
-    };
-    this.tokenTimer = setTimeout(() => void tick(), TOKEN_WAIT_MS);
+    this.applyToken(await this.deps.context.secrets.get(TOKEN_SECRET_KEY));
   }
 
   /** What the connect panel reads at every copy and every redraw: the values now, never a snapshot. */
-  currentValues(): { url: string; token: string; serverName: string; role: PortRole | undefined; port: number; enabled: boolean } {
-    return { url: this.url, token: this.token, serverName: SERVER_NAME, role: this.role, port: this.port, enabled: this.enabled };
+  currentValues(): { url: string; token: string; serverName: string; role: PortRole | undefined; port: number; enabled: boolean; blockedConfirmed: boolean } {
+    return {
+      url: this.url,
+      token: this.token,
+      serverName: SERVER_NAME,
+      role: this.role,
+      port: this.port,
+      enabled: this.enabled,
+      blockedConfirmed: isBlockedConfirmed(this.role, this.blockedCheckedWithToken, this.blockedWaitedOut),
+    };
   }
 
-  /** "Connect an AI agent (MCP)": opens the panel, on the list or on the page of a client. It never writes a file, and a read does not need work to be running. */
-  private connect(client?: unknown): Promise<void> {
-    return runConnect(
-      {
-        token: () => this.token,
-        waitForToken: async () => {
-          for (let waited = 0; this.serving.serving && !this.token && waited < CONNECT_TOKEN_WAIT_MS; waited += TOKEN_WAIT_MS) {
-            await new Promise((resolve) => setTimeout(resolve, TOKEN_WAIT_MS));
-            await this.readToken();
-          }
-          return this.token;
-        },
-        openPanel: (id) => this.deps.panel.show(id),
-      },
-      client
-    );
+  /**
+   * "Connect an AI agent (MCP)": opens the panel at once, on the list or on the page
+   * of a client; its strip follows the server as it gets ready. It never writes a
+   * file, and a read does not need work to be running.
+   */
+  private connect(client?: unknown): void {
+    if (this.serving.serving && !this.token) {
+      // One read, in case the token was created in another window and its change event was missed. The panel opens without waiting for it.
+      void this.readToken();
+    }
+    runConnect({ openPanel: (id) => this.deps.panel.show(id) }, client);
   }
 
   /** Copies the rules snippet for the agent's rules file. It carries no token and no address, so it is the same for every project. */
@@ -377,9 +392,8 @@ export class McpController implements vscode.Disposable {
     }
     const created = generateToken();
     await this.deps.context.secrets.store(TOKEN_SECRET_KEY, created);
-    this.token = this.serving.serving ? created : "";
     this.log("regenerated the MCP token");
-    this.definitionsChanged.fire();
+    this.applyToken(created);
     // The agents still sending the old token are expected now: no extra warning for them.
     this.oldTokenShown = true;
     void vscode.window.showInformationMessage(REGENERATED_MESSAGE, CONNECT_NOW_BUTTON).then((choice) => {
@@ -403,16 +417,24 @@ export class McpController implements vscode.Disposable {
   }
 
   /**
-   * One warning per session. It waits a few seconds first: while the router
-   * window is still creating the token, a probe can be refused for a moment,
-   * which is not another program holding the port.
+   * One timer per `blocked` role, cleared when the role changes. It waits a few
+   * seconds first: while the router window is still creating the token, a probe
+   * can be refused for a moment, which is not another program holding the port.
+   * When it fires, the panel's strip turns from "checking" to "blocked", and the
+   * warning is shown once per session.
    */
-  private warnBlockedLater(port: number): void {
-    if (this.blockedShown) {
-      return;
+  private confirmBlockedLater(port: number): void {
+    if (this.blockedTimer) {
+      clearTimeout(this.blockedTimer);
     }
-    setTimeout(() => {
-      if (this.role !== "blocked" || this.blockedShown || this.disposed) {
+    this.blockedTimer = setTimeout(() => {
+      this.blockedTimer = undefined;
+      if (this.role !== "blocked" || this.disposed) {
+        return;
+      }
+      this.blockedWaitedOut = true;
+      this.deps.panel.refresh();
+      if (this.blockedShown) {
         return;
       }
       this.blockedShown = true;
@@ -440,9 +462,7 @@ export class McpController implements vscode.Disposable {
   private readonly runShutdown = createShutdown({
     markStopped: () => {
       this.disposed = true;
-      if (this.tokenTimer) {
-        clearTimeout(this.tokenTimer);
-      }
+      this.resetBlocked();
     },
     unregister: () => this.registry.unregister(),
     stopHold: async () => {

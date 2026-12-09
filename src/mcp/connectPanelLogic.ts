@@ -20,7 +20,7 @@ import { PortRole } from "./portHolder";
 export type HostMessage =
   | { type: "list"; clients: { id: ClientId; label: string; description: string }[] }
   | { type: "client"; guide: ClientGuide }
-  | { type: "status"; status: StatusStrip }
+  | { type: "status"; status: StatusStrip; ready: boolean }
   | { type: "copied"; id: string }
   | { type: "revealed"; header: string; ms: number };
 
@@ -35,9 +35,13 @@ export type PageMessage =
   | { type: "regenerate" }
   | { type: "openSettings" };
 
-/** The four states of the strip at the top of the list. */
+/** The five states of the strip at the top of the list. */
 export type StatusStrip =
-  { state: "running"; message: string } | { state: "starting"; message: string } | { state: "blocked"; message: string } | { state: "disabled"; message: string };
+  | { state: "running"; message: string }
+  | { state: "checking"; message: string }
+  | { state: "starting"; message: string }
+  | { state: "blocked"; message: string }
+  | { state: "disabled"; message: string };
 
 /** How long the shown header stays visible before the page hides it again. */
 export const REVEAL_MS = 15_000;
@@ -83,19 +87,62 @@ export const DISABLED_STRIP_MESSAGE = "The MCP server is turned off (mindstream.
 /**
  * The state of the strip. It only reads the setting, the role, the token, and the
  * port; its sentences have one source here. A server that is turned off has no
- * role and no token, so it is checked first.
+ * role and no token, so it is checked first. `blockedConfirmed` is false while a
+ * `blocked` role may still be a MindStream window that is creating the token: the
+ * strip then says the port is being checked, never that another program holds it.
  */
-export function statusStrip(role: PortRole | undefined, token: string, url: string, port: number, enabled = true): StatusStrip {
+export function statusStrip(role: PortRole | undefined, token: string, url: string, port: number, enabled = true, blockedConfirmed = true): StatusStrip {
   if (!enabled) {
     return { state: "disabled", message: DISABLED_STRIP_MESSAGE };
   }
-  if (role === "blocked") {
+  if (role === "blocked" && blockedConfirmed) {
     return { state: "blocked", message: `Port ${port} is used by another program. Set mindstream.mcp.port to a free port.` };
+  }
+  if (role === undefined || role === "blocked") {
+    return { state: "checking", message: `Checking port ${port}...` };
   }
   if (!token) {
     return { state: "starting", message: "Starting... the copy buttons work in a few seconds." };
   }
   return { state: "running", message: `Running on ${url}` };
+}
+
+/** What the host gives the panel at a redraw: the values of `Current` and what the strip needs. */
+export interface PanelInput extends Current {
+  role: PortRole | undefined;
+  port: number;
+  enabled: boolean;
+  blockedConfirmed: boolean;
+}
+
+/** What an open panel shows, reduced to what decides a message: the strip, whether copying works, and the address the pages are built with. */
+export interface PanelState {
+  strip: StatusStrip;
+  ready: boolean;
+  url: string;
+}
+
+export function panelState(input: PanelInput): PanelState {
+  return {
+    strip: statusStrip(input.role, input.token, input.url, input.port, input.enabled, input.blockedConfirmed),
+    ready: input.token !== "",
+    url: input.url,
+  };
+}
+
+/**
+ * Which messages a refresh sends, given what the page was last sent. The strip
+ * and the copy buttons are updated in place by a `status` message; the page is
+ * drawn again only when what it shows changes (the address), because a redraw
+ * clears the user's selection and moves the focus. `last` is `undefined` when the
+ * page has been sent nothing yet: then both are sent.
+ */
+export function panelChanges(last: PanelState | undefined, next: PanelState): { status: boolean; content: boolean } {
+  if (!last) {
+    return { status: true, content: true };
+  }
+  const status = last.ready !== next.ready || last.strip.state !== next.strip.state || last.strip.message !== next.strip.message;
+  return { status, content: last.url !== next.url };
 }
 
 /** The list the page draws: the id, the label, and the short description of each client. */

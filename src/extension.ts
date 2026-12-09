@@ -277,7 +277,7 @@ export function activate(context: vscode.ExtensionContext): MindStreamExports {
   // Agents reach the notes through MCP, on by default with no user action; `mindstream.mcp.enabled` turns it off. A failure here never stops the window from working.
   // The panel reads the controller at every copy, so the controller is created after it and looked up through `mcp`.
   const mcpPanel = new McpConnectPanel(context.extensionUri, {
-    current: () => mcp?.currentValues() ?? { url: "", token: "", serverName: "mindstream", role: undefined, port: 0, enabled: true },
+    current: () => mcp?.currentValues() ?? { url: "", token: "", serverName: "mindstream", role: undefined, port: 0, enabled: true, blockedConfirmed: false },
     copyRules: async () => void (await mcp?.copyAgentRules()),
     regenerateToken: async () => void (await mcp?.regenerateToken()),
   });

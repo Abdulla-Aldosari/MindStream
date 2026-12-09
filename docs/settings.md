@@ -313,11 +313,13 @@ connect each agent to MindStream.
   confirmation. Another command or a link can open the page of one agent by
   passing its id, such as `claude-code` or `cursor`; an id MindStream does not
   know opens the list.
-- **The status strip** at the top of the list has four states: running (with
-  the address), starting (the buttons that copy the token wait), blocked
-  (another program uses the port, with the setting to change), and turned off
-  (with a button that opens [`mindstream.mcp.enabled`](#mcp-server)). The panel
-  opens in every state.
+- **The status strip** at the top of the list has five states: running (with
+  the address), checking (a spinner while MindStream checks the port), starting
+  (the buttons that copy the token wait), blocked (another program uses the
+  port, with the setting to change), and turned off (with a button that opens
+  [`mindstream.mcp.enabled`](#mcp-server)). The panel opens at once in every
+  state, and the strip changes in place: what you selected on the page stays
+  selected.
 - **A page** has the numbered steps for that agent, the values to copy, and
   read-only examples. An agent that keeps its settings in a JSON file has a tab
   for a file that is empty or new (the whole text) and one for a file that

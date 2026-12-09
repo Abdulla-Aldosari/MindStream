@@ -21,12 +21,8 @@ export const MIN_MCP_PORT = 1024;
 export const MAX_MCP_PORT = 65535;
 /** Pause between attempts of a window to take over the fixed port. */
 export const PORT_RETRY_MS = 3000;
-/** How long the connect command waits for a token that does not exist yet before it says MindStream is still starting. */
-export const CONNECT_TOKEN_WAIT_MS = 5000;
-/** How long a window waits before it warns that another program holds the port (a probe can be refused for a moment). */
+/** How long a window without a token waits before it says another program holds the port (until then the holder may be a MindStream window creating the token). */
 export const BLOCKED_WARNING_DELAY_MS = 5000;
-/** How often a window re-reads an empty token while it waits for the router window to create it. */
-export const TOKEN_WAIT_MS = 500;
 
 /** The setting that turns the whole MCP server off. */
 export const MCP_ENABLED_SETTING = "mindstream.mcp.enabled";
@@ -189,6 +185,27 @@ export function generateToken(random: (size: number) => Buffer = randomBytes): s
  */
 export function shouldCreateToken(role: PortRole | undefined, current: string | undefined): boolean {
   return role === "router" && !current;
+}
+
+/**
+ * The token this window keeps after reading `stored`, or `undefined` when it is the
+ * one it already has, so nothing is told (no Copilot update, no panel message).
+ * While the server is off the token is not kept in memory.
+ */
+export function nextToken(current: string, stored: string | undefined, serving: boolean): string | undefined {
+  const next = serving ? (stored ?? "") : "";
+  return next === current ? undefined : next;
+}
+
+/**
+ * Whether a `blocked` role is certain. With no token the holder check sends
+ * nothing and calls any holder "other", so a MindStream window that is still
+ * creating the token looks like another program: the role is certain only when
+ * the check that found it had a token, or once `BLOCKED_WARNING_DELAY_MS` has
+ * passed in that role.
+ */
+export function isBlockedConfirmed(role: PortRole | undefined, checkedWithToken: boolean, waitedOut: boolean): boolean {
+  return role === "blocked" && (checkedWithToken || waitedOut);
 }
 
 /** The URL every client uses; the same in every window. */

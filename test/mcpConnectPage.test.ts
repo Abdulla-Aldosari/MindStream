@@ -11,11 +11,12 @@ import * as path from "path";
 
 // media/mcpConnect.js is a browser script: its page code is guarded by
 // `typeof document`, so requiring it in Node only exposes the pure helpers.
-const { tabAfterKey, copyLabel, blockLabel, stripClass, needsToken, disabledReason } = require("../media/mcpConnect.js") as {
+const { tabAfterKey, copyLabel, blockLabel, stripClass, stripIcon, needsToken, disabledReason } = require("../media/mcpConnect.js") as {
   tabAfterKey: (key: string, index: number, count: number) => number;
   copyLabel: (label?: string) => string;
   blockLabel: (copyId: string) => string;
   stripClass: (state: string) => string;
+  stripIcon: (state: string) => string;
   needsToken: (copyId: string) => boolean;
   disabledReason: (ready: boolean, copyId: string, state?: string) => string;
 };
@@ -52,6 +53,7 @@ describe("mcpConnect page: the strip and the disabled buttons", () => {
   it("styles the strip by its state, and falls back to the running look", () => {
     assert.strictEqual(stripClass("blocked"), "strip-blocked");
     assert.strictEqual(stripClass("starting"), "strip-starting");
+    assert.strictEqual(stripClass("checking"), "strip-checking");
     assert.strictEqual(stripClass("disabled"), "strip-disabled");
     assert.strictEqual(stripClass("running"), "strip-running");
     assert.strictEqual(stripClass("anything"), "strip-running");
@@ -97,6 +99,32 @@ describe("mcpConnect page: the strip and the disabled buttons", () => {
     for (const state of ["starting", "blocked", "running", undefined]) {
       assert.ok(disabledReason(false, "header", state).includes("not ready yet"), String(state));
     }
+  });
+});
+
+describe("mcpConnect page: the strip icon", () => {
+  it("is a spinner while the port is checked, and a dot in every other state", () => {
+    assert.ok(stripIcon("checking").includes("codicon-loading"));
+    assert.ok(stripIcon("checking").includes("codicon-modifier-spin"));
+    for (const state of ["running", "starting", "blocked", "disabled", ""]) {
+      assert.ok(stripIcon(state).includes("codicon-circle-filled"), state);
+      assert.ok(!stripIcon(state).includes("modifier-spin"), state);
+    }
+  });
+
+  it("stops spinning for a user who asks for reduced motion", () => {
+    assert.ok(/@media \(prefers-reduced-motion: reduce\)[\s\S]*codicon-modifier-spin[\s\S]*animation: none/.test(PAGE_STYLE));
+  });
+});
+
+describe("mcpConnect page: a status message updates in place", () => {
+  it("handles status without drawing the page again, so a selection and the focus stay", () => {
+    const handler = PAGE_SOURCE.slice(PAGE_SOURCE.indexOf("function applyStatus"), PAGE_SOURCE.indexOf('window.addEventListener("message"'));
+    assert.ok(handler.length > 0, "applyStatus exists");
+    assert.ok(!handler.includes("replaceChildren"), "the page is not cleared");
+    assert.ok(!handler.includes("focusTitle"), "the focus is not moved");
+    assert.ok(!/render(List|Client)?\(/.test(handler), "the page is not drawn again");
+    assert.ok(/message\.type === "status"[\s\S]{0,200}applyStatus\(\)/.test(PAGE_SOURCE));
   });
 });
 

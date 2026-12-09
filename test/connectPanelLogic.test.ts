@@ -8,7 +8,19 @@
 import * as assert from "assert";
 import { CLIENTS } from "../src/mcp/clientList";
 import { MASKED_TOKEN } from "../src/mcp/clientGuides";
-import { Current, clientMessage, copyFor, listMessage, parseClientId, parsePageMessage, revealFor, statusStrip } from "../src/mcp/connectPanelLogic";
+import {
+  Current,
+  PanelInput,
+  clientMessage,
+  copyFor,
+  listMessage,
+  panelChanges,
+  panelState,
+  parseClientId,
+  parsePageMessage,
+  revealFor,
+  statusStrip,
+} from "../src/mcp/connectPanelLogic";
 
 const TOKEN = "Zk3-test_token-not-a-real-secret-0123456789";
 const URL_TEXT = "http://127.0.0.1:18741/mcp";
@@ -68,10 +80,29 @@ describe("connect panel: the status strip", () => {
     }
   });
 
-  it("is starting when there is no token yet and the port is not blocked", () => {
-    for (const role of ["router", "follower", undefined] as const) {
-      assert.strictEqual(statusStrip(role, "", URL_TEXT, 18741).state, "starting", String(role));
+  it("is starting when there is no token yet and the port is held or followed", () => {
+    for (const role of ["router", "follower"] as const) {
+      assert.strictEqual(statusStrip(role, "", URL_TEXT, 18741).state, "starting", role);
     }
+  });
+
+  it("is checking, with the port, before the first attempt on the port has ended", () => {
+    for (const token of ["", TOKEN]) {
+      assert.deepStrictEqual(statusStrip(undefined, token, URL_TEXT, 18741), { state: "checking", message: "Checking port 18741..." });
+    }
+  });
+
+  it("is checking, never blocked, while a blocked role is not certain yet", () => {
+    for (const token of ["", TOKEN]) {
+      const strip = statusStrip("blocked", token, URL_TEXT, 18741, true, false);
+      assert.strictEqual(strip.state, "checking");
+      assert.ok(!strip.message.includes("another program"));
+    }
+  });
+
+  it("is disabled before checking: a server that is off is not checked", () => {
+    assert.strictEqual(statusStrip(undefined, "", URL_TEXT, 18741, false).state, "disabled");
+    assert.strictEqual(statusStrip("blocked", "", URL_TEXT, 18741, false, false).state, "disabled");
   });
 
   it("is blocked with the port and the setting to change, even when a token exists", () => {
@@ -105,6 +136,54 @@ describe("connect panel: the status strip", () => {
     for (const role of ["router", "follower", "blocked", undefined] as const) {
       assert.deepStrictEqual(statusStrip(role, TOKEN, URL_TEXT, 18741, true), statusStrip(role, TOKEN, URL_TEXT, 18741));
     }
+  });
+});
+
+describe("connect panel: a refresh sends only what changed", () => {
+  const input = (extra: Partial<PanelInput> = {}): PanelInput => ({ ...NOW, role: "router", port: 18741, enabled: true, blockedConfirmed: false, ...extra });
+
+  it("sends both the status and the page to a page that was sent nothing", () => {
+    assert.deepStrictEqual(panelChanges(undefined, panelState(input())), { status: true, content: true });
+  });
+
+  it("sends nothing when nothing the page shows changed, however often it is asked", () => {
+    const state = panelState(input());
+    for (let i = 0; i < 5; i++) {
+      assert.deepStrictEqual(panelChanges(state, panelState(input())), { status: false, content: false });
+    }
+  });
+
+  it("sends only the status when the token appears: the page is not drawn again, so a selection stays", () => {
+    const before = panelState(input({ token: "" }));
+    const after = panelState(input());
+    assert.deepStrictEqual(panelChanges(before, after), { status: true, content: false });
+  });
+
+  it("sends only the status when the role changes or a blocked role becomes certain", () => {
+    const checking = panelState(input({ role: "blocked", token: "" }));
+    const blocked = panelState(input({ role: "blocked", token: "", blockedConfirmed: true }));
+    assert.strictEqual(checking.strip.state, "checking");
+    assert.strictEqual(blocked.strip.state, "blocked");
+    assert.deepStrictEqual(panelChanges(checking, blocked), { status: true, content: false });
+    assert.deepStrictEqual(panelChanges(panelState(input({ role: undefined })), panelState(input())), { status: true, content: false });
+  });
+
+  it("draws the page again when its address changes (the port setting changed)", () => {
+    const before = panelState(input());
+    const after = panelState(input({ url: "http://127.0.0.1:18800/mcp", port: 18800 }));
+    assert.deepStrictEqual(panelChanges(before, after), { status: true, content: true });
+  });
+
+  it("sends the status, not the page, when a token is regenerated: the page never holds the token", () => {
+    const before = panelState(input());
+    const after = panelState(input({ token: "A-new-token_0123456789-abcdefghijklmnopqrstuvw" }));
+    assert.deepStrictEqual(panelChanges(before, after), { status: false, content: false });
+  });
+
+  it("is ready only with a token, and never carries the token", () => {
+    assert.strictEqual(panelState(input()).ready, true);
+    assert.strictEqual(panelState(input({ token: "" })).ready, false);
+    assert.ok(!JSON.stringify(panelState(input())).includes(TOKEN));
   });
 });
 

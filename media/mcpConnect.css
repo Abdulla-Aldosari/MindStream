@@ -351,7 +351,7 @@ body {
   cursor: not-allowed;
 }
 
-/* The status strip under the title: running, starting, blocked, or disabled */
+/* The status strip under the title: running, checking, starting, blocked, or disabled */
 .guide-strip {
   display: flex;
   align-items: center;
@@ -373,6 +373,18 @@ body {
 
 .strip-starting .guide-strip-dot {
   color: var(--vscode-charts-yellow, #cca700);
+}
+
+/* While the port is checked the icon is a spinner (codicon-modifier-spin), at the size of the text */
+.strip-checking .guide-strip-dot {
+  font-size: 1em;
+  color: var(--guide-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide-strip-dot.codicon-modifier-spin {
+    animation: none;
+  }
 }
 
 .strip-blocked {

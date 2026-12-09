@@ -283,13 +283,14 @@ src/
                           whole file) and "The file already has content" (the entry only).
   mcp/connectPanelLogic.ts  The panel's decisions as pure functions: the message whitelist
                           (parsePageMessage()), the client id check (parseClientId()), the status
-                          strip (statusStrip(): running, starting, blocked, disabled; disabled is
-                          checked first), and the copy and show answers from the values of that
-                          moment.
+                          strip (statusStrip(): running, checking, starting, blocked, disabled;
+                          disabled is checked first), what a refresh sends (panelState(),
+                          panelChanges()), and the copy and show answers from the values of
+                          that moment.
   mcp/mcpConnectFlow.ts   runConnect(): the "Connect an AI agent (MCP)" command over a small
-                          interface: waits briefly for the token, then opens the panel on the
-                          list or on the page of the client given as the optional argument. It
-                          opens even with no token or a blocked port. Never writes a file.
+                          interface: opens the panel at once, with no wait, on the list or on
+                          the page of the client given as the optional argument. It opens
+                          with no token or a blocked port. Never writes a file.
   mcp/prompts.ts          The MCP prompts (continue_work, record_verification with a `topic`,
                          review_stale_links): instruction text that names only
                          existing tools and codes, asks for `workspace`, and says note text
@@ -460,7 +461,9 @@ media/
                           button row each), a client page (tabs when a client has more than
                           one way, a copy button for each pasted value, read-only examples, a
                           show button for the header), and the footer buttons. Draws what
-                          the host sends; never holds the token. Own stylesheet; loads tooltip.js.
+                          the host sends; never holds the token. A `status` message updates
+                          the strip and the copy buttons in place (applyStatus()); only `list`
+                          and `client` draw the page. Own stylesheet; loads tooltip.js.
   tooltip.js              Reusable data-tooltip system (see §3 below),
                           loaded as a global before sidebar.js.
   iconClass.js            iconClass(): builds a safe codicon CSS class from
@@ -2285,7 +2288,10 @@ holder with no token yet answers 503.
 
 One token per user in `SecretStorage` (key `mindstream.mcp.token`): 32 random bytes,
 base64url. Only the window that holds the port creates it, and only while it is empty;
-the others re-read it every 500 ms and on `secrets.onDidChange`. "Regenerate MCP token"
+the others read it on `secrets.onDidChange` (fired in every window), once when their role
+changes, and once when the connect command runs with no token. Nothing polls the secret.
+`applyToken()` keeps a read token only when it differs (`nextToken()`), so a repeated read
+fires no Copilot update and no panel message. "Regenerate MCP token"
 stores a new one after a confirmation (from the command or from the panel's footer), then confirms with a "Connect an AI agent" button
 that runs the connect command. The token is never in a setting, a project file, the
 registry, a log line, or a message. `SecretStorage` keeps secrets on the client, so every
@@ -2466,11 +2472,23 @@ from outside (a link, another extension), so `parseClientId()` checks it against
 any other value opens the list. With the panel open, the command moves it to the requested
 page. `media/mcpConnect.js` and `media/mcpConnect.css` draw it.
 
-- The panel opens even while the server starts, is turned off, or another program holds the port.
-  A strip under the title says which (`statusStrip()`: running with the address, starting, blocked
-  with the port and `mindstream.mcp.port`, or disabled: "The MCP server is turned off
-  (mindstream.mcp.enabled)." with an "Open setting" button), and the controller calls `refresh()`
-  when the role, the token, or the setting changes. The disabled state is checked first.
+- The panel opens at once, even while the port is checked, the server starts, is turned off, or
+  another program holds the port. A strip under the title says which (`statusStrip()`: running
+  with the address; checking, with a spinner, until the first attempt on the port ends and while
+  a `blocked` role is not certain; starting; blocked with the port and `mindstream.mcp.port`; or
+  disabled: "The MCP server is turned off (mindstream.mcp.enabled)." with an "Open setting"
+  button). The disabled state is checked first.
+- A `blocked` role is certain (`isBlockedConfirmed()`) when the check that found it had a token,
+  or after `BLOCKED_WARNING_DELAY_MS` in that role: with no token the holder check calls any
+  holder "other", so a MindStream window still creating the token looks blocked for a moment.
+  One timer per `blocked` role confirms it, turns the strip to blocked, and shows the warning
+  once per session; a role change clears it.
+- The controller calls `refresh()` when the role, the token, the port, or the setting changes,
+  never on a timer. `McpConnectPanel` keeps what it last sent and `panelChanges()` decides: a
+  `status` message when the strip or the readiness changed, the page (`list` or `client`) only
+  on navigation (`ready`, `open`, `back`, `show()`) or when the address changed, and nothing
+  otherwise. The page updates the strip and the copy buttons in place, so a refresh never
+  clears the user's selection, the focus, the selected tab, or a shown header.
   The buttons that copy a secret are disabled until a token exists, with the
   reason as their tooltip ("turned off" in the disabled state, "not ready yet" otherwise;
   `disabledReason(ready, copyId, state)` in the page); the buttons that copy no secret (name, URL,
@@ -2492,7 +2510,8 @@ page. `media/mcpConnect.js` and `media/mcpConnect.css` draw it.
   `back`, `copy`, `reveal`, `copyRules`, `regenerate`, `openSettings`. Each client id is checked against `CLIENTS`;
   anything else is ignored.
 - The footer has two text buttons: "Copy agent rules" copies `AGENT_RULES`, and "Regenerate MCP
-  token" asks the same modal confirmation as the command, then redraws every page.
+  token" asks the same modal confirmation as the command; the controller then refreshes the
+  panel through `applyToken()`.
 - "Any other agent" has the address, header, and name as values, and a prompt the user gives to
   an agent that has no page. The prompt holds the address and the placeholder `<PASTE_TOKEN>`,
   never the token, because the token would pass through the AI provider and stay in the chat

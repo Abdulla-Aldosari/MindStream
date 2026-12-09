@@ -48,7 +48,12 @@ function blockLabel(copyId) {
 
 /** The class of the status strip for a state sent by the host; the running look for any unknown state. */
 function stripClass(state) {
-  return state === "blocked" || state === "starting" || state === "disabled" ? `strip-${state}` : "strip-running";
+  return state === "blocked" || state === "checking" || state === "starting" || state === "disabled" ? `strip-${state}` : "strip-running";
+}
+
+/** The icon classes of the strip: a spinner while the port is being checked, a dot otherwise. */
+function stripIcon(state) {
+  return state === "checking" ? "codicon codicon-loading codicon-modifier-spin guide-strip-dot" : "codicon codicon-circle-filled guide-strip-dot";
 }
 
 /** Whether a copy button needs the server to be ready: every one does, except the ones that copy no secret. */
@@ -68,6 +73,7 @@ if (typeof document !== "undefined") {
   const vscode = acquireVsCodeApi();
   const root = document.getElementById("guide");
   const COPIED_MS = 1400;
+  const EYE_LABEL = "Show the header for 15 seconds";
 
   /** What the page shows now: the list or a client, the selected tab, the strip, and the reveal timer. */
   const view = { screen: "list", guide: null, tab: 0, status: null, ready: false, revealTimer: 0 };
@@ -110,13 +116,18 @@ if (typeof document !== "undefined") {
     return view.status ? view.status.state : "";
   }
 
+  /** Puts a button in the state the readiness says: enabled with its label, or disabled with the reason as its tooltip. */
+  function applyReason(button, reason, label) {
+    button.disabled = reason !== "";
+    button.dataset.tooltip = reason || label;
+    button.setAttribute("aria-label", reason || label);
+  }
+
   function copyButton(clientId, copyId, label) {
-    const reason = disabledReason(view.ready, copyId, stripState());
-    const button = iconButton("copy", reason || copyLabel(label), () => vscode.postMessage({ type: "copy", client: clientId, id: copyId }));
+    const button = iconButton("copy", copyLabel(label), () => vscode.postMessage({ type: "copy", client: clientId, id: copyId }));
     button.dataset.copyId = copyId;
-    if (reason) {
-      button.disabled = true;
-    }
+    button.dataset.label = copyLabel(label);
+    applyReason(button, disabledReason(view.ready, copyId, stripState()), button.dataset.label);
     return button;
   }
 
@@ -132,7 +143,7 @@ if (typeof document !== "undefined") {
   function buildStrip() {
     const strip = el("p", `guide-strip ${stripClass(stripState())}`);
     strip.setAttribute("role", "status");
-    strip.appendChild(el("span", "codicon codicon-circle-filled guide-strip-dot"));
+    strip.appendChild(el("span", stripIcon(stripState())));
     strip.appendChild(el("span", "guide-strip-text", view.status ? view.status.message : ""));
     if (stripState() === "disabled") {
       const open = textButton("settings-gear", "Open setting", () => vscode.postMessage({ type: "openSettings" }));
@@ -184,11 +195,10 @@ if (typeof document !== "undefined") {
     const actions = el("span", "guide-field-actions");
     if (field.secret) {
       secretNodes.push({ node: value, masked: field.shown });
-      const eye = iconButton("eye", "Show the header for 15 seconds", () => vscode.postMessage({ type: "reveal", client: clientId }));
-      if (!view.ready) {
-        eye.disabled = true;
-        eye.dataset.tooltip = disabledReason(false, "header", stripState());
-      }
+      const eye = iconButton("eye", EYE_LABEL, () => vscode.postMessage({ type: "reveal", client: clientId }));
+      eye.dataset.reveal = "header";
+      eye.dataset.label = EYE_LABEL;
+      applyReason(eye, disabledReason(view.ready, "header", stripState()), EYE_LABEL);
       actions.appendChild(eye);
     }
     if (field.copy) {
@@ -357,6 +367,25 @@ if (typeof document !== "undefined") {
     });
   }
 
+  /**
+   * Shows a new status without drawing the page again, so a selection, the
+   * focus, the selected tab, and a shown header all stay: the strip is replaced
+   * (it is the only thing that changed), and the buttons that copy a secret are
+   * enabled or disabled where they are.
+   */
+  function applyStatus() {
+    const strip = root.querySelector(".guide-strip");
+    if (strip) {
+      strip.replaceWith(buildStrip());
+    }
+    root.querySelectorAll("[data-copy-id], [data-reveal]").forEach((button) => {
+      if (!button.dataset.label) {
+        return;
+      }
+      applyReason(button, disabledReason(view.ready, button.dataset.copyId || button.dataset.reveal, stripState()), button.dataset.label);
+    });
+  }
+
   window.addEventListener("message", (event) => {
     const message = event.data;
     if (!message || typeof message.type !== "string") {
@@ -365,6 +394,7 @@ if (typeof document !== "undefined") {
     if (message.type === "status" && message.status) {
       view.status = message.status;
       view.ready = message.ready === true;
+      applyStatus();
     } else if (message.type === "list" && Array.isArray(message.clients)) {
       render("list", null, message.clients);
     } else if (message.type === "client" && message.guide) {
@@ -382,5 +412,5 @@ if (typeof document !== "undefined") {
 // Exposes the pure helpers to Node-based unit tests. This branch never runs in
 // a browser, where `module` is undefined.
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { tabAfterKey, copyLabel, blockLabel, stripClass, needsToken, disabledReason };
+  module.exports = { tabAfterKey, copyLabel, blockLabel, stripClass, stripIcon, needsToken, disabledReason };
 }

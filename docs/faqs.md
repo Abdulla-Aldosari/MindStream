@@ -482,9 +482,10 @@ copy is the new token.
 
 ### What if the panel says the server is starting or the port is used?
 
-The panel opens anyway. A strip at the top says which: Starting... while
-MindStream gets ready (the buttons that copy the token wait), or that another
-program uses the port, with the setting to change. See
+The panel opens at once. A strip at the top says which: a spinner while
+MindStream checks the port, Starting... while it gets ready (the buttons that
+copy the token wait), or that another program uses the port, with the setting
+to change. See
 [The status bar shows $(warning) MCP](#the-status-bar-shows-warning-mcp).
 
 ### How do I connect a client that is not in the list?

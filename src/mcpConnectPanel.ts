@@ -8,9 +8,8 @@
 import * as vscode from "vscode";
 import { randomBytes } from "crypto";
 import { ClientId } from "./mcp/clientList";
-import { Current, REVEAL_MS, clientMessage, copyFor, listMessage, parsePageMessage, revealFor, statusStrip } from "./mcp/connectPanelLogic";
+import { PanelInput, PanelState, REVEAL_MS, clientMessage, copyFor, listMessage, panelChanges, panelState, parsePageMessage, revealFor } from "./mcp/connectPanelLogic";
 import { MCP_ENABLED_SETTING } from "./mcp/mcpControllerLogic";
-import { PortRole } from "./mcp/portHolder";
 
 /**
  * The connect panel, in an editor tab of its own: one tab, a list of the
@@ -19,11 +18,16 @@ import { PortRole } from "./mcp/portHolder";
  * reading the token at that moment (so a regenerated token is never copied
  * stale). The eye button is answered for 15 seconds only. Nothing is written to
  * any file, and the tab is not restored after a reload.
+ *
+ * A refresh sends only what changed since the last message (`panelChanges()`):
+ * the strip and the copy buttons are updated in place, and the page is drawn
+ * again only on navigation or when its address changes, so an update never
+ * clears what the user selected.
  */
 
 /** What the controller gives the panel: the values now, and the two actions of the footer. */
 export interface ConnectPanelHost {
-  current(): Current & { role: PortRole | undefined; port: number; enabled: boolean };
+  current(): PanelInput;
   copyRules(): Promise<void>;
   regenerateToken(): Promise<void>;
 }
@@ -34,6 +38,8 @@ type View = { kind: "list" } | { kind: "client"; client: ClientId };
 export class McpConnectPanel implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private view: View = { kind: "list" };
+  /** What the page was last sent, or `undefined` until it is ready (and after it is drawn from scratch). */
+  private sent: PanelState | undefined;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -45,9 +51,10 @@ export class McpConnectPanel implements vscode.Disposable {
     this.view = client ? { kind: "client", client } : { kind: "list" };
     if (this.panel) {
       this.panel.reveal(undefined, false);
-      this.sendView();
+      this.sync(true);
       return;
     }
+    this.sent = undefined;
     const panel = vscode.window.createWebviewPanel("mindstream.mcpConnect", "Connect an AI agent", vscode.ViewColumn.Active, {
       enableScripts: true,
       localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "dist", "media")],
@@ -59,29 +66,39 @@ export class McpConnectPanel implements vscode.Disposable {
     panel.onDidDispose(() => {
       this.panel = undefined;
       this.view = { kind: "list" };
+      this.sent = undefined;
     });
   }
 
-  /** Tells an open panel that the role or the token changed, so the strip and the pages follow. */
+  /** Tells an open panel that the role, the token, or the setting may have changed. Sends nothing when the page already shows it. */
   refresh(): void {
-    if (this.panel) {
-      this.sendStatus();
-      this.sendView();
-    }
+    this.sync(false);
   }
 
   private post(message: unknown): void {
     void this.panel?.webview.postMessage(message);
   }
 
-  private sendStatus(): void {
+  /**
+   * Sends the page what it does not show yet. `navigate` is true when the page
+   * must change (open, back, a command naming a client): the content is sent
+   * whatever changed. Before the page is ready (`sent` is `undefined` and no
+   * `ready` came) nothing is sent: `ready` sends everything.
+   */
+  private sync(navigate: boolean): void {
+    if (!this.panel || (!navigate && !this.sent)) {
+      return;
+    }
     const now = this.host.current();
-    this.post({ type: "status", status: statusStrip(now.role, now.token, now.url, now.port, now.enabled), ready: now.token !== "" });
-  }
-
-  private sendView(): void {
-    const now = this.host.current();
-    this.post(this.view.kind === "client" ? clientMessage(this.view.client, now) : listMessage());
+    const next = panelState(now);
+    const changes = panelChanges(this.sent, next);
+    this.sent = next;
+    if (changes.status) {
+      this.post({ type: "status", status: next.strip, ready: next.ready });
+    }
+    if (navigate || changes.content) {
+      this.post(this.view.kind === "client" ? clientMessage(this.view.client, now) : listMessage());
+    }
   }
 
   private async onMessage(message: unknown): Promise<void> {
@@ -91,16 +108,17 @@ export class McpConnectPanel implements vscode.Disposable {
     }
     switch (parsed.type) {
       case "ready":
-        this.sendStatus();
-        this.sendView();
+        // A new page (first load, or a webview that was reloaded) knows nothing: send everything.
+        this.sent = undefined;
+        this.sync(true);
         return;
       case "open":
         this.view = { kind: "client", client: parsed.client };
-        this.sendView();
+        this.sync(true);
         return;
       case "back":
         this.view = { kind: "list" };
-        this.sendView();
+        this.sync(true);
         return;
       case "copy": {
         const text = copyFor(parsed.client, parsed.id, this.host.current());
@@ -123,8 +141,8 @@ export class McpConnectPanel implements vscode.Disposable {
         this.post({ type: "copied", id: "rules" });
         return;
       case "regenerate":
+        // The controller refreshes the panel when the token changes; a canceled confirmation changes nothing.
         await this.host.regenerateToken();
-        this.refresh();
         return;
       case "openSettings":
         await vscode.commands.executeCommand("workbench.action.openSettings", MCP_ENABLED_SETTING);

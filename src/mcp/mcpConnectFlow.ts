@@ -10,20 +10,16 @@ import { parseClientId } from "./connectPanelLogic";
 
 /**
  * The connection command as a flow over a small interface (no `vscode` import),
- * so it is unit-tested with fakes. It opens the connect panel, and never writes
- * any file. The panel opens even while the server is starting or another
- * program holds the port: its status strip says so, and only the copy buttons
- * need a token.
+ * so it is unit-tested with fakes. It opens the connect panel at once, and never
+ * writes any file. It never waits: while the port is being checked, the server
+ * is starting, or another program holds the port, the panel's status strip says
+ * so and follows the server; only the copy buttons need a token.
  */
 
 /** The server name of every client's entry. */
 export const SERVER_NAME = "mindstream";
 
 export interface ConnectIo {
-  /** The token of this window, read now. */
-  token(): string;
-  /** Waits briefly and re-reads: the router window may not have created the token yet. */
-  waitForToken(): Promise<string>;
   /** Opens the panel (or moves the open one) on the list, or on the page of this client. */
   openPanel(client: ClientId | undefined): void;
 }
@@ -33,10 +29,6 @@ export interface ConnectIo {
  * can come from a link or another extension, so it is checked against the list
  * and anything else opens the list.
  */
-export async function runConnect(io: ConnectIo, client?: unknown): Promise<void> {
-  if (!io.token()) {
-    // Waits briefly so the strip does not flash "starting" when the token appears a moment later.
-    await io.waitForToken();
-  }
+export function runConnect(io: ConnectIo, client?: unknown): void {
   io.openPanel(parseClientId(client));
 }
