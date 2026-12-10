@@ -447,6 +447,7 @@
     "test:release": "npm test && npm run test:e2e && npm run test:e2e:min",
     "e2e:profile": "ts-node e2e/capture-profile.ts",
     "docs:rules": "ts-node scripts/generate-agent-rules.ts",
+    "check:rules-release": "ts-node scripts/check-rules-release.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "prettier:check": "prettier --check .",
