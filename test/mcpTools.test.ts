@@ -474,7 +474,13 @@ describe("MCP refusals: reason and fix apart, bounded", () => {
     assert.strictEqual(archived.message, 'The note "N" is archived, and archived notes are read-only.');
     assert.strictEqual(archived.fix, "Tell the user; unarchive with set_note_archived only if they ask.");
     const missing = refused(await call("get_note", { id: UNKNOWN_ID }), "NOT_FOUND");
-    assert.strictEqual(missing.fix, "Get current ids from list_notes or list_types_and_categories.");
+    // NOT_FOUND has no agent step of its own: the I6 text, the same one the sidebar shows.
+    const checkAgain = "Check the ID again and make sure it's the one you mean.";
+    assert.deepStrictEqual([missing.message, missing.fix], [`No note has the ID "${UNKNOWN_ID}".`, checkAgain]);
+    const noType = refused(await call("add_note", { title: "N", typeId: UNKNOWN_ID }), "NOT_FOUND");
+    assert.deepStrictEqual([noType.message, noType.fix], [`No type has the ID "${UNKNOWN_ID}".`, checkAgain]);
+    const noCategory = refused(await call("focus_category", { categoryId: UNKNOWN_ID }), "NOT_FOUND");
+    assert.deepStrictEqual([noCategory.message, noCategory.fix], [`No category has the ID "${UNKNOWN_ID}".`, checkAgain]);
     const bad = refused(await call("set_note_status", { id: UNKNOWN_ID, status: "x" }), "NOT_FOUND");
     assert.ok(!/not saved|nothing was changed/i.test(bad.message), bad.message);
     workPause.save("Away", true);

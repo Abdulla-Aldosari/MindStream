@@ -13,11 +13,11 @@ import { ToolFailure } from "./mcpTypes";
 /**
  * The next step an automated caller gets for a code whose step does not depend
  * on where the refusal was raised. The other codes keep the step written where
- * the refusal was created (input, link and storage refusals).
+ * the refusal was created (input, link and storage refusals, and `NOT_FOUND`,
+ * whose one step is the same for the user and an agent).
  */
 const AGENT_FIX: Partial<Record<MindStreamErrorCode, string>> = {
   WORK_PAUSED: "Tell the user; do not retry, and do not ask them to resume.",
-  NOT_FOUND: "Get current ids from list_notes or list_types_and_categories.",
   CONFLICT: "Read the note again, then redo your change on what you read.",
   DUPLICATE: "Use the existing entry, or pick another name.",
   NOTE_ARCHIVED: "Tell the user; unarchive with set_note_archived only if they ask.",

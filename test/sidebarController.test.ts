@@ -324,9 +324,15 @@ describe("SidebarController.handleMessage", () => {
     assert.ok(items.get(item.id));
   });
 
-  it("deleteItem refuses an unknown id (NOT_FOUND) without prompting", async () => {
+  it("deleteItem refuses an unknown id (NOT_FOUND) without prompting, with the I6 text the error popup shows", async () => {
     const { ui, controller } = setup();
-    await assert.rejects(controller.handleMessage({ type: "deleteItem", id: UNKNOWN_ID }), (err: unknown) => err instanceof DomainError && err.code === "NOT_FOUND");
+    await assert.rejects(
+      controller.handleMessage({ type: "deleteItem", id: UNKNOWN_ID }),
+      (err: unknown) =>
+        err instanceof DomainError &&
+        err.code === "NOT_FOUND" &&
+        err.message === `Not saved: no note has the ID "${UNKNOWN_ID}". Nothing was changed. Check the ID again and make sure it's the one you mean.`
+    );
     assert.strictEqual(ui.confirmedNotes.length, 0);
   });
 

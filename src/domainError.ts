@@ -122,7 +122,10 @@ function fail(err: DomainError): never {
   throw err;
 }
 
-/** The refusal for a well-formed id that matches nothing of its kind. It never says that the entry was deleted. */
+/**
+ * The refusal for a well-formed id that matches nothing of its kind. The sidebar and an agent read
+ * the same reason and step; no other text is kept for it. It never says that the entry was deleted.
+ */
 export function idNotFound(kind: IdKind, value: unknown): DomainError {
   return new DomainError("NOT_FOUND", `no ${kind} has the ID ${quoted(value)}`, "Check the ID again and make sure it's the one you mean.");
 }
