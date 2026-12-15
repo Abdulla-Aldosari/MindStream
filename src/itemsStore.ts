@@ -9,6 +9,7 @@ import { refusal } from "./domainError";
 import { GENERAL_CATEGORY_ID, MINDSTREAM_STATUSES, MindStreamItem, MindStreamLink, MindStreamPriority, MindStreamStatus, MindStreamTask, isStatus } from "./models";
 import { IStorage } from "./storage";
 import { newId, takenNoteIds } from "./ids";
+import { FIRST_REV } from "./revision";
 import { nowIso } from "./util";
 
 export interface NewItemInput {
@@ -130,6 +131,7 @@ export class ItemsStore {
       archived: false,
       createdAt: now,
       updatedAt: now,
+      rev: FIRST_REV,
     };
     applyOutcomeTime(item, status, now);
     if (input.priority !== undefined) {

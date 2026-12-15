@@ -22,6 +22,7 @@ function note(overrides: Partial<MindStreamItem> = {}): MindStreamItem {
     archived: false,
     createdAt: "2026-11-01T10:00:00.000Z",
     updatedAt: "2026-11-02T10:00:00.000Z",
+    rev: 1,
     ...overrides,
   };
 }
@@ -42,6 +43,14 @@ describe("toNoteSummary", () => {
     assert.strictEqual(s.archived, false);
     assert.strictEqual("tasks" in s, false);
     assert.strictEqual("completedAt" in s, false);
+  });
+
+  it("carries the note's rev in the summary and the detail, right after the id", () => {
+    const item = note({ rev: 7 });
+    for (const view of [toNoteSummary(item, types, categories), toNoteDetail(item, types, categories)]) {
+      assert.strictEqual(view.rev, 7);
+      assert.deepStrictEqual(Object.keys(view).slice(0, 2), ["id", "rev"]);
+    }
   });
 
   it("reads a deleted type or category as its placeholder label, keeping the id", () => {

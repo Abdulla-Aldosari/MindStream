@@ -88,7 +88,7 @@ export const updateNote = defineTool({
   title: "Update a note",
   description: [
     "Changes a note's fields. To add findings, use appendDescription: it adds a paragraph and never overwrites.",
-    "To replace the description or the task list, pass expectedUpdatedAt from get_note; if the note changed meanwhile you get CONFLICT: read it again with get_note and redo your change on what you read.",
+    "To replace the description or the task list, pass expectedRev: the rev from get_note; if the note changed meanwhile you get CONFLICT with its current rev: read it again with get_note and redo your change on what you read.",
     "Title, type, category and priority change at once. Code links cannot be edited. Archived notes are read-only (NOTE_ARCHIVED).",
     "Use set_note_status to change the status and set_task_completed to tick one task.",
     TASKS_RULE,
@@ -102,16 +102,16 @@ export const updateNote = defineTool({
     categoryId: { type: "string" },
     priority: { type: "string", enum: [...PRIORITIES] },
     appendDescription: { type: "string", description: "Text added as a new paragraph after the description." },
-    description: { type: "string", description: "Replaces the whole description. Needs expectedUpdatedAt." },
-    tasks: { ...taskSchema, description: "Replaces the whole task list ([] clears it). Needs expectedUpdatedAt." },
-    expectedUpdatedAt: { type: "string", description: "The note's updatedAt from get_note." },
+    description: { type: "string", description: "Replaces the whole description. Needs expectedRev." },
+    tasks: { ...taskSchema, description: "Replaces the whole task list ([] clears it). Needs expectedRev." },
+    expectedRev: { type: "integer", minimum: 1, description: "The note's rev from get_note." },
   },
   required: ["id"],
   kind: "write",
   destructive: true,
   run: (args, { notes, query }) => {
-    const { id, expectedUpdatedAt, ...patch } = args;
-    const { note, changes } = notes.updateNote(id, patch, { expectedUpdatedAt });
+    const { id, expectedRev, ...patch } = args;
+    const { note, changes } = notes.updateNote(id, patch, { expectedRev });
     return { note: query.noteDetailOf(note), changes };
   },
 });

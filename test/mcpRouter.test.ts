@@ -139,11 +139,12 @@ describe("workspace router: routing among three windows in one process", () => {
     assert.strictEqual(b.storage.getData().items.length, 0);
   });
 
-  it("returns a CONFLICT of the other window with the note id at the top level and no note", async () => {
+  it("returns a CONFLICT of the other window with the note id and its current rev at the top level and no note", async () => {
     const note = b.items.create({ typeId: b.typeId, title: "N", description: "Old" });
-    const stale = { workspace: "/work/b", id: note.id, description: "New", expectedUpdatedAt: "2000-01-01T00:00:00.000Z" };
+    b.items.update(note.id, { description: "Older" });
+    const stale = { workspace: "/work/b", id: note.id, description: "New", expectedRev: 1 };
     const failure = refused(await a.dispatcher()("update_note", stale), "CONFLICT");
-    assert.deepStrictEqual(failure.fields, { id: note.id });
+    assert.deepStrictEqual(failure.fields, { id: note.id, rev: 2 });
     assert.strictEqual(failure.fix, "Read the note again, then redo your change on what you read.");
     assert.ok(!JSON.stringify(failure).includes("Old"), "the stored description is never sent");
   });

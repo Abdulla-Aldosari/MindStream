@@ -225,7 +225,7 @@ describe("NotesService notes", () => {
     notes.updateNote(empty, { appendDescription: "Only" });
     assert.strictEqual(items.get(empty)!.description, "Only");
     assert.throws(() => notes.updateNote(id, { appendDescription: "  " }), code("INVALID_INPUT"));
-    assert.throws(() => notes.updateNote(id, { appendDescription: "x", description: "y" }, { expectedUpdatedAt: items.get(id)!.updatedAt }), code("INVALID_INPUT"));
+    assert.throws(() => notes.updateNote(id, { appendDescription: "x", description: "y" }, { expectedRev: items.get(id)!.rev }), code("INVALID_INPUT"));
   });
 
   it("changeStatus reports the status it replaced and writes nothing when it is the same", () => {
@@ -266,14 +266,13 @@ describe("NotesService notes", () => {
 });
 
 describe("NotesService concurrency", () => {
-  /** A note read by an automated caller at 10:00, then edited by the user at 10:02. */
+  /** A note read by an automated caller at rev 1, then edited by the user (rev 2). */
   function readThenChangedElsewhere() {
     const ctx = setup();
     const note = ctx.items.create({ typeId: ctx.typeId, title: "Fix save", description: "Line 40", tasks: [{ title: "Repro", completed: false }] });
-    note.updatedAt = "2026-11-22T10:00:00.000Z";
-    const readAt = note.updatedAt;
+    const readRev = note.rev;
     ctx.items.update(note.id, { description: "Line 40, also line 52" });
-    return { ...ctx, id: note.id, readAt };
+    return { ...ctx, id: note.id, readRev };
   }
 
   it("replacing the description or the tasks without a base is refused, so a stale copy can never overwrite", () => {
@@ -287,12 +286,17 @@ describe("NotesService concurrency", () => {
     unchanged();
   });
 
-  it("refuses a rewrite based on an older read (CONFLICT) with the note id only, never the note", () => {
-    const { notes, id, readAt, snapshot } = readThenChangedElsewhere();
+  it("refuses a rewrite based on an older read (CONFLICT) with the note id and its current rev only, never the note", () => {
+    const { notes, id, readRev, snapshot } = readThenChangedElsewhere();
     const unchanged = snapshot();
+    assert.strictEqual(readRev, 1);
     assert.throws(
-      () => notes.updateNote(id, { description: "Line 40. Fixed." }, { expectedUpdatedAt: readAt }),
-      (err: unknown) => err instanceof DomainError && err.code === "CONFLICT" && JSON.stringify(err.fields) === JSON.stringify({ id })
+      () => notes.updateNote(id, { description: "Line 40. Fixed." }, { expectedRev: readRev }),
+      (err: unknown) =>
+        err instanceof DomainError &&
+        err.code === "CONFLICT" &&
+        JSON.stringify(err.fields) === JSON.stringify({ id, rev: 2 }) &&
+        /the note changed since your rev 1 \(now 2\)/.test(err.message)
     );
     unchanged();
   });
@@ -300,7 +304,7 @@ describe("NotesService concurrency", () => {
   it("succeeds once the caller re-reads and redoes the change on the current content", () => {
     const { notes, items, id } = readThenChangedElsewhere();
     const current = notes.getNote(id);
-    notes.updateNote(id, { description: `${current.description}. Fixed.` }, { expectedUpdatedAt: current.updatedAt });
+    notes.updateNote(id, { description: `${current.description}. Fixed.` }, { expectedRev: current.rev });
     assert.strictEqual(items.get(id)!.description, "Line 40, also line 52. Fixed.");
   });
 
@@ -498,11 +502,11 @@ describe("NotesService Work Pause note", () => {
     assert.strictEqual(workPause.get().text, "Replaced");
   });
 
-  it("takes no expectedUpdatedAt: only the text the user edited (base) can replace the note", () => {
+  it("takes no expectedRev: only the text the user edited (base) can replace the note", () => {
     const { notes, workPause, snapshot } = setup();
     notes.saveWorkPauseNote("Mine");
     const unchanged = snapshot();
-    const options = { expectedUpdatedAt: workPause.get().updatedAt } as unknown as Parameters<NotesService["saveWorkPauseNote"]>[1];
+    const options = { expectedRev: 1 } as unknown as Parameters<NotesService["saveWorkPauseNote"]>[1];
     assert.throws(() => notes.saveWorkPauseNote("Agent text", options), code("INVALID_INPUT"));
     assert.strictEqual(workPause.get().text, "Mine");
     unchanged();

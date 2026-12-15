@@ -5,8 +5,20 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { MindStreamData } from "../src/models";
-import { IStorage, StorageError, StorageProblem, SERIALIZE_FAILED_AGENT_REFUSAL, blockedSaveAgentRefusal, blockedSaveMessage, serializeFailedMessage } from "../src/storage";
+import { MindStreamData, MindStreamItem } from "../src/models";
+import { assignRevs, loadedRev, snapshotNotes } from "../src/revision";
+import {
+  IStorage,
+  REV_OVERFLOW_AGENT_REFUSAL,
+  SERIALIZE_FAILED_AGENT_REFUSAL,
+  SaveOptions,
+  StorageError,
+  StorageProblem,
+  blockedSaveAgentRefusal,
+  blockedSaveMessage,
+  revOverflowMessage,
+  serializeFailedMessage,
+} from "../src/storage";
 import { LinkFiles } from "../src/linkTracker";
 import { ViewFocusOutcome, ViewFocusRequest, ViewPort } from "../src/mcp/viewPort";
 
@@ -49,9 +61,17 @@ export class InMemoryStorage implements IStorage {
   workspaceIdStored: boolean;
   private committed: string;
 
+  /** The notes as last saved, by id: what `rev` is counted from, as in `StorageService`. */
+  private committedNotes: Map<string, MindStreamItem>;
+
   constructor(data: MindStreamData) {
+    // As loading does: a note without a usable `rev` starts at 1.
+    for (const item of data.items) {
+      item.rev = loadedRev(item.rev);
+    }
     this.data = data;
     this.committed = JSON.stringify(data);
+    this.committedNotes = snapshotNotes(data.items);
     this.workspaceIdStored = data.workspaceID !== undefined;
   }
 
@@ -63,10 +83,15 @@ export class InMemoryStorage implements IStorage {
     return this.data;
   }
 
-  saveData(data: MindStreamData): void {
+  saveData(data: MindStreamData, options: SaveOptions = {}): void {
     if (this.problem) {
       this.data = JSON.parse(this.committed);
       throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(this.problem), blockedSaveAgentRefusal(this.problem));
+    }
+    const stuck = assignRevs(this.committedNotes, data.items, options.linkChangesCount === true);
+    if (stuck) {
+      this.data = JSON.parse(this.committed);
+      throw new StorageError("WRITE_FAILED", revOverflowMessage(stuck.title), REV_OVERFLOW_AGENT_REFUSAL);
     }
     let text: string;
     try {
@@ -77,6 +102,7 @@ export class InMemoryStorage implements IStorage {
     }
     this.data = data;
     this.committed = text;
+    this.committedNotes = snapshotNotes(data.items);
     this.workspaceIdStored = data.workspaceID !== undefined;
     this.saved.push(JSON.parse(text));
   }

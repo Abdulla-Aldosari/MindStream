@@ -222,6 +222,7 @@ describe("ids: generation (I1, I4, I7, I8)", () => {
       archived,
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
+      rev: 1,
     });
     const data: Pick<MindStreamData, "items" | "types" | "categories"> = {
       items: [note("k7m2qx0m", "t3a9kf0k", GENERAL_CATEGORY_ID), note("k7m2qxde", "gonetype", "gonecat0", true)],

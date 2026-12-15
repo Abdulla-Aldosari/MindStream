@@ -6,6 +6,7 @@
  *-------------------------------------------------*/
 
 import { MindStreamCategoryDef, MindStreamData, MindStreamItem, MindStreamTypeDef } from "./models";
+import { sameVisibleContent } from "./revision";
 
 export interface MergeSummary {
   typesAdded: number;
@@ -33,31 +34,12 @@ export function labelKey(label: string): string {
 }
 
 /**
- * What the user sees of a note, in a fixed order: title, description, type,
- * category, status, priority, archived, tasks, and the linked file and lines.
- * Dates (created, updated, completed, canceled, archived), the link's state and
- * code snapshot, and any other key (such as an old `statusHistory`) are left
- * out. An absent description, priority, task list, or end line reads the same
- * as an empty one, as it does on screen.
+ * Whether two notes look the same to the user, the linked file and lines
+ * included (`sameVisibleContent`): a different date, `rev`, link state or any
+ * other key (such as an old `statusHistory`) alone is not a difference.
  */
-function visibleContent(item: MindStreamItem): string {
-  const link = item.link ? { filePath: item.link.filePath, lineStart: item.link.lineStart, lineEnd: item.link.lineEnd ?? item.link.lineStart } : null;
-  return JSON.stringify([
-    item.title,
-    item.description ?? "",
-    item.typeId,
-    item.categoryId,
-    item.status,
-    item.priority ?? null,
-    item.archived === true,
-    (item.tasks ?? []).map((task) => [task.title, task.completed === true]),
-    link,
-  ]);
-}
-
-/** Whether two notes look the same to the user (see `visibleContent`): a different date alone is not a difference. */
 export function sameNoteContent(a: MindStreamItem, b: MindStreamItem): boolean {
-  return visibleContent(a) === visibleContent(b);
+  return sameVisibleContent(a, b, true);
 }
 
 function maxOrder(list: { order?: number }[]): number {

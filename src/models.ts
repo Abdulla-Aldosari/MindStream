@@ -114,6 +114,11 @@ export interface MindStreamItem {
   tasks?: MindStreamTask[];
   createdAt: string;
   updatedAt: string;
+  /**
+   * The revision token: a safe whole number of 1 or more, set only by MindStream (see
+   * `revision.ts`). It rises by 1 in each save that changes what the user sees of the note.
+   */
+  rev: number;
 }
 
 /** A fully user-customizable type definition. */

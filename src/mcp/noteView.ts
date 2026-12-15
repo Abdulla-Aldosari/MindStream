@@ -26,6 +26,8 @@ export interface EntryRef {
 /** What a summary and a detail share. */
 export interface NoteBase {
   id: string;
+  /** The note's revision token: what `update_note` takes back as `expectedRev`. */
+  rev: number;
   title: string;
   status: MindStreamStatus;
   /** `null` when the note has no priority (unassigned). */
@@ -91,6 +93,7 @@ function ref(id: string, lookup: LabelLookup): EntryRef {
 function toNoteBase(item: MindStreamItem, types: LabelLookup, categories: LabelLookup): NoteBase {
   const base: NoteBase = {
     id: item.id,
+    rev: item.rev,
     title: item.title,
     status: item.status,
     priority: item.priority ?? null,

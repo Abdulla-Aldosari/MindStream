@@ -202,7 +202,10 @@ describe("MCP tool definitions", () => {
 
   it("describes the rules of update_note and add_note", () => {
     assert.ok(findTool("update_note")!.description.includes("appendDescription"));
-    assert.ok(findTool("update_note")!.description.includes("expectedUpdatedAt"));
+    assert.ok(findTool("update_note")!.description.includes("expectedRev"));
+    assert.ok(!findTool("update_note")!.description.includes("expectedUpdatedAt"));
+    assert.ok(!("expectedUpdatedAt" in (findTool("update_note")!.inputSchema.properties as object)));
+    assert.ok(findTool("get_note")!.description.includes("expectedRev"));
     assert.ok(findTool("update_note")!.description.includes("CONFLICT"));
     assert.ok(findTool("update_note")!.description.includes("Code links cannot be edited"));
     assert.ok(findTool("add_note")!.description.includes("verify by hand"));
@@ -331,8 +334,9 @@ describe("MCP write tools succeed", () => {
     const { call, items, typeId } = setup();
     const note = items.create({ typeId, title: "N", description: "Old" });
     refused(await call("update_note", { id: note.id, description: "New" }), "INVALID_INPUT");
-    const done = await call("update_note", { id: note.id, description: "New", tasks: [{ title: "T", completed: true }], expectedUpdatedAt: note.updatedAt });
+    const done = await call("update_note", { id: note.id, description: "New", tasks: [{ title: "T", completed: true }], expectedRev: note.rev });
     assert.strictEqual(at(done, "note.description"), "New");
+    assert.strictEqual(at(done, "note.rev"), 2);
     assert.deepStrictEqual(at(done, "note.tasks"), [{ index: 0, title: "T", completed: true }]);
   });
 
@@ -342,7 +346,20 @@ describe("MCP write tools succeed", () => {
     const result = await call("set_note_status", { id, status: "in-progress" });
     assert.strictEqual(at(result, "previous"), "pending");
     assert.strictEqual(at(result, "note.status"), "in-progress");
-    assert.strictEqual(at(await call("set_note_status", { id, status: "in-progress" }), "previous"), "in-progress");
+    assert.strictEqual(at(result, "note.rev"), 2);
+    const again = await call("set_note_status", { id, status: "in-progress" });
+    assert.strictEqual(at(again, "previous"), "in-progress");
+    assert.strictEqual(at(again, "note.rev"), 2, "a write that changes nothing keeps rev");
+  });
+
+  it("update_note refuses an expectedRev that is not a whole number of 1 or more, and changes nothing", async () => {
+    const { call, items, typeId, snapshot } = setup();
+    const id = items.create({ typeId, title: "N", description: "Old" }).id;
+    const unchanged = snapshot();
+    for (const expectedRev of [0, 1.5]) {
+      refused(await call("update_note", { id, description: "New", expectedRev }), "INVALID_INPUT");
+    }
+    unchanged();
   });
 
   it("set_task_completed ticks one task by its 0-based index", async () => {
@@ -675,33 +692,35 @@ describe("MCP write tools refuse and change nothing", () => {
     unchanged();
   });
 
-  it("the 10:00 / 10:02 / 10:03 scenario: a stale rewrite is refused with the note id only, a re-read and retry succeed", async () => {
-    const { call, items, typeId, storage } = setup();
+  it("the 10:00 / 10:02 / 10:03 scenario: a stale rewrite is refused with the note id and current rev only, a re-read and retry succeed", async () => {
+    const { call, items, typeId } = setup();
     const note = items.create({ typeId, title: "N", description: "Original" });
     const read = await call("get_note", { id: note.id });
-    const readAt = at(read, "note.updatedAt") as string;
+    const readRev = at(read, "note.rev");
+    assert.strictEqual(readRev, 1);
     // 10:02: the user edits the note while the agent is still thinking.
-    storage.getData().items[0].description = "User wrote this";
-    storage.getData().items[0].updatedAt = "2026-11-22T10:02:00.000Z";
+    items.update(note.id, { description: "User wrote this" });
     // 10:03: the agent rewrites from its old copy.
-    const stale = refused(await call("update_note", { id: note.id, description: "Agent rewrite", expectedUpdatedAt: readAt }), "CONFLICT");
-    assert.deepStrictEqual(stale.fields, { id: note.id });
+    const stale = refused(await call("update_note", { id: note.id, description: "Agent rewrite", expectedRev: readRev }), "CONFLICT");
+    assert.deepStrictEqual(stale.fields, { id: note.id, rev: 2 });
+    assert.strictEqual(stale.message, "The note changed since your rev 1 (now 2).");
     assert.strictEqual(stale.fix, "Read the note again, then redo your change on what you read.");
     assert.ok(!JSON.stringify(stale).includes("User wrote this"), "the stored description is never sent in a refusal");
     assert.strictEqual(items.get(note.id)!.description, "User wrote this");
     // The agent reads the note again and redoes its change on it, with the new version.
     const again = await call("get_note", { id: note.id });
     assert.strictEqual(at(again, "note.description"), "User wrote this");
-    const retry = await call("update_note", { id: note.id, description: "User wrote this\n\nAgent addition", expectedUpdatedAt: at(again, "note.updatedAt") });
+    const retry = await call("update_note", { id: note.id, description: "User wrote this\n\nAgent addition", expectedRev: at(again, "note.rev") });
     assert.strictEqual(at(retry, "note.description"), "User wrote this\n\nAgent addition");
+    assert.strictEqual(at(retry, "note.rev"), 3);
   });
 
-  it("a task list changed meanwhile is a CONFLICT with the note id, never the caller's title in full", async () => {
+  it("a task list changed meanwhile is a CONFLICT with the note id and rev, never the caller's title in full", async () => {
     const { call, items, typeId, snapshot } = setup();
     const id = items.create({ typeId, title: "N", tasks: [{ title: "A", completed: false }] }).id;
     const unchanged = snapshot();
     const failure = refused(await call("set_task_completed", { id, index: 0, title: "Renamed", completed: true }), "CONFLICT");
-    assert.deepStrictEqual(failure.fields, { id });
+    assert.deepStrictEqual(failure.fields, { id, rev: 1 });
     const long = refused(await call("set_task_completed", { id, index: 0, title: "y".repeat(5000), completed: true }), "CONFLICT");
     assert.ok(long.message.length < 200, long.message);
     unchanged();

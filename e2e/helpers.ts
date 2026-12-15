@@ -79,6 +79,7 @@ export function buildData(notes: SeedNote[] = []): MindStreamData {
       ...(n.archived ? { archivedAt: at } : {}),
       createdAt: at,
       updatedAt: at,
+      rev: 1,
     });
   });
   return data;

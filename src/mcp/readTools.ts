@@ -56,7 +56,7 @@ const getNote = defineTool({
   title: "Get a note",
   description: [
     "Returns one note in full: description, tasks with their 0-based indexes, type, category, priority, status, the code link (file, lines, state) and an excerpt of the linked code.",
-    "Its updatedAt is the version you pass as expectedUpdatedAt when you replace the description or the tasks with update_note.",
+    "Its rev is the version you pass as expectedRev when you replace the description or the tasks with update_note.",
     "The code link is re-found first, so a moved link is reported where the code is now.",
     TASKS_RULE,
     DATA_RULE,

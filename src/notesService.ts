@@ -25,6 +25,7 @@ import { DEFAULT_PRIORITY, PRIORITIES, isPriority } from "./priority";
 import { MAX_WORK_PAUSE_TEXT } from "./workPause";
 import { buildLinkAt, isSafeRelativePath, sanitizeLink } from "./linkResolver";
 import { DomainError, noteNotFound, quoted, workPaused } from "./domainError";
+import { isStoredRev } from "./revision";
 import { FIELD_LABEL, NOTE_FIELDS, NoteField, changedSince, cleanDescription, cleanIcon, cleanLabel, cleanStatus, cleanTasks, cleanTitle, invalid, storedValue } from "./noteInput";
 
 /** Raw input from any caller: every value is checked by the service. */
@@ -64,8 +65,8 @@ export interface NotePatch {
 export interface UpdateGuard {
   /** The fields as the caller saw them (a note form opened earlier). Only a listed field that changed since refuses. */
   base?: Partial<Record<NoteField, unknown>>;
-  /** The note's `updatedAt` as the caller read it. Any change since refuses. */
-  expectedUpdatedAt?: unknown;
+  /** The note's `rev` as the caller read it. Any change since refuses. */
+  expectedRev?: unknown;
 }
 
 export interface FieldChange {
@@ -325,10 +326,10 @@ export class NotesService {
     this.assertNotArchived(note);
     const next = this.cleanPatch(note, patch);
     const replacesContent = patch.description !== undefined || patch.tasks !== undefined;
-    if (replacesContent && guard.base === undefined && guard.expectedUpdatedAt === undefined) {
+    if (replacesContent && guard.base === undefined && guard.expectedRev === undefined) {
       throw invalid(
         "replacing the description or the task list needs the version it is based on",
-        "Pass expectedUpdatedAt (the note's updatedAt when you read it), or use appendDescription to add text."
+        "Pass expectedRev (the note's rev when you read it), or use appendDescription to add text."
       );
     }
     this.checkBase(note, guard);
@@ -386,13 +387,18 @@ export class NotesService {
 
   /** Refuses with `CONFLICT` (carrying the note as it is now) when the note changed after the caller's version. */
   private checkBase(note: MindStreamItem, guard: UpdateGuard): void {
-    if (guard.expectedUpdatedAt !== undefined && guard.expectedUpdatedAt !== note.updatedAt) {
-      throw new DomainError(
-        "CONFLICT",
-        `the note "${note.title}" changed after it was read (it was updated at ${note.updatedAt})`,
-        "Read the note again and redo the change on its current content.",
-        { fields: { id: note.id } }
-      );
+    if (guard.expectedRev !== undefined) {
+      if (!isStoredRev(guard.expectedRev)) {
+        throw invalid("expectedRev must be a whole number of 1 or more", "Pass the note's rev as you read it.");
+      }
+      if (guard.expectedRev !== note.rev) {
+        throw new DomainError(
+          "CONFLICT",
+          `the note changed since your rev ${guard.expectedRev} (now ${note.rev})`,
+          "Read the note again and redo the change on its current content.",
+          { fields: { id: note.id, rev: note.rev } }
+        );
+      }
     }
     const changed = guard.base ? changedSince(note, guard.base) : [];
     if (changed.length) {
@@ -400,7 +406,7 @@ export class NotesService {
         "CONFLICT",
         `this note was changed elsewhere after you opened it (${changed.map((f) => FIELD_LABEL[f]).join(", ")})`,
         "Your text is still in the form: copy what you need, then cancel and open the note again.",
-        { fields: { id: note.id } }
+        { fields: { id: note.id, rev: note.rev } }
       );
     }
   }
@@ -460,7 +466,7 @@ export class NotesService {
         "CONFLICT",
         `the task list of "${note.title}" changed: task ${position + 1} is not ${quoted(title)} any more`,
         "Read the note again and use its current task list.",
-        { fields: { id: note.id } }
+        { fields: { id: note.id, rev: note.rev } }
       );
     }
     const previous = task.completed;

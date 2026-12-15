@@ -7,13 +7,14 @@
 
 import * as fs from "fs";
 import * as path from "path";
-import { DATA_VERSION, GENERAL_CATEGORY_ID, MindStreamCategoryDef, MindStreamData, MindStreamTypeDef, isStatus } from "./models";
+import { DATA_VERSION, GENERAL_CATEGORY_ID, MindStreamCategoryDef, MindStreamData, MindStreamItem, MindStreamTypeDef, isStatus } from "./models";
 import { isPriority } from "./priority";
 import { normalizeStoredLink } from "./linkResolver";
 import { normalizeStoredTasks } from "./tasks";
 import { newIds, newWorkspaceId, takenTypeIds } from "./ids";
 import { nowIso } from "./util";
 import { normalizeWorkPauseNote } from "./workPause";
+import { assignRevs, loadedRev, reconcileRevs, snapshotNotes } from "./revision";
 
 /** Standalone type that makes it easy to test the layer without depending on vscode. */
 export interface StorageBackend {
@@ -103,6 +104,14 @@ export function renameWithRetry(from: string, to: string, rename: (from: string,
   }
 }
 
+export interface SaveOptions {
+  /**
+   * Import JSON: a note whose linked file or lines differ also counts as changed. Without it a link
+   * difference never raises `rev`, because only link tracking moves a link in this window.
+   */
+  linkChangesCount?: boolean;
+}
+
 /** Generic interface for reading/writing MindStream data. */
 export interface IStorage {
   getData(): MindStreamData;
@@ -110,8 +119,12 @@ export interface IStorage {
    * Persists `data`. Throws a `StorageError` when it cannot: the file is then
    * untouched and the in-memory data is restored to the last saved state, so a
    * caller that mutated `getData()` in place changes nothing either.
+   *
+   * Sets every note's `rev` first, from the notes as last saved (`assignRevs`):
+   * whatever `rev` the caller left on a note is ignored. A `rev` that cannot rise
+   * refuses the save with `WRITE_FAILED`.
    */
-  saveData(data: MindStreamData): void;
+  saveData(data: MindStreamData, options?: SaveOptions): void;
   /**
    * Re-reads the backend and, only if its content differs from what this
    * instance itself last wrote (i.e. the change came from outside this
@@ -201,6 +214,8 @@ export function normalizeData(raw: unknown): MindStreamData {
     if (typeof it.archived !== "boolean") {
       it.archived = false;
     }
+    // A missing or unusable revision token starts at 1 (an import's tokens are replaced at its save).
+    it.rev = loadedRev(it.rev);
     // An unknown priority (hand-edited file, newer format) is dropped rather
     // than guessed, so the note reads as unassigned. A missing key is never added.
     if ("priority" in it && !isPriority(it.priority)) {
@@ -303,6 +318,17 @@ export function writeFailedMessage(err: unknown): string {
 export function serializeFailedMessage(err: unknown): string {
   return `Not saved: MindStream could not turn the notes into text (${errorDetail(err)}). Nothing was changed. Delete or shorten some notes, then try again.`;
 }
+
+/** The message of a save refused because a note's `rev` cannot rise any more (it is at the largest safe integer). */
+export function revOverflowMessage(title: string): string {
+  return `Not saved: the note "${title}" has reached the largest change count (rev) MindStream can store. Nothing was changed. Copy its content into a new note and delete this one.`;
+}
+
+/** The refusal of a save whose note `rev` cannot rise any more, worded for an automated caller. */
+export const REV_OVERFLOW_AGENT_REFUSAL: AgentRefusal = {
+  message: "MindStream cannot count another change of this note: its rev is at the largest value it can store.",
+  fix: "Tell the user; do not retry.",
+};
 
 const FIX_IN_SIDEBAR = "the reason and the fix are shown in the MindStream sidebar.";
 
@@ -427,6 +453,8 @@ export class StorageService implements IStorage {
   private lastKnownText: string | null = null;
   /** Serialized form of the data that matches the file; restored when a save fails. */
   private committedText: string;
+  /** The notes of `committedText`, by id: what `rev` is counted from at the next save. */
+  private committedNotes = new Map<string, MindStreamItem>();
   private problem: StorageProblem | undefined;
   /** See `isWorkspaceIdStored`. */
   private workspaceIdStored = false;
@@ -480,10 +508,15 @@ export class StorageService implements IStorage {
     return this.workspaceIdStored;
   }
 
-  saveData(data: MindStreamData): void {
+  saveData(data: MindStreamData, options: SaveOptions = {}): void {
     if (this.problem) {
       this.restore();
       throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(this.problem), blockedSaveAgentRefusal(this.problem));
+    }
+    const stuck = assignRevs(this.committedNotes, data.items, options.linkChangesCount === true);
+    if (stuck) {
+      this.restore();
+      throw new StorageError("WRITE_FAILED", revOverflowMessage(stuck.title), REV_OVERFLOW_AGENT_REFUSAL);
     }
     // Turning the data into text can fail too (a value JSON cannot hold, or a text longer
     // than the engine allows). It must refuse like a failed write: memory restored, nothing saved.
@@ -503,6 +536,7 @@ export class StorageService implements IStorage {
     this.data = data;
     this.lastKnownText = text;
     this.committedText = text;
+    this.committedNotes = snapshotNotes(data.items);
     this.workspaceIdStored = data.workspaceID !== undefined;
   }
 
@@ -540,9 +574,13 @@ export class StorageService implements IStorage {
       // The last good data stays in memory; nothing is saved until this is fixed.
       return this.setProblem(parsed.problem);
     }
+    // The raw text stays the echo check; the counters are brought in step before the data and the
+    // rollback copy are set, so a failed save later restores the reconciled values. Nothing is saved.
+    reconcileRevs(this.data.items, parsed.data.items);
     this.data = parsed.data;
     this.lastKnownText = raw;
     this.committedText = JSON.stringify(parsed.data);
+    this.committedNotes = snapshotNotes(parsed.data.items);
     this.workspaceIdStored = parsed.workspaceIdStored;
     this.problem = undefined;
     return true;

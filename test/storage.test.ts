@@ -299,6 +299,7 @@ describe("StorageService", () => {
         archived: false,
         createdAt: "2020-01-01T00:00:00.000Z",
         updatedAt: "2020-01-01T00:00:00.000Z",
+        rev: 1,
       });
       s1.saveData(data);
 
@@ -355,6 +356,7 @@ describe("StorageService.reloadIfExternal", () => {
         archived: false,
         createdAt: "2020-01-01T00:00:00.000Z",
         updatedAt: "2020-01-01T00:00:00.000Z",
+        rev: 1,
       });
       fs.writeFileSync(file, JSON.stringify(externalData, null, 2), "utf8");
 
@@ -556,6 +558,7 @@ describe("StorageService protection of the data file", () => {
       archived: false,
       createdAt: "2020-01-01T00:00:00.000Z",
       updatedAt: "2020-01-01T00:00:00.000Z",
+      rev: 1,
     });
     return data;
   }

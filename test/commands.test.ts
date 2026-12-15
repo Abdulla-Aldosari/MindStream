@@ -574,6 +574,7 @@ describe("importJson", () => {
       archived: false,
       createdAt: "2020-01-01T00:00:00.000Z",
       updatedAt: "2020-01-01T00:00:00.000Z",
+      rev: 1,
     };
   }
 
@@ -960,6 +961,73 @@ describe("importJson", () => {
 
     assert.strictEqual(storage.getData().items.length, 0);
     assert.strictEqual(deps.infos.length, 0);
+  });
+
+  describe("revision tokens (rev)", () => {
+    const link = { filePath: "src/a.ts", lineStart: 2, state: "ok" as const, anchor: { text: ["return 1;"], before: "function f() {", after: "}" } };
+
+    /** A project with notes at known revs, and a copy of it to edit into the import file. */
+    function project() {
+      const storage = new InMemoryStorage(createEmptyData());
+      const items = new ItemsStore(storage);
+      const typeId = storage.getData().types[0].id;
+      const create = (title: string, edits: number, extra: { link?: typeof link } = {}) => {
+        const id = items.create({ typeId, title, categoryId: GENERAL_CATEGORY_ID, ...extra }).id;
+        for (let i = 1; i <= edits; i++) {
+          items.update(id, { title: `${title} ${i}` });
+        }
+        return id;
+      };
+      return { storage, items, create, copy: () => structuredClone(storage.getData()) };
+    }
+
+    async function runImport(storage: InMemoryStorage, file: unknown, choice: "Merge" | "Replace"): Promise<void> {
+      const deps = new FakeDeps();
+      deps.openUris = [{ fsPath: makeImportFile(file) }];
+      deps.warningResult = choice;
+      await importJson(deps, storage, () => {});
+      assert.deepStrictEqual(deps.errors, []);
+    }
+
+    it("Merge ignores the file's counters: an updated note gets its rev + 1; unchanged and kept notes keep theirs; a new id starts at 1", async () => {
+      const { storage, items, create, copy } = project();
+      const updated = create("Updated", 1);
+      const unchanged = create("Unchanged", 0);
+      const kept = create("Kept", 2);
+      const file = copy();
+      const byId = (id: string) => file.items.find((it) => it.id === id)!;
+      Object.assign(byId(updated), { title: "From the file", updatedAt: "2099-01-01T00:00:00.000Z", rev: 60 });
+      Object.assign(byId(unchanged), { rev: 70 });
+      Object.assign(byId(kept), { title: "Older copy", updatedAt: "2000-01-01T00:00:00.000Z", rev: 80 });
+      file.items.push({ ...byId(unchanged), id: "newnote1", title: "New", rev: 90 });
+
+      await runImport(storage, file, "Merge");
+
+      assert.strictEqual(items.get(updated)!.title, "From the file");
+      assert.deepStrictEqual(
+        [updated, unchanged, kept, "newnote1"].map((id) => items.get(id)!.rev),
+        [3, 1, 3, 1]
+      );
+    });
+
+    it("Replace ignores the file's counters: a changed note (a link change counts) gets its rev + 1; an unchanged one keeps its rev; a new id starts at 1", async () => {
+      const { storage, items, create, copy } = project();
+      const linked = create("Linked", 2, { link });
+      const same = create("Same", 1);
+      const file = copy();
+      const byId = (id: string) => file.items.find((it) => it.id === id)!;
+      Object.assign(byId(linked), { link: { ...link, lineStart: 5 }, rev: 50 });
+      Object.assign(byId(same), { rev: 77 });
+      file.items.push({ ...byId(same), id: "newnote1", title: "New", rev: 40 });
+
+      await runImport(storage, file, "Replace");
+
+      assert.strictEqual(items.get(linked)!.link?.lineStart, 5);
+      assert.deepStrictEqual(
+        [linked, same, "newnote1"].map((id) => items.get(id)!.rev),
+        [4, 2, 1]
+      );
+    });
   });
 });
 

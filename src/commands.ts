@@ -311,7 +311,9 @@ export async function importJson(deps: CommandsDeps, storage: IStorage, refresh:
     }
   }
   try {
-    storage.saveData(next);
+    // The file's `rev` counters are ignored: a new id gets 1, a note whose visible content (its link
+    // included) changes gets its current `rev` + 1, and any other note keeps its current `rev`.
+    storage.saveData(next, { linkChangesCount: true });
   } catch (err) {
     if (backup) {
       // Nothing was changed, so the backup is not needed.
