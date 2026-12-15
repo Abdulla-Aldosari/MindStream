@@ -58,7 +58,11 @@ const baseScopes = [
     "note-to-code links: building, re-finding, shifting, renaming, validating, tracking edits, and the vscode listeners wiring",
     ["src/linkResolver.ts", "src/linkTracker.ts", "src/linkIntegration.ts"],
   ],
-  ["models", "core data types, status enum, shared constants, and id/timestamp helpers", ["src/models.ts", "src/util.ts", "src/ids.ts"]],
+  [
+    "models",
+    "core data types, status enum, shared constants, id/timestamp helpers, and the note revision token (rev) rules",
+    ["src/models.ts", "src/util.ts", "src/ids.ts", "src/revision.ts"],
+  ],
   [
     "export",
     "what the exported files contain: the Markdown notes file and its spacing, the choice of which notes to export, the weekly report text, and the check that a file to import is MindStream data",
