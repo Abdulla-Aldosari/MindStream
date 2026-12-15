@@ -29,3 +29,12 @@ export const CLIENTS: readonly ClientChoice[] = [
   { id: "antigravity", label: "Google Antigravity", description: "~/.gemini/config/mcp_config.json" },
   { id: "other", label: "Any other agent", description: "URL, header, and a prompt" },
 ];
+
+/**
+ * The address of a client's entry: the plain address plus `/<client-id>`, so
+ * the server knows the client from the path and gives it the client's reply
+ * budget. Any other agent keeps the plain address (the `safe` budget).
+ */
+export function clientUrl(baseUrl: string, client: ClientId): string {
+  return client === "other" ? baseUrl : `${baseUrl}/${client}`;
+}

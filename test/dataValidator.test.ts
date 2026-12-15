@@ -28,6 +28,7 @@ import { NotesService } from "../src/notesService";
 import { NotesQuery } from "../src/mcp/notesQuery";
 import { MCP_TOOLS, findTool } from "../src/mcp/tools";
 import { ToolResult } from "../src/mcp/mcpTypes";
+import { contextOf } from "../src/mcp/replyBudget";
 import { planForeignMerge, planMerge } from "../src/importMerge";
 import { validateImportData } from "../src/export";
 import { BLOCKED, FakeFiles, FakeView, InMemoryStorage } from "./helpers";
@@ -457,7 +458,7 @@ describe("a stopped workspace refuses every MCP tool (file 04 I9, file 13 K9)", 
       priorityEnabled: () => true,
     };
     const ctx = { notes: new NotesService(deps), query: new NotesQuery(deps), view: new FakeView() };
-    return { workPause, call: (name: string, args: unknown): Promise<ToolResult> => findTool(name)!.handler(args, ctx) };
+    return { workPause, call: (name: string, args: unknown): Promise<ToolResult> => findTool(name)!.handler(args, ctx, contextOf("safe")) };
   }
 
   it("every tool, reads and focus_category included, answers STORAGE_BLOCKED and saves nothing", async () => {

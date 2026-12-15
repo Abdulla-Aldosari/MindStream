@@ -8,6 +8,7 @@
 import { quoted } from "../domainError";
 import { invalid } from "../noteInput";
 import { ToolContext, ToolData, ToolDefinition, ToolKind } from "./mcpTypes";
+import type { ReplyContext } from "./replyBudget";
 import { toToolError } from "./toolErrors";
 
 /** Sentences every tool description carries, so no tool can miss one. */
@@ -64,8 +65,10 @@ export interface ToolSpec {
   destructive?: boolean;
   /** Repeating the same call changes nothing more. */
   idempotent?: boolean;
-  /** Receives the arguments without `workspace` and returns the result's fields. Throws a refusal; the tool turns it into a result. */
-  run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolData> | ToolData;
+  /** Set by the stage that makes every reply of the tool fit the request's budget; until then the tool's budget is pending. */
+  replyBudget?: "met";
+  /** Receives the arguments without `workspace` and the request's reply budget, and returns the result's fields. Throws a refusal; the tool turns it into a result. */
+  run(args: Record<string, unknown>, ctx: ToolContext, reply: ReplyContext): Promise<ToolData> | ToolData;
 }
 
 /** Most unknown argument names a refusal repeats. */
@@ -103,11 +106,12 @@ export function defineTool(spec: ToolSpec): ToolDefinition {
     inputSchema: inputSchema(spec.properties, spec.required),
     annotations: { readOnlyHint: read, destructiveHint: !read && spec.destructive === true, idempotentHint: read || spec.idempotent === true, openWorldHint: false },
     kind: spec.kind,
-    async handler(args, ctx) {
+    replyBudget: spec.replyBudget ?? "pending",
+    async handler(args, ctx, reply) {
       try {
         // A stopped workspace refuses every tool, reads included, before anything else is checked.
         ctx.notes.checkNotStopped();
-        return { ok: true, data: await spec.run(checkArguments(args, allowed), ctx) };
+        return { ok: true, data: await spec.run(checkArguments(args, allowed), ctx, reply) };
       } catch (err) {
         return toToolError(err);
       }

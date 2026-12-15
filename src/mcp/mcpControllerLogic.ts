@@ -7,6 +7,7 @@
 
 import { randomBytes } from "crypto";
 import { PortRole } from "./portHolder";
+import { clientUrl } from "./clientList";
 
 /**
  * The decisions of the MCP controller, as pure functions (no `vscode`), so they
@@ -208,7 +209,7 @@ export function isBlockedConfirmed(role: PortRole | undefined, checkedWithToken:
   return role === "blocked" && (checkedWithToken || waitedOut);
 }
 
-/** The URL every client uses; the same in every window. */
+/** The plain address (the `safe` budget); the same in every window. Each known client's entry adds its id (`clientUrl`). */
 export function endpointUrl(port: number): string {
   return `http://127.0.0.1:${port}/mcp`;
 }
@@ -261,7 +262,7 @@ export const REGENERATE_CONFIRMATION =
 export const REGENERATED_MESSAGE =
   "MindStream MCP token regenerated in all your VS Code windows. Copy each agent's entry again, including agents inside WSL or SSH; agents that still use the old token are refused.";
 
-/** What the Copilot registration offers: one server once the token exists, otherwise none. */
+/** What the Copilot registration offers: one server at Copilot's own address once the token exists, otherwise none. */
 export function copilotServers(token: string | undefined, port: number): { label: string; url: string; headers: Record<string, string> }[] {
-  return token ? [{ label: "MindStream", url: endpointUrl(port), headers: authHeaders(token) }] : [];
+  return token ? [{ label: "MindStream", url: clientUrl(endpointUrl(port), "copilot"), headers: authHeaders(token) }] : [];
 }

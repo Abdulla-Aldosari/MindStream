@@ -9,6 +9,7 @@ import * as assert from "assert";
 import * as http from "http";
 import { ToolResult } from "../src/mcp/mcpTypes";
 import { PROTOCOL_VERSION } from "../src/mcp/routerRegistry";
+import { contextOf } from "../src/mcp/replyBudget";
 import { TEST_TOKEN, TestWindow, makeRegistryDir, postCall } from "./mcpWindow";
 
 describe("inner server", () => {
@@ -26,7 +27,8 @@ describe("inner server", () => {
   });
 
   const auth = () => ({ authorization: `Bearer ${TEST_TOKEN}`, host: `127.0.0.1:${win.port}` });
-  const call = (body: object) => JSON.stringify({ protocol: PROTOCOL_VERSION, ...body });
+  // A forwarded call always carries the request's reply context (here the plain address's).
+  const call = (body: object) => JSON.stringify({ protocol: PROTOCOL_VERSION, context: contextOf("safe"), ...body });
   const code = (text: string) => {
     const result = JSON.parse(text) as ToolResult;
     return result.ok ? "ok" : result.code;

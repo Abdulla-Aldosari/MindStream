@@ -10,6 +10,7 @@ import { quoted } from "../domainError";
 import { invalid } from "../noteInput";
 import { ToolContext, ToolDispatcher, ToolFailure, ToolKind, ToolResult } from "./mcpTypes";
 import { InnerCall, isToolResult, versionMismatch } from "./innerCall";
+import { ReplyContext } from "./replyBudget";
 import { PROTOCOL_VERSION, RegistryEntry, RouterRegistry } from "./routerRegistry";
 import { Platform, matchWorkspace, requireWorkspace } from "./workspaceMatch";
 import { toToolError } from "./toolErrors";
@@ -146,9 +147,9 @@ export function createDispatcher(options: DispatcherOptions): ToolDispatcher {
   const { ownFolder, ctx, registry, platform, log } = options;
   const timeoutMs = options.timeoutMs ?? FORWARD_TIMEOUT_MS;
 
-  async function runLocal(name: string, rest: Record<string, unknown>): Promise<ToolResult> {
+  async function runLocal(name: string, rest: Record<string, unknown>, context: ReplyContext): Promise<ToolResult> {
     // The caller checked that the tool exists.
-    return findTool(name)!.handler(rest, ctx);
+    return findTool(name)!.handler(rest, ctx, context);
   }
 
   /** The window that serves `workspace`: this one, another live one, or none. */
@@ -158,7 +159,7 @@ export function createDispatcher(options: DispatcherOptions): ToolDispatcher {
     return cached ?? matchWorkspace(workspace, registry.liveEntries(true), platform);
   }
 
-  return async (name, args) => {
+  return async (name, args, context) => {
     const tool = findTool(name);
     if (!tool) {
       return toToolError(invalid(`${quoted(name)} is not a MindStream tool`, "List the tools and use one of them."));
@@ -175,12 +176,13 @@ export function createDispatcher(options: DispatcherOptions): ToolDispatcher {
       return notOpen();
     }
     if (entry.folder === ownFolder) {
-      return withWorkspace(await runLocal(name, rest), entry.folder, name, tool.kind);
+      return withWorkspace(await runLocal(name, rest, context), entry.folder, name, tool.kind);
     }
     if (entry.protocol !== PROTOCOL_VERSION) {
       return versionMismatch();
     }
-    const answer = await forward(entry, { protocol: PROTOCOL_VERSION, name, args: rest }, options.token(), timeoutMs);
+    // The request's budget goes with the call: the other window builds the reply for this client.
+    const answer = await forward(entry, { protocol: PROTOCOL_VERSION, name, args: rest, context }, options.token(), timeoutMs);
     if (answer.kind === "result") {
       return withWorkspace(answer.result, entry.folder, name, tool.kind);
     }

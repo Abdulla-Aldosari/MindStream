@@ -8,6 +8,7 @@
 import { McpServer, createMcpHandler, fromJsonSchema, type CallToolResult, type JsonSchemaType, type McpHttpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler, type NodeMcpRequestHandler } from "@modelcontextprotocol/node";
 import { ToolDispatcher, ToolResult } from "./mcpTypes";
+import { ReplyContext, checkReply, contextOfPath, renderResult } from "./replyBudget";
 import { MCP_TOOLS } from "./tools";
 import { PROMPTS, PromptDefinition } from "./prompts";
 import { SERVER_INSTRUCTIONS } from "./agentRules";
@@ -22,38 +23,23 @@ export interface McpServerInfo {
   version: string;
 }
 
-/** Names of the envelope: a tool's data never uses them. */
-const ENVELOPE_NAMES = ["ok", "code", "fix"];
-
-/** Throws (a bug, never a refusal) when tool data or refusal fields would hide an envelope name. */
-function assertNoEnvelopeName(values: Record<string, unknown>, reserved: readonly string[]): void {
-  const clash = reserved.find((name) => Object.prototype.hasOwnProperty.call(values, name));
-  if (clash !== undefined) {
-    throw new Error(`A tool result uses the envelope name "${clash}".`);
-  }
+/**
+ * The MCP result of a tool result: one text block whose text is exactly one
+ * JSON object (the one serializer, `renderResult`). There is no
+ * `structuredContent` on purpose: clients differ in what they give the model
+ * (some only `structuredContent`, some both, so the data arrives twice), while
+ * every client gives it the text.
+ */
+export function toCallToolResult(result: ToolResult): CallToolResult {
+  return renderResult(result);
 }
 
 /**
- * The MCP result of a tool result: one text block whose text is exactly one
- * JSON object. A success is `{"ok":true, ...data}`; a refusal is
- * `{"ok":false,"code","message","fix", ...fields}` with `isError: true`.
- * There is no `structuredContent` on purpose: clients differ in what they give
- * the model (some only `structuredContent`, some both, so the data arrives
- * twice), while every client gives it the text.
+ * A fresh MCP server (one per request: serving is stateless) with every tool
+ * wired to `dispatch`, bound to this request's reply budget. Every reply passes
+ * the final check (`checkReply`) after the router added what it adds.
  */
-export function toCallToolResult(result: ToolResult): CallToolResult {
-  if (result.ok) {
-    assertNoEnvelopeName(result.data, ENVELOPE_NAMES);
-    return { content: [{ type: "text", text: JSON.stringify({ ok: true, ...result.data }) }] };
-  }
-  const fields = result.fields ?? {};
-  assertNoEnvelopeName(fields, [...ENVELOPE_NAMES, "message"]);
-  const text = JSON.stringify({ ok: false, code: result.code, message: result.message, fix: result.fix, ...fields });
-  return { isError: true, content: [{ type: "text", text }] };
-}
-
-/** A fresh MCP server (one per request: serving is stateless) with every tool wired to `dispatch`. */
-export function createMindStreamServer(dispatch: ToolDispatcher, info: McpServerInfo): McpServer {
+export function createMindStreamServer(dispatch: ToolDispatcher, info: McpServerInfo, context: ReplyContext): McpServer {
   const server = new McpServer({ name: "mindstream", version: info.version }, { instructions: SERVER_INSTRUCTIONS });
   for (const tool of MCP_TOOLS) {
     server.registerTool(
@@ -64,7 +50,7 @@ export function createMindStreamServer(dispatch: ToolDispatcher, info: McpServer
         inputSchema: fromJsonSchema(tool.inputSchema as JsonSchemaType),
         annotations: tool.annotations,
       },
-      async (args: unknown) => toCallToolResult(await dispatch(tool.name, args))
+      async (args: unknown) => toCallToolResult(checkReply(await dispatch(tool.name, args, context), tool, context))
     );
   }
   for (const prompt of PROMPTS) {
@@ -88,9 +74,25 @@ function promptArgsOf(args: unknown): Record<string, string | undefined> {
   return Object.fromEntries(Object.entries(input).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
 }
 
-/** The web-standard MCP handler: serves the 2026-07-28 protocol, and 2025-era clients statelessly. */
+/**
+ * The reply budget of the request the SDK serves, from the path of its URL.
+ * The path gate of `McpHttpServer` let only known paths through, so a miss here is a bug.
+ */
+export function contextOfRequest(request: Request | undefined): ReplyContext {
+  const context = request ? contextOfPath(new URL(request.url).pathname) : undefined;
+  if (!context) {
+    throw new Error("An MCP request reached the server without a known path.");
+  }
+  return context;
+}
+
+/**
+ * The web-standard MCP handler: serves the 2026-07-28 protocol, and 2025-era
+ * clients statelessly. The SDK calls the factory once per HTTP request with
+ * that request, so each request gets its own budget and no state is shared.
+ */
 export function createMindStreamMcpHandler(dispatch: ToolDispatcher, info: McpServerInfo, onerror?: (error: Error) => void): McpHttpHandler {
-  return createMcpHandler(() => createMindStreamServer(dispatch, info), { onerror });
+  return createMcpHandler(({ requestInfo }) => createMindStreamServer(dispatch, info, contextOfRequest(requestInfo)), { onerror });
 }
 
 /** A Node `(req, res)` handler over the MCP handler, for `http.createServer`. */

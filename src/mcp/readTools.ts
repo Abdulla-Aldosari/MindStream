@@ -16,13 +16,14 @@ const projectSummary = defineTool({
   name: "project_summary",
   title: "Project summary",
   description: [
-    "Counts of notes per status, priority and code-link state, how many are archived, whether priority is turned off, whether work is paused, whether saving is off, the list of refusal codes, and the version of the current agent rules (agentRulesVersion).",
+    "Counts of notes per status, priority and code-link state, how many are archived, whether priority is turned off, whether work is paused, whether saving is off, the list of refusal codes, the version of the current agent rules (agentRulesVersion), and the limits in force for your client (limits).",
+    "Every value in limits is a ceiling, never a promised count: limits.replyBytes is the most one tool reply may take for your client, and it counts UTF-8 bytes.",
     "Call it before working with the notes to see their state. Use list_notes for the notes themselves.",
     WORKSPACE_RULE,
   ].join(" "),
   properties: {},
   kind: "read",
-  run: (_args, { query }) => ({ ...query.projectSummary() }),
+  run: (_args, { query }, reply) => ({ ...query.projectSummary(), limits: { replyBytes: reply.replyBytes } }),
 });
 
 const listNotes = defineTool({

@@ -23,6 +23,7 @@ import { ViewPort } from "../src/mcp/viewPort";
 import { InnerServer } from "../src/mcp/innerServer";
 import { RouterRegistry } from "../src/mcp/routerRegistry";
 import { createDispatcher } from "../src/mcp/mcpRouter";
+import { ReplyContext, contextOf } from "../src/mcp/replyBudget";
 import { FakeFiles, FakeView, InMemoryStorage } from "./helpers";
 
 /** The token every test window uses. It is not a real secret. */
@@ -96,6 +97,12 @@ export class TestWindow {
   /** The dispatcher this window uses while it holds the fixed port; `log` receives its Output lines. */
   dispatcher(timeoutMs = 2000, log?: (line: string) => void) {
     return createDispatcher({ ownFolder: this.folder, ctx: this.ctx, registry: this.registry, platform: "posix", token: () => this.token, timeoutMs, log });
+  }
+
+  /** The dispatcher with a request context: the plain address's (`safe`) unless a test gives another. */
+  caller(timeoutMs = 2000, log?: (line: string) => void) {
+    const dispatch = this.dispatcher(timeoutMs, log);
+    return (name: string, args: unknown, context: ReplyContext = contextOf("safe")): Promise<ToolResult> => dispatch(name, args, context);
   }
 
   get typeId(): string {

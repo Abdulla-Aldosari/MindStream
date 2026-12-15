@@ -7,9 +7,10 @@
 
 import * as assert from "assert";
 import { CLIENTS } from "../src/mcp/clientList";
-import { MASKED_TOKEN } from "../src/mcp/clientGuides";
+import { MASKED_TOKEN, copyIdsOf } from "../src/mcp/clientGuides";
 import {
   Current,
+  HostMessage,
   PanelInput,
   clientMessage,
   copyFor,
@@ -214,6 +215,22 @@ describe("connect panel: what the page is sent", () => {
     const text = JSON.stringify(clientMessage("other", NO_TOKEN));
     assert.ok(text.includes(MASKED_TOKEN));
     assert.ok(!text.includes("Bearer undefined"));
+  });
+});
+
+describe("connect panel: each client's own address", () => {
+  /** Every MindStream address in a text. */
+  const addressesIn = (text: string) => text.match(/http:\/\/127\.0\.0\.1:18741\/mcp(\/[a-z-]+)?/g) ?? [];
+
+  it("builds each client's page and copies with /mcp/<client-id>, and Any other agent's with the plain /mcp", () => {
+    for (const c of CLIENTS) {
+      const own = c.id === "other" ? URL_TEXT : `${URL_TEXT}/${c.id}`;
+      const message = clientMessage(c.id, NOW);
+      const copies = copyIdsOf((message as Extract<HostMessage, { type: "client" }>).guide).map((id) => copyFor(c.id, id, NOW) ?? "");
+      const found = [JSON.stringify(message), ...copies].flatMap(addressesIn);
+      assert.ok(found.length > 0, c.id);
+      assert.deepStrictEqual([...new Set(found)], [own], c.id);
+    }
   });
 });
 

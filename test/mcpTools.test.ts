@@ -18,6 +18,7 @@ import { AGENT_RULES_VERSION } from "../src/mcp/agentRules";
 import { MCP_TOOLS, findTool } from "../src/mcp/tools";
 import { MAX_UNKNOWN_NAMES, STATUS_RULE } from "../src/mcp/toolKit";
 import { ToolResult } from "../src/mcp/mcpTypes";
+import { contextOf } from "../src/mcp/replyBudget";
 import { BLOCKED, FakeFiles, FakeView, InMemoryStorage, UNKNOWN_ID } from "./helpers";
 
 function setup() {
@@ -32,7 +33,7 @@ function setup() {
   const view = new FakeView();
   const ctx = { notes: new NotesService(deps), query: new NotesQuery(deps), view };
   const typeId = types.list()[0].id;
-  const call = (name: string, args: unknown): Promise<ToolResult> => findTool(name)!.handler(args, ctx);
+  const call = (name: string, args: unknown): Promise<ToolResult> => findTool(name)!.handler(args, ctx, contextOf("safe"));
   /** Returns a check that the data and the save count are still what they are now. */
   const snapshot = () => {
     const before = JSON.stringify(storage.getData());

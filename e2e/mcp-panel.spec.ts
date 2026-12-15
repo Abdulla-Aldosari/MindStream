@@ -37,7 +37,7 @@ test("the connect panel opens a list of named rows, a client page, and copies fr
   await panel.locator('#guide-panel-0 [data-copy-id="file"]').click();
   await expect.poll(() => readClipboard(session)).toContain('"mcpServers"');
   const whole = JSON.parse(await readClipboard(session)) as { mcpServers: { mindstream: { url: string; headers: { Authorization: string } } } };
-  expect(whole.mcpServers.mindstream.url).toBe(`http://127.0.0.1:${port}/mcp`);
+  expect(whole.mcpServers.mindstream.url).toBe(`http://127.0.0.1:${port}/mcp/cursor`);
   expect(whole.mcpServers.mindstream.headers.Authorization).toMatch(/^Bearer [A-Za-z0-9_-]{43}$/);
 
   await panel.locator("#guide-tab-1").click();

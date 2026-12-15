@@ -7,7 +7,7 @@
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { buildData, clickMoreMenuItem, dismissExtensionsDisabledToast, expect, guideFrame, notification, readData, runCommand, showSidebar, test, waitForData } from "./helpers";
-import { connectionOf, freePort, openConnectPanel, readClipboard, waitForMcp } from "./mcpAgent";
+import { connectionOf, dataOf, freePort, openConnectPanel, readClipboard, waitForMcp } from "./mcpAgent";
 
 test("the values copied from the panel work: a real client can add a note with them", async ({ launch }) => {
   const port = await freePort();
@@ -34,7 +34,7 @@ test("the values copied from the panel work: a real client can add a note with t
   }
 });
 
-test("the file clients copy the same address and token, and nothing reaches a project file", async ({ launch }) => {
+test("the file clients copy their own address and the same token, and nothing reaches a project file", async ({ launch }) => {
   const port = await freePort();
   const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port } });
   await waitForMcp(port);
@@ -44,7 +44,7 @@ test("the file clients copy the same address and token, and nothing reaches a pr
   await panel.locator('#guide-panel-0 [data-copy-id="file"]').click();
   await expect.poll(() => readClipboard(session)).toContain('"mcpServers"');
   const cursor = JSON.parse(await readClipboard(session)) as { mcpServers: { mindstream: { url: string; headers: { Authorization: string } } } };
-  expect(cursor.mcpServers.mindstream.url).toBe(`http://127.0.0.1:${port}/mcp`);
+  expect(cursor.mcpServers.mindstream.url).toBe(`http://127.0.0.1:${port}/mcp/cursor`);
   const token = cursor.mcpServers.mindstream.headers.Authorization.replace("Bearer ", "");
 
   await panel.locator(".guide-text-btn", { hasText: "Back" }).click();
@@ -52,6 +52,23 @@ test("the file clients copy the same address and token, and nothing reaches a pr
   await panel.locator('#guide-panel-0 [data-copy-id="entry"]').click();
   await expect.poll(() => readClipboard(session)).toContain("[mcp_servers.mindstream]");
   expect(await readClipboard(session)).toContain(`Bearer ${token}`);
+  expect(await readClipboard(session)).toContain(`url = "http://127.0.0.1:${port}/mcp/codex"`);
+
+  // In the extension host, the copied address selects the client's reply budget, and an unknown client path is 404.
+  const client = new Client({ name: "e2e-cursor", version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(cursor.mcpServers.mindstream.url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+  try {
+    const answer = await client.callTool({ name: "project_summary", arguments: { workspace: session.workspace } });
+    expect(dataOf<{ limits: { replyBytes: number } }>(answer as Parameters<typeof dataOf>[0]).limits.replyBytes).toBe(28000);
+  } finally {
+    await client.close();
+  }
+  const unknown = await fetch(`http://127.0.0.1:${port}/mcp/nobody`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: "{}",
+  });
+  expect(unknown.status).toBe(404);
 
   const fs = await import("node:fs");
   const found = fs.readdirSync(session.workspace, { recursive: true, encoding: "utf8" }).filter((name) => /mcp/i.test(name));

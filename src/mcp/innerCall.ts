@@ -8,7 +8,8 @@
 import * as http from "http";
 import { ERROR_CODES } from "../domainError";
 import { invalid } from "../noteInput";
-import { ROUTER_ERROR_CODES, ToolFailure, ToolResult } from "./mcpTypes";
+import { REPLY_ERROR_CODES, ROUTER_ERROR_CODES, ToolFailure, ToolResult } from "./mcpTypes";
+import { ReplyContext } from "./replyBudget";
 
 /** Largest `/call` body the inner server reads. It is not behind the SDK, so it bounds the body itself. */
 export const MAX_INNER_BODY_BYTES = 1024 * 1024;
@@ -19,6 +20,13 @@ export interface InnerCall {
   name: string;
   /** The tool's arguments without `workspace`. */
   args: unknown;
+  /** The reply budget of the request the router received: required. */
+  context: ReplyContext;
+}
+
+/** A `/call` body as parsed, before the version check: its `context` is checked after it (`parseReplyContext`). */
+export interface ReceivedCall extends Omit<InnerCall, "context"> {
+  context: unknown;
 }
 
 /** Writes a JSON answer with its length. */
@@ -48,21 +56,21 @@ export function readBody(req: http.IncomingMessage): Promise<string | undefined>
 }
 
 /** Parses a `/call` body; a malformed one is refused as `INVALID_INPUT`. */
-export function parseCall(text: string): InnerCall {
+export function parseCall(text: string): ReceivedCall {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    throw invalid("the call is not valid JSON", "Send { protocol, name, args } as JSON.");
+    throw invalid("the call is not valid JSON", "Send { protocol, name, args, context } as JSON.");
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw invalid("the call must be an object", "Send { protocol, name, args }.");
+    throw invalid("the call must be an object", "Send { protocol, name, args, context }.");
   }
   const call = value as Record<string, unknown>;
   if (typeof call.name !== "string") {
     throw invalid("the call has no tool name", "Send the tool's name as text.");
   }
-  return { protocol: call.protocol as number, name: call.name, args: call.args };
+  return { protocol: call.protocol as number, name: call.name, args: call.args, context: call.context };
 }
 
 /**
@@ -82,7 +90,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const KNOWN_CODES: readonly string[] = [...ERROR_CODES, ...ROUTER_ERROR_CODES];
+const KNOWN_CODES: readonly string[] = [...ERROR_CODES, ...ROUTER_ERROR_CODES, ...REPLY_ERROR_CODES];
 
 /**
  * True when a forwarded answer is a result the router may pass on: a boolean

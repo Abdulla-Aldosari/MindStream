@@ -447,9 +447,9 @@ describe("mcp token regeneration texts", () => {
 });
 
 describe("copilot registration", () => {
-  it("offers one server with the token as a bearer header, whatever the window's role", () => {
+  it("offers one server at Copilot's own address (its reply budget) with the token as a bearer header, whatever the window's role", () => {
     const servers = copilotServers("tok", 18741);
-    assert.deepStrictEqual(servers, [{ label: "MindStream", url: "http://127.0.0.1:18741/mcp", headers: { Authorization: "Bearer tok" } }]);
+    assert.deepStrictEqual(servers, [{ label: "MindStream", url: "http://127.0.0.1:18741/mcp/copilot", headers: { Authorization: "Bearer tok" } }]);
   });
 
   it("offers nothing until the token exists", () => {

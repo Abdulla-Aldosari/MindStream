@@ -408,7 +408,7 @@
           "type": "boolean",
           "default": true,
           "scope": "machine",
-          "markdownDescription": "Run the local MCP server that lets AI agents read and update your notes (`http://127.0.0.1:<port>/mcp`). Turn it off if you do not use AI agents: no port is opened and nothing is registered with GitHub Copilot. The change applies at once, without reloading the window."
+          "markdownDescription": "Run the local MCP server that lets AI agents read and update your notes (`http://127.0.0.1:<port>/mcp/<agent>`). Turn it off if you do not use AI agents: no port is opened and nothing is registered with GitHub Copilot. The change applies at once, without reloading the window."
         },
         "mindstream.mcp.port": {
           "type": [
@@ -419,7 +419,7 @@
           "minimum": 1024,
           "maximum": 65535,
           "scope": "machine",
-          "markdownDescription": "Advanced. The local port AI agents connect to (`http://127.0.0.1:<port>/mcp`). Leave it empty: each editor then uses its own port (VS Code 18741, Cursor 18742, and so on up to 18798), so two editors on one machine never share one. Set it only if another program uses that port; every agent's MindStream entry must then be updated once."
+          "markdownDescription": "Advanced. The local port AI agents connect to (`http://127.0.0.1:<port>/mcp/<agent>`). Leave it empty: each editor then uses its own port (VS Code 18741, Cursor 18742, and so on up to 18798), so two editors on one machine never share one. Set it only if another program uses that port; every agent's MindStream entry must then be updated once."
         },
         "mindstream.noteForm.onCloseWithChanges": {
           "type": "string",

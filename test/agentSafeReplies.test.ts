@@ -32,6 +32,7 @@ import { PROMPTS } from "../src/mcp/prompts";
 import { MCP_TOOLS, findTool } from "../src/mcp/tools";
 import { DATA_FILE_RULE } from "../src/mcp/toolKit";
 import { ToolResult } from "../src/mcp/mcpTypes";
+import { contextOf } from "../src/mcp/replyBudget";
 import { FakeFiles, FakeView, InMemoryStorage } from "./helpers";
 
 /** What no text an agent receives may carry: the data file's name or path, or an order to touch it. */
@@ -53,7 +54,7 @@ function setup() {
   const links = new LinkTracker(items, files);
   const deps = { storage, items, types, categories, workPause, links, files, priorityEnabled: () => true };
   const ctx = { notes: new NotesService(deps), query: new NotesQuery(deps), view: new FakeView() };
-  const call = (name: string, args: unknown): Promise<ToolResult> => findTool(name)!.handler(args, ctx);
+  const call = (name: string, args: unknown): Promise<ToolResult> => findTool(name)!.handler(args, ctx, contextOf("safe"));
   return { storage, items, files, call, query: ctx.query, typeId: types.list()[0].id };
 }
 

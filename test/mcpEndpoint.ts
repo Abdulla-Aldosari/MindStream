@@ -117,10 +117,11 @@ export class TestEndpoint {
     return `http://127.0.0.1:${this.port}/mcp`;
   }
 
-  /** Connects the official v2 client with the given token. */
-  async connect(token = TEST_TOKEN): Promise<Client> {
+  /** Connects the official v2 client with the given token, at the plain address or at a client's path (`/mcp/<id>`). */
+  async connect(token = TEST_TOKEN, path = "/mcp"): Promise<Client> {
     const client = new Client({ name: "mindstream-test", version: "1.0.0" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(this.url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+    const url = new URL(`http://127.0.0.1:${this.port}${path}`);
+    await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
     this.clients.push(client);
     return client;
   }

@@ -9,6 +9,7 @@ import { MindStreamErrorCode, RefusalFields } from "../domainError";
 import { NotesService } from "../notesService";
 import { NotesQuery } from "./notesQuery";
 import { ViewPort } from "./viewPort";
+import type { ReplyContext } from "./replyBudget";
 
 /** Shared types of the tool layer. No MCP SDK import and no `vscode` import. */
 
@@ -30,8 +31,11 @@ export interface ToolSuccess {
 /** The codes the workspace router and the inner server give; the tools never do. */
 export const ROUTER_ERROR_CODES = ["WORKSPACE_NOT_OPEN", "WORKSPACE_NOT_RESPONDING", "WORKSPACE_VERSION_MISMATCH"] as const;
 
-/** The refusals of `NotesService`, plus those that only the workspace router and the inner server can give. */
-export type McpErrorCode = MindStreamErrorCode | (typeof ROUTER_ERROR_CODES)[number];
+/** The codes of the reply budget: a read whose value cannot fit its own reply. */
+export const REPLY_ERROR_CODES = ["REPLY_TOO_LARGE"] as const;
+
+/** The refusals of `NotesService`, plus those that only the MCP layer (the router, the inner server, the reply budget) can give. */
+export type McpErrorCode = MindStreamErrorCode | (typeof ROUTER_ERROR_CODES)[number] | (typeof REPLY_ERROR_CODES)[number];
 
 /**
  * No confirmed success. With every code except `WORKSPACE_NOT_RESPONDING` it is
@@ -45,7 +49,7 @@ export interface ToolFailure {
   message: string;
   /** One next step, with every restriction it needs. */
   fix: string;
-  /** Bounded extra values of the code (`CONFLICT`: `id`; `DUPLICATE`: `id`, `label`), sent at the top level beside `code`. */
+  /** Bounded extra values of the code (`CONFLICT`: `id`, `rev`; `DUPLICATE`: `id`, `label`; `REPLY_TOO_LARGE`: `replyBytes`, `id`), sent at the top level beside `code`. */
   fields?: RefusalFields;
 }
 
@@ -56,9 +60,10 @@ export type ToolKind = "read" | "write";
 /**
  * Runs one tool call and answers with its result: the local window's tools, or
  * (through the workspace router) the window that owns the folder. `args`
- * still holds `workspace`; the dispatcher consumes it.
+ * still holds `workspace`; the dispatcher consumes it. `context` is the
+ * request's reply budget, chosen once from its path; it goes with the call.
  */
-export type ToolDispatcher = (name: string, args: unknown) => Promise<ToolResult>;
+export type ToolDispatcher = (name: string, args: unknown, context: ReplyContext) => Promise<ToolResult>;
 
 export interface ToolAnnotations {
   readOnlyHint: boolean;
@@ -77,9 +82,12 @@ export interface ToolDefinition {
   annotations: ToolAnnotations;
   /** A write's success carries the matched `workspace`; a read's does not (except `project_summary`). */
   kind: ToolKind;
+  /** `met`: every reply is built within the request's budget, and the final check guards it; `pending`: the stage that owns the tool has not done so yet. */
+  replyBudget: "met" | "pending";
   /**
    * Runs the tool on its arguments without `workspace` (the router consumes
-   * it). A refusal is returned as `ok: false`; only a bug is thrown.
+   * it), with the reply budget of the request. A refusal is returned as
+   * `ok: false`; only a bug is thrown.
    */
-  handler(args: unknown, ctx: ToolContext): Promise<ToolResult>;
+  handler(args: unknown, ctx: ToolContext, reply: ReplyContext): Promise<ToolResult>;
 }

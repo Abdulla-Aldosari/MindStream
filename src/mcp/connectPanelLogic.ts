@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { CLIENTS, ClientId } from "./clientList";
+import { CLIENTS, ClientId, clientUrl } from "./clientList";
 import { ClientGuide, GuideInput, buildGuide, copyTextFor, headerText } from "./clientGuides";
 import { PortRole } from "./portHolder";
 
@@ -152,14 +152,20 @@ export function listMessage(): HostMessage {
 
 /** What the host knows at this moment. A copy reads it every time, so a regenerated token is never copied stale. */
 export interface Current {
+  /** The plain address (`/mcp`); each client's page and copies use its own address (`clientUrl`). */
   url: string;
   token: string;
   serverName: string;
 }
 
+/** The values of one client's page and copies: the same, with the client's own address. */
+function forClient(client: ClientId, current: Current): Current {
+  return { ...current, url: clientUrl(current.url, client) };
+}
+
 /** The page of a client for the values now. With no token the page is built with a placeholder, and its copy buttons stay disabled. */
 export function clientMessage(client: ClientId, current: Current): HostMessage {
-  return { type: "client", guide: buildGuide(client, forDrawing(current)) };
+  return { type: "client", guide: buildGuide(client, forDrawing(forClient(client, current))) };
 }
 
 /** A token that is never real, so a page built before the token exists still draws a mask. */
@@ -174,7 +180,7 @@ export function copyFor(client: ClientId, id: unknown, current: Current): string
   if (!current.token) {
     return undefined;
   }
-  return copyTextFor(client, id, current);
+  return copyTextFor(client, id, forClient(client, current));
 }
 
 /** The header the eye button shows, or `undefined` when there is no token. */

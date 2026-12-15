@@ -32,7 +32,7 @@ describe("workspace router: routing among three windows in one process", () => {
   });
 
   it("runs a call for its own folder locally and reports the folder it served", async () => {
-    const result = await a.dispatcher()("add_note", { workspace: "/work/a", title: "Local" });
+    const result = await a.caller()("add_note", { workspace: "/work/a", title: "Local" });
     assert.strictEqual(result.ok, true, JSON.stringify(result));
     assert.strictEqual(at(result, "workspace"), "/work/a");
     assert.deepStrictEqual(titles(a), ["Local"]);
@@ -40,7 +40,7 @@ describe("workspace router: routing among three windows in one process", () => {
   });
 
   it("forwards a call for another window's folder and writes only that window's storage", async () => {
-    const result = await a.dispatcher()("add_note", { workspace: "/work/b", title: "For B" });
+    const result = await a.caller()("add_note", { workspace: "/work/b", title: "For B" });
     assert.strictEqual(result.ok, true, JSON.stringify(result));
     assert.strictEqual(at(result, "workspace"), "/work/b");
     assert.deepStrictEqual(titles(b), ["For B"]);
@@ -49,8 +49,8 @@ describe("workspace router: routing among three windows in one process", () => {
   });
 
   it("never writes another window's storage from the router window", async () => {
-    await a.dispatcher()("add_note", { workspace: "/work/b", title: "One" });
-    await a.dispatcher()("add_note", { workspace: "/work/c", title: "Two" });
+    await a.caller()("add_note", { workspace: "/work/b", title: "One" });
+    await a.caller()("add_note", { workspace: "/work/c", title: "Two" });
     assert.strictEqual(a.storage.saved.length, 0);
     assert.strictEqual(b.storage.saved.length, 1);
     assert.strictEqual(c.storage.saved.length, 1);
@@ -59,9 +59,9 @@ describe("workspace router: routing among three windows in one process", () => {
   it("serves a subfolder of an open folder and picks the longest folder among nested ones", async () => {
     const nested = await new TestWindow("/work/a/packages/app", 104, registry.dir, alive).open();
     try {
-      await a.dispatcher()("add_note", { workspace: "/work/a/packages/app/src", title: "Deep" });
+      await a.caller()("add_note", { workspace: "/work/a/packages/app/src", title: "Deep" });
       assert.deepStrictEqual(titles(nested), ["Deep"]);
-      await a.dispatcher()("add_note", { workspace: "/work/a/docs", title: "Shallow" });
+      await a.caller()("add_note", { workspace: "/work/a/docs", title: "Shallow" });
       assert.deepStrictEqual(titles(a), ["Shallow"]);
     } finally {
       await nested.close();
@@ -69,7 +69,7 @@ describe("workspace router: routing among three windows in one process", () => {
   });
 
   it("finds a window that opened after the registry was cached", async () => {
-    const dispatch = a.dispatcher();
+    const dispatch = a.caller();
     await dispatch("list_notes", { workspace: "/work/a" });
     const late = await new TestWindow("/work/late", 105, registry.dir, alive).open();
     try {
@@ -82,7 +82,7 @@ describe("workspace router: routing among three windows in one process", () => {
   });
 
   it("answers WORKSPACE_NOT_OPEN with no path when no window serves the folder: neither the one sent nor the open ones", async () => {
-    const failure = refused(await a.dispatcher()("list_notes", { workspace: "/work/elsewhere" }), "WORKSPACE_NOT_OPEN");
+    const failure = refused(await a.caller()("list_notes", { workspace: "/work/elsewhere" }), "WORKSPACE_NOT_OPEN");
     const text = JSON.stringify(failure);
     assert.ok(!text.includes("/work"), text);
     assert.ok(failure.fix.includes("Ask the user") && failure.fix.includes("do not guess another path"), failure.fix);
@@ -90,7 +90,7 @@ describe("workspace router: routing among three windows in one process", () => {
   });
 
   it("names the folder only in a success of project_summary or of a write, never in another read or a refusal, local or forwarded", async () => {
-    const dispatch = a.dispatcher();
+    const dispatch = a.caller();
     for (const folder of ["/work/a", "/work/b"]) {
       assert.strictEqual(at(await dispatch("project_summary", { workspace: folder }), "workspace"), folder);
       assert.strictEqual(at(await dispatch("list_notes", { workspace: folder }), "workspace"), undefined);
@@ -105,18 +105,18 @@ describe("workspace router: routing among three windows in one process", () => {
   });
 
   it("bounds an unknown tool name in its refusal", async () => {
-    const failure = refused(await a.dispatcher()("x".repeat(500), { workspace: "/work/a" }), "INVALID_INPUT");
+    const failure = refused(await a.caller()("x".repeat(500), { workspace: "/work/a" }), "INVALID_INPUT");
     assert.ok(failure.message.includes(`"${"x".repeat(40)}…"`), failure.message);
     assert.ok(failure.message.length < 120, failure.message);
   });
 
   it("never matches a folder that only shares a prefix", async () => {
-    refused(await a.dispatcher()("list_notes", { workspace: "/work/a-other" }), "WORKSPACE_NOT_OPEN");
-    refused(await a.dispatcher()("list_notes", { workspace: "/work" }), "WORKSPACE_NOT_OPEN");
+    refused(await a.caller()("list_notes", { workspace: "/work/a-other" }), "WORKSPACE_NOT_OPEN");
+    refused(await a.caller()("list_notes", { workspace: "/work" }), "WORKSPACE_NOT_OPEN");
   });
 
   it("refuses a missing or relative workspace and an unknown tool as INVALID_INPUT", async () => {
-    const dispatch = a.dispatcher();
+    const dispatch = a.caller();
     refused(await dispatch("list_notes", {}), "INVALID_INPUT");
     refused(await dispatch("list_notes", { workspace: "work/a" }), "INVALID_INPUT");
     refused(await dispatch("list_notes", { workspace: 7 }), "INVALID_INPUT");
@@ -128,14 +128,14 @@ describe("workspace router: routing among three windows in one process", () => {
     a.workPause.save("Away for a month: finish the router tests first.");
     const before = JSON.stringify(a.storage.getData());
     const saves = a.storage.saved.length;
-    refused(await a.dispatcher()("save_work_pause_note", { workspace: "/work/a", text: "Agent text" }), "INVALID_INPUT");
+    refused(await a.caller()("save_work_pause_note", { workspace: "/work/a", text: "Agent text" }), "INVALID_INPUT");
     assert.strictEqual(JSON.stringify(a.storage.getData()), before);
     assert.strictEqual(a.storage.saved.length, saves);
   });
 
   it("returns a refusal of the other window unchanged: WORK_PAUSED", async () => {
     b.workPause.save("Away", true);
-    const failure = refused(await a.dispatcher()("add_note", { workspace: "/work/b", title: "Blocked" }), "WORK_PAUSED");
+    const failure = refused(await a.caller()("add_note", { workspace: "/work/b", title: "Blocked" }), "WORK_PAUSED");
     assert.strictEqual(failure.fix, "Tell the user; do not retry, and do not ask them to resume.");
     assert.strictEqual(b.storage.getData().items.length, 0);
   });
@@ -144,7 +144,7 @@ describe("workspace router: routing among three windows in one process", () => {
     const note = b.items.create({ typeId: b.typeId, title: "N", description: "Old" });
     b.items.update(note.id, { description: "Older" });
     const stale = { workspace: "/work/b", id: note.id, description: "New", expectedRev: 1 };
-    const failure = refused(await a.dispatcher()("update_note", stale), "CONFLICT");
+    const failure = refused(await a.caller()("update_note", stale), "CONFLICT");
     assert.deepStrictEqual(failure.fields, { id: note.id, rev: 2 });
     assert.strictEqual(failure.fix, "Read the note again, then redo your change on what you read.");
     assert.ok(!JSON.stringify(failure).includes("Old"), "the stored description is never sent");

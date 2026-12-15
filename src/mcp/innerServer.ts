@@ -13,6 +13,7 @@ import { ToolContext, ToolResult } from "./mcpTypes";
 import { checkRequest, describeCaller } from "./httpGuard";
 import { parseCall, readBody, sendJson, versionMismatch } from "./innerCall";
 import { PROTOCOL_VERSION } from "./routerRegistry";
+import { parseReplyContext } from "./replyBudget";
 import { toToolError } from "./toolErrors";
 import { findTool } from "./tools";
 
@@ -93,7 +94,10 @@ export class InnerServer {
     sendJson(res, 200, await this.run(text));
   }
 
-  /** Always a `ToolResult`: a bad call is a refusal, and only a bug is thrown. */
+  /**
+   * Always a `ToolResult`: a bad call is a refusal, and only a bug is thrown.
+   * The order: the version, then the forwarded context, then the tool.
+   */
   private async run(text: string): Promise<ToolResult> {
     const { ctx } = this.options;
     try {
@@ -101,11 +105,12 @@ export class InnerServer {
       if (call.protocol !== PROTOCOL_VERSION) {
         return versionMismatch();
       }
+      const context = parseReplyContext(call.context);
       const tool = findTool(call.name);
       if (!tool) {
         throw invalid(`${quoted(call.name)} is not a MindStream tool`, "List the tools and use one of them.");
       }
-      return await tool.handler(call.args, ctx);
+      return await tool.handler(call.args, ctx, context);
     } catch (err) {
       return toToolError(err);
     }

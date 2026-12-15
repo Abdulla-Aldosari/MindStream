@@ -10,9 +10,8 @@ import { AddressInfo } from "net";
 import { GuardRequest, GuardResult, NONCE_PATTERN, checkPeer, checkRequest, describeCaller, holderProof } from "./httpGuard";
 import { sendJson } from "./innerCall";
 import { PROTOCOL_VERSION } from "./routerRegistry";
+import { contextOfPath } from "./replyBudget";
 
-/** The path every MCP client connects to. */
-export const MCP_PATH = "/mcp";
 /** Requests under this prefix are OAuth discovery (RFC 9728 and friends). */
 export const WELL_KNOWN_PREFIX = "/.well-known/";
 /** What an OAuth discovery request is told, and what the log says: nothing is wrong, the configured token is enough. */
@@ -41,7 +40,7 @@ export interface McpHttpServerOptions {
   log?: (line: string) => void;
 }
 
-/** The public MCP endpoint: `127.0.0.1:<port>/mcp`, guarded by loopback, Origin, Host and bearer token checks. */
+/** The public MCP endpoint: `127.0.0.1:<port>/mcp` and `/mcp/<client-id>`, guarded by loopback, Origin, Host and bearer token checks. */
 export class McpHttpServer {
   private server: http.Server | undefined;
 
@@ -122,7 +121,9 @@ export class McpHttpServer {
       this.refuse(res, verdict, caller);
       return;
     }
-    if (path !== MCP_PATH) {
+    // The path gate runs after the token check: a caller without the token gets 401, never 404, so client ids cannot be probed.
+    if (!contextOfPath(path)) {
+      this.options.log?.(`request refused (404): unknown path [${caller}]`);
       sendJson(res, 404, { error: "not found" });
       return;
     }
