@@ -227,7 +227,7 @@ Any note can hold an ordered checklist, so a plan and its steps stay together.
   You can also drag a task by its number.
 - With more than five tasks, **Focus mode** folds the description away so the
   whole list fits on screen.
-- A note holds up to 200 tasks.
+- A note holds up to 40 tasks of 250 characters each.
 
 ## Work Pause Note
 
