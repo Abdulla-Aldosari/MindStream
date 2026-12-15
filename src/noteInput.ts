@@ -8,7 +8,7 @@
 import { MINDSTREAM_STATUSES, MindStreamItem, MindStreamStatus, MindStreamTask, isStatus } from "./models";
 import { isPriority } from "./priority";
 import { MAX_TASK_TITLE, sanitizeTasks } from "./tasks";
-import { DomainError, refusal } from "./domainError";
+import { DomainError, quoted } from "./domainError";
 
 /**
  * Pure checks for input that reaches `NotesService` from any caller (the
@@ -42,7 +42,7 @@ export const FIELD_LABEL: Record<NoteField, string> = {
 };
 
 export function invalid(reason: string, fix: string): DomainError {
-  return new DomainError("INVALID_INPUT", refusal(reason, fix));
+  return new DomainError("INVALID_INPUT", reason, fix);
 }
 
 function oneLine(text: string): string {
@@ -92,7 +92,7 @@ export function cleanTasks(raw: unknown): MindStreamTask[] {
 
 export function cleanStatus(raw: unknown): MindStreamStatus {
   if (!isStatus(raw)) {
-    throw invalid(`"${String(raw)}" is not a note status`, `Use one of: ${MINDSTREAM_STATUSES.join(", ")}.`);
+    throw invalid(`${quoted(raw)} is not a note status`, `Use one of: ${MINDSTREAM_STATUSES.join(", ")}.`);
   }
   return raw;
 }
@@ -115,7 +115,7 @@ export function cleanLabel(raw: unknown, what: "category" | "type"): string {
 /** A codicon name, the same rule the webview applies when it draws one (`iconClass`). */
 export function cleanIcon(raw: unknown): string {
   if (typeof raw !== "string" || raw.length > MAX_ICON || !/^[a-zA-Z0-9-]+$/.test(raw)) {
-    throw invalid(`"${String(raw)}" is not an icon name`, 'Use a codicon name made of letters, digits and dashes, such as "bug" or "lightbulb".');
+    throw invalid(`${quoted(raw)} is not an icon name`, 'Use a codicon name made of letters, digits and dashes, such as "bug" or "lightbulb".');
   }
   return raw;
 }

@@ -5,51 +5,54 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { DomainError, errorCodeOf } from "../domainError";
-import { MindStreamItem } from "../models";
-import { GENERIC_AGENT_STORAGE_MESSAGE, StorageError } from "../storage";
-import { NotesQuery } from "./notesQuery";
+import { DomainError, MindStreamErrorCode, errorCodeOf } from "../domainError";
+import { ArchivedNoteError } from "../itemsStore";
+import { GENERIC_AGENT_STORAGE_REFUSAL, StorageError } from "../storage";
 import { ToolFailure } from "./mcpTypes";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
- * The stored value a refusal carries, shaped for an agent. Only the two known
- * shapes are passed on, never a raw object: a note (`CONFLICT`) and an existing
- * type or category (`DUPLICATE`). No tool writes the Work Pause note, so its
- * value is never passed on.
+ * The next step an automated caller gets for a code whose step does not depend
+ * on where the refusal was raised. The other codes keep the step written where
+ * the refusal was created (input, link and storage refusals).
  */
-function shapeCurrent(current: unknown, query: NotesQuery): unknown {
-  if (!isRecord(current)) {
-    return undefined;
-  }
-  if (typeof current.id === "string" && typeof current.typeId === "string") {
-    return query.noteDetailOf(current as unknown as MindStreamItem);
-  }
-  if (typeof current.id === "string" && typeof current.label === "string") {
-    return { id: current.id, label: current.label };
-  }
-  return undefined;
+const AGENT_FIX: Partial<Record<MindStreamErrorCode, string>> = {
+  WORK_PAUSED: "Tell the user; do not retry, and do not ask them to resume.",
+  NOT_FOUND: "Get current ids from list_notes or list_types_and_categories.",
+  CONFLICT: "Read the note again, then redo your change on what you read.",
+  DUPLICATE: "Use the existing entry, or pick another name.",
+  NOTE_ARCHIVED: "Tell the user; unarchive with set_note_archived only if they ask.",
+};
+
+/** A refusal's reason ("the note ... is archived") as the sentence a caller reads. */
+export function asSentence(reason: string): string {
+  const text = reason.trim();
+  const capital = `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+  return /[.!?]$/.test(capital) ? capital : `${capital}.`;
 }
 
 /**
  * Turns a refusal into the result an agent receives: the stable code, the
- * complete message, and the current value when the refusal carries one. Any
- * other error is rethrown, so a bug is never reported as a refusal.
+ * reason, the next step, and the bounded fields of the code. The values come
+ * from where the refusal was created, never from parsing its joined message.
+ * Any other error is rethrown, so a bug is never reported as a refusal.
  */
-export function toToolError(err: unknown, query: NotesQuery): ToolFailure {
+export function toToolError(err: unknown): ToolFailure {
   const code = errorCodeOf(err);
   if (!code) {
     throw err;
   }
-  // A storage refusal is worded for an agent: it never names the data file or carries a path or file content.
-  const message = err instanceof StorageError ? (err.agentMessage ?? GENERIC_AGENT_STORAGE_MESSAGE) : (err as Error).message;
-  const failure: ToolFailure = { ok: false, code, message };
-  const current = err instanceof DomainError ? shapeCurrent(err.current, query) : undefined;
-  if (current !== undefined) {
-    failure.current = current;
+  if (err instanceof StorageError) {
+    // Worded for an agent: it never names the data file or carries a path or file content.
+    const refusal = err.agentRefusal ?? GENERIC_AGENT_STORAGE_REFUSAL;
+    return { ok: false, code, message: refusal.message, fix: refusal.fix };
   }
-  return failure;
+  if (err instanceof DomainError || err instanceof ArchivedNoteError) {
+    const failure: ToolFailure = { ok: false, code, message: asSentence(err.reason), fix: AGENT_FIX[code] ?? err.fix };
+    if (err instanceof DomainError && err.fields) {
+      failure.fields = { ...err.fields };
+    }
+    return failure;
+  }
+  // Another error that carries a known code: its wording was not made for an agent, so it is not passed on.
+  return { ok: false, code, message: "MindStream refused the call.", fix: "Tell the user." };
 }

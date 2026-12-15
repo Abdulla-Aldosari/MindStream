@@ -5,8 +5,9 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
+import { quoted } from "../domainError";
 import { invalid } from "../noteInput";
-import { ToolContext, ToolDefinition } from "./mcpTypes";
+import { ToolContext, ToolData, ToolDefinition, ToolKind } from "./mcpTypes";
 import { toToolError } from "./toolErrors";
 
 /** Sentences every tool description carries, so no tool can miss one. */
@@ -52,29 +53,30 @@ export function inputSchema(properties: SchemaProperties, required: string[] = [
   };
 }
 
-export interface ToolRun {
-  /** One sentence for the chat. */
-  summary: string;
-  data: unknown;
-}
-
 export interface ToolSpec {
   name: string;
   title: string;
   description: string;
   properties: SchemaProperties;
   required?: string[];
-  kind: "read" | "write";
+  kind: ToolKind;
   /** A write that replaces content read earlier. */
   destructive?: boolean;
   /** Repeating the same call changes nothing more. */
   idempotent?: boolean;
-  /** Receives the arguments without `workspace`. Throws a refusal; the tool turns it into a result. */
-  run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolRun> | ToolRun;
+  /** Receives the arguments without `workspace` and returns the result's fields. Throws a refusal; the tool turns it into a result. */
+  run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolData> | ToolData;
 }
 
-/** Refuses an argument the tool does not take, so a misspelled field is never ignored. */
-function checkArguments(raw: unknown, allowed: string[]): Record<string, unknown> {
+/** Most unknown argument names a refusal repeats. */
+export const MAX_UNKNOWN_NAMES = 3;
+
+/**
+ * Refuses an argument the tool does not take, so a misspelled field is never
+ * ignored. The message names at most `MAX_UNKNOWN_NAMES` of them, each cut by
+ * `quoted`; the fix lists the names the tool takes.
+ */
+export function checkArguments(raw: unknown, allowed: string[]): Record<string, unknown> {
   if (raw === undefined || raw === null) {
     return {};
   }
@@ -83,7 +85,9 @@ function checkArguments(raw: unknown, allowed: string[]): Record<string, unknown
   }
   const unknownFields = Object.keys(raw).filter((key) => !allowed.includes(key));
   if (unknownFields.length) {
-    throw invalid(`unknown arguments: ${unknownFields.join(", ")}`, `Use only: ${allowed.join(", ")}.`);
+    const named = unknownFields.slice(0, MAX_UNKNOWN_NAMES).map(quoted).join(", ");
+    const more = unknownFields.length > MAX_UNKNOWN_NAMES ? ` and ${unknownFields.length - MAX_UNKNOWN_NAMES} more` : "";
+    throw invalid(`unknown arguments: ${named}${more}`, `Use only: ${["workspace", ...allowed].join(", ")}.`);
   }
   return raw as Record<string, unknown>;
 }
@@ -98,12 +102,12 @@ export function defineTool(spec: ToolSpec): ToolDefinition {
     description: spec.description,
     inputSchema: inputSchema(spec.properties, spec.required),
     annotations: { readOnlyHint: read, destructiveHint: !read && spec.destructive === true, idempotentHint: read || spec.idempotent === true, openWorldHint: false },
+    kind: spec.kind,
     async handler(args, ctx) {
       try {
-        const run = await spec.run(checkArguments(args, allowed), ctx);
-        return { ok: true, summary: run.summary, data: run.data };
+        return { ok: true, data: await spec.run(checkArguments(args, allowed), ctx) };
       } catch (err) {
-        return toToolError(err, ctx.query);
+        return toToolError(err);
       }
     },
   };

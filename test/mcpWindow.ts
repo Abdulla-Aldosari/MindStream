@@ -93,9 +93,9 @@ export class TestWindow {
     this.registry.unregister();
   }
 
-  /** The dispatcher this window uses while it holds the fixed port. */
-  dispatcher(timeoutMs = 2000) {
-    return createDispatcher({ ownFolder: this.folder, ctx: this.ctx, registry: this.registry, platform: "posix", token: () => this.token, timeoutMs });
+  /** The dispatcher this window uses while it holds the fixed port; `log` receives its Output lines. */
+  dispatcher(timeoutMs = 2000, log?: (line: string) => void) {
+    return createDispatcher({ ownFolder: this.folder, ctx: this.ctx, registry: this.registry, platform: "posix", token: () => this.token, timeoutMs, log });
   }
 
   get typeId(): string {

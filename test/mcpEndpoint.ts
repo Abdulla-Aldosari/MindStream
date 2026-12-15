@@ -8,7 +8,7 @@
 import * as http from "http";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { McpHttpServer } from "../src/mcp/mcpHttpServer";
-import { RESULT_JSON_SEPARATOR, createMindStreamMcpHandler, createNodeMcpHandler } from "../src/mcp/mcpServerCore";
+import { createMindStreamMcpHandler, createNodeMcpHandler } from "../src/mcp/mcpServerCore";
 import { TEST_TOKEN, TestWindow, makeRegistryDir } from "./mcpWindow";
 
 /** What the result of a tool call looks like to an assertion. */
@@ -18,19 +18,21 @@ export interface ToolAnswer {
   structuredContent?: Record<string, unknown>;
 }
 
-/** The sentence of a result's text: the summary, or the refusal message. */
-export function sentenceOf(answer: ToolAnswer): string {
-  return (answer.content?.[0]?.text ?? "").split(RESULT_JSON_SEPARATOR)[0];
-}
-
-/** The data of a result, parsed from the JSON after the sentence: the tool's data, or `{ code, message, current? }` for a refusal. */
+/**
+ * The object of a result: its one text block parsed as JSON, `{ ok: true, ...data }`
+ * or `{ ok: false, code, message, fix, ...fields }`. Throws when the result is
+ * not exactly one text block holding one JSON object.
+ */
 export function dataOf<T = Record<string, unknown>>(answer: ToolAnswer): T {
-  const text = answer.content?.[0]?.text ?? "";
-  const at = text.indexOf(RESULT_JSON_SEPARATOR);
-  if (at < 0) {
-    throw new Error(`The result has no JSON part: ${text}`);
+  const blocks = answer.content ?? [];
+  if (blocks.length !== 1 || blocks[0].type !== "text") {
+    throw new Error(`The result is not one text block: ${JSON.stringify(blocks)}`);
   }
-  return JSON.parse(text.slice(at + RESULT_JSON_SEPARATOR.length)) as T;
+  const value: unknown = JSON.parse(blocks[0].text);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`The result text is not one JSON object: ${blocks[0].text}`);
+  }
+  return value as T;
 }
 
 /** A raw HTTP request to a port, with exactly the headers given (no client library). */

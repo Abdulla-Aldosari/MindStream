@@ -80,13 +80,33 @@ describe("workspace router: routing among three windows in one process", () => {
     }
   });
 
-  it("answers WORKSPACE_NOT_OPEN with the open folders when no window serves the folder", async () => {
+  it("answers WORKSPACE_NOT_OPEN with no path when no window serves the folder: neither the one sent nor the open ones", async () => {
     const failure = refused(await a.dispatcher()("list_notes", { workspace: "/work/elsewhere" }), "WORKSPACE_NOT_OPEN");
-    for (const folder of ["/work/a", "/work/b", "/work/c"]) {
-      assert.ok(failure.message.includes(folder), folder);
+    const text = JSON.stringify(failure);
+    assert.ok(!text.includes("/work"), text);
+    assert.ok(failure.fix.includes("Ask the user") && failure.fix.includes("do not guess another path"), failure.fix);
+    assert.strictEqual(failure.fields, undefined);
+  });
+
+  it("names the folder only in a success of project_summary or of a write, never in another read or a refusal, local or forwarded", async () => {
+    const dispatch = a.dispatcher();
+    for (const folder of ["/work/a", "/work/b"]) {
+      assert.strictEqual(at(await dispatch("project_summary", { workspace: folder }), "workspace"), folder);
+      assert.strictEqual(at(await dispatch("list_notes", { workspace: folder }), "workspace"), undefined);
+      assert.strictEqual(at(await dispatch("list_types_and_categories", { workspace: folder }), "workspace"), undefined);
+      const refusal = refused(await dispatch("get_note", { workspace: folder, id: "gone" }), "NOT_FOUND");
+      assert.ok(!JSON.stringify(refusal).includes("/work"), JSON.stringify(refusal));
     }
-    assert.ok(failure.message.includes("Nothing was changed."));
-    assert.ok(failure.message.includes("Open it in VS Code"));
+    (b.ctx.view as unknown as { outcome: unknown }).outcome = { shown: false, reason: "sidebar-not-visible", message: "The sidebar is not open." };
+    const shown = await dispatch("focus_category", { workspace: "/work/b", categoryId: "all" });
+    assert.strictEqual(at(shown, "shown"), false);
+    assert.strictEqual(at(shown, "workspace"), "/work/b", "a view action that changed nothing still names the folder");
+  });
+
+  it("bounds an unknown tool name in its refusal", async () => {
+    const failure = refused(await a.dispatcher()("x".repeat(500), { workspace: "/work/a" }), "INVALID_INPUT");
+    assert.ok(failure.message.includes(`"${"x".repeat(40)}…"`), failure.message);
+    assert.ok(failure.message.length < 120, failure.message);
   });
 
   it("never matches a folder that only shares a prefix", async () => {
@@ -115,14 +135,16 @@ describe("workspace router: routing among three windows in one process", () => {
   it("returns a refusal of the other window unchanged: WORK_PAUSED", async () => {
     b.workPause.save("Away", true);
     const failure = refused(await a.dispatcher()("add_note", { workspace: "/work/b", title: "Blocked" }), "WORK_PAUSED");
-    assert.ok(failure.message.includes("✓ Work paused - click to resume"));
+    assert.strictEqual(failure.fix, "Tell the user; do not retry, and do not ask them to resume.");
     assert.strictEqual(b.storage.getData().items.length, 0);
   });
 
-  it("returns a CONFLICT of the other window with its current note", async () => {
+  it("returns a CONFLICT of the other window with the note id at the top level and no note", async () => {
     const note = b.items.create({ typeId: b.typeId, title: "N", description: "Old" });
     const stale = { workspace: "/work/b", id: note.id, description: "New", expectedUpdatedAt: "2000-01-01T00:00:00.000Z" };
     const failure = refused(await a.dispatcher()("update_note", stale), "CONFLICT");
-    assert.strictEqual((failure.current as { id: string }).id, note.id);
+    assert.deepStrictEqual(failure.fields, { id: note.id });
+    assert.strictEqual(failure.fix, "Read the note again, then redo your change on what you read.");
+    assert.ok(!JSON.stringify(failure).includes("Old"), "the stored description is never sent");
   });
 });

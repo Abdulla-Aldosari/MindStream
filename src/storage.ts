@@ -40,6 +40,12 @@ export interface StorageProblem {
 
 export type StorageErrorCode = "STORAGE_BLOCKED" | "WRITE_FAILED";
 
+/** A storage refusal worded for an automated caller: the reason and one next step, never the data file's name, its path, or anything read from it. */
+export interface AgentRefusal {
+  message: string;
+  fix: string;
+}
+
 /**
  * Thrown by `saveData()` when nothing could be saved. Its message is complete
  * and safe to show as is, to the user or to an automated caller: it states the
@@ -50,7 +56,7 @@ export class StorageError extends Error {
     readonly code: StorageErrorCode,
     message: string,
     /** The same refusal worded for an automated caller: it never names the data file, its path, or its content. */
-    readonly agentMessage?: string
+    readonly agentRefusal?: AgentRefusal
   ) {
     super(message);
     this.name = "StorageError";
@@ -63,8 +69,10 @@ export function isDataFilePath(relPath: string): boolean {
 }
 
 /** What an automated caller is told when a refusal carries no wording of its own. */
-export const GENERIC_AGENT_STORAGE_MESSAGE =
-  "Not saved: MindStream cannot save its notes right now. Nothing was changed. Tell the user: MindStream shows the reason and the fix in its sidebar. Do not look for the stored notes yourself; use the MindStream tools only.";
+export const GENERIC_AGENT_STORAGE_REFUSAL: AgentRefusal = {
+  message: "MindStream cannot save its notes right now.",
+  fix: "Tell the user: MindStream shows the reason and the fix in its sidebar. Do not look for the stored notes yourself; use the MindStream tools only.",
+};
 
 /** Errors a rename gets while another process briefly holds the target (antivirus, indexer, file watcher on Windows). */
 const TRANSIENT_RENAME_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
@@ -281,29 +289,46 @@ export function serializeFailedMessage(err: unknown): string {
   return `Not saved: MindStream could not turn the notes into text (${errorDetail(err)}). Nothing was changed. Delete or shorten some notes, then try again.`;
 }
 
-const FIX_IN_SIDEBAR = "The reason and the fix are shown to the user in the MindStream sidebar.";
+const FIX_IN_SIDEBAR = "the reason and the fix are shown in the MindStream sidebar.";
 
 /**
  * The refusal of a save because of `problem`, worded for an automated caller: the kind of problem and what to tell
- * the user, never the data file's name, its path, or anything read from it.
+ * the user, never the data file's name, its path, or anything read from it (not even its data version).
  */
-export function blockedSaveAgentMessage(problem: StorageProblem): string {
-  const head = "Not saved: saving is turned off in MindStream and nothing was changed.";
+export function blockedSaveAgentRefusal(problem: StorageProblem): AgentRefusal {
+  const head = "Saving is turned off in MindStream:";
   switch (problem.kind) {
     case "unreadable":
-      return `${head} MindStream cannot read its stored notes right now. Tell the user. ${FIX_IN_SIDEBAR} Try again only after the user says it is fixed.`;
+      return { message: `${head} it cannot read its stored notes right now.`, fix: `Tell the user: ${FIX_IN_SIDEBAR} Try again only after the user says it is fixed.` };
     case "invalid":
-      return `${head} The stored notes are not valid. Tell the user to fix them. ${FIX_IN_SIDEBAR} MindStream reloads them by itself once they are fixed, so do not try to repair them yourself.`;
+      return {
+        message: `${head} the stored notes are not valid.`,
+        fix: `Tell the user to fix them: ${FIX_IN_SIDEBAR} MindStream reloads them by itself once they are fixed, so do not try to repair them yourself, and do not retry before then.`,
+      };
     case "newer":
-      return `${head} The stored notes were written by a newer version of MindStream (data version ${problem.fileVersion ?? "unknown"}; this version reads up to ${DATA_VERSION}). Tell the user to update MindStream.`;
+      return { message: `${head} the stored notes were written by a newer version of MindStream.`, fix: "Tell the user to update MindStream; do not retry before they have." };
   }
 }
 
+/** The refusal of a save that failed while turning the notes into text, worded for an automated caller. */
+export const SERIALIZE_FAILED_AGENT_REFUSAL: AgentRefusal = {
+  message: "MindStream could not turn the notes into text.",
+  fix: "Ask the user to delete or shorten some notes, then try again.",
+};
+
+/** The text of an agent refusal as one string, for a reply that only reports a problem (`storageProblem`). */
+export function agentRefusalText(refusal: AgentRefusal): string {
+  return `${refusal.message} ${refusal.fix}`;
+}
+
 /** The refusal of a save that failed while writing, worded for an automated caller (only the system error code, never a path). */
-export function writeFailedAgentMessage(err: unknown): string {
+export function writeFailedAgentRefusal(err: unknown): AgentRefusal {
   const code = (err as NodeJS.ErrnoException | undefined)?.code;
   const detail = typeof code === "string" && /^[A-Z0-9_]+$/.test(code) ? ` (${code})` : "";
-  return `Not saved: MindStream could not write its notes${detail}. Nothing was changed. Ask the user to check that the project folder is writable and the disk has free space, then try again.`;
+  return {
+    message: `MindStream could not write its notes${detail}.`,
+    fix: "Ask the user to check that the project folder is writable and the disk has free space, then try again.",
+  };
 }
 
 /**
@@ -435,7 +460,7 @@ export class StorageService implements IStorage {
   saveData(data: MindStreamData): void {
     if (this.problem) {
       this.restore();
-      throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(this.problem), blockedSaveAgentMessage(this.problem));
+      throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(this.problem), blockedSaveAgentRefusal(this.problem));
     }
     // Turning the data into text can fail too (a value JSON cannot hold, or a text longer
     // than the engine allows). It must refuse like a failed write: memory restored, nothing saved.
@@ -444,13 +469,13 @@ export class StorageService implements IStorage {
       text = JSON.stringify(data, null, 2);
     } catch (err) {
       this.restore();
-      throw new StorageError("WRITE_FAILED", serializeFailedMessage(err), serializeFailedMessage(err));
+      throw new StorageError("WRITE_FAILED", serializeFailedMessage(err), SERIALIZE_FAILED_AGENT_REFUSAL);
     }
     try {
       this.backend.save(text);
     } catch (err) {
       this.restore();
-      throw new StorageError("WRITE_FAILED", writeFailedMessage(err), writeFailedAgentMessage(err));
+      throw new StorageError("WRITE_FAILED", writeFailedMessage(err), writeFailedAgentRefusal(err));
     }
     this.data = data;
     this.lastKnownText = text;

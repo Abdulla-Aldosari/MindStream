@@ -17,14 +17,21 @@ export interface AgentAnswer {
   content?: { type: string; text: string }[];
 }
 
-/** The data of a result: the JSON after the sentence and the blank line (for a refusal, `{ code, message, current? }`). */
+/**
+ * The object of a result: its one text block parsed as JSON, `{ ok: true, ...data }`
+ * or `{ ok: false, code, message, fix, ...fields }`. Throws when the result is
+ * not exactly one text block holding one JSON object.
+ */
 export function dataOf<T = Record<string, unknown>>(answer: AgentAnswer): T {
-  const text = answer.content?.[0]?.text ?? "";
-  const at = text.indexOf("\n\n");
-  if (at < 0) {
-    throw new Error(`The result has no JSON part: ${text}`);
+  const blocks = answer.content ?? [];
+  if (blocks.length !== 1 || blocks[0].type !== "text") {
+    throw new Error(`The result is not one text block: ${JSON.stringify(blocks)}`);
   }
-  return JSON.parse(text.slice(at + 2)) as T;
+  const value: unknown = JSON.parse(blocks[0].text);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`The result text is not one JSON object: ${blocks[0].text}`);
+  }
+  return value as T;
 }
 
 /** A free port: opened and released at once, so a test never touches 18741 on the developer's machine. */

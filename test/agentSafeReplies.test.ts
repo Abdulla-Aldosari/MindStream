@@ -9,7 +9,17 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { createEmptyData, DATA_FILE_LABEL, StorageError, StorageProblem, StorageService, blockedSaveAgentMessage, isDataFilePath, writeFailedAgentMessage } from "../src/storage";
+import {
+  createEmptyData,
+  DATA_FILE_LABEL,
+  StorageError,
+  StorageProblem,
+  StorageService,
+  agentRefusalText,
+  blockedSaveAgentRefusal,
+  isDataFilePath,
+  writeFailedAgentRefusal,
+} from "../src/storage";
 import { ItemsStore } from "../src/itemsStore";
 import { TypesRegistry } from "../src/typesRegistry";
 import { CategoriesRegistry } from "../src/categoriesRegistry";
@@ -48,27 +58,32 @@ function setup() {
 }
 
 describe("agent replies never name the data file", () => {
-  it("words each storage problem for an agent: the kind and what to tell the user, no file", () => {
+  it("words each storage problem for an agent as a reason and a fix: the kind and what to tell the user, no file and no value", () => {
     for (const problem of PROBLEMS) {
-      const text = blockedSaveAgentMessage(problem);
+      const { message, fix } = blockedSaveAgentRefusal(problem);
+      const text = agentRefusalText({ message, fix });
       assert.ok(!FORBIDDEN.test(text), text);
       assert.ok(!text.includes("secret title"), text);
-      assert.ok(/nothing was changed/i.test(text), text);
-      assert.ok(text.includes("Tell the user"), text);
+      assert.ok(message.startsWith("Saving is turned off in MindStream:"), message);
+      assert.ok(!/not saved|nothing was changed/i.test(text), "the reason only, without the sidebar's frame");
+      assert.ok(fix.includes("Tell the user"), fix);
+      assert.ok(/\bretry\b|Try again only after/.test(fix), "every storage fix says not to retry");
     }
-    assert.ok(blockedSaveAgentMessage(PROBLEMS[0]).includes("Try again only after"));
-    assert.ok(blockedSaveAgentMessage(PROBLEMS[1]).includes("do not try to repair them yourself"));
-    assert.ok(blockedSaveAgentMessage(PROBLEMS[2]).includes("update MindStream"));
-    assert.ok(blockedSaveAgentMessage(PROBLEMS[2]).includes("data version 9"));
+    assert.ok(blockedSaveAgentRefusal(PROBLEMS[0]).fix.includes("Try again only after"));
+    assert.ok(blockedSaveAgentRefusal(PROBLEMS[1]).fix.includes("do not try to repair them yourself"));
+    assert.ok(blockedSaveAgentRefusal(PROBLEMS[2]).fix.includes("update MindStream"));
+    // The data version is read from the file: it is never passed on (ASK-3).
+    assert.ok(!agentRefusalText(blockedSaveAgentRefusal(PROBLEMS[2])).includes("9"));
   });
 
   it("keeps only the system error code of a failed write, never a path", () => {
     const err = Object.assign(new Error(`EACCES: permission denied, open 'C:\\p\\${DATA_FILE_LABEL}.tmp'`), { code: "EACCES" });
-    const text = writeFailedAgentMessage(err);
-    assert.ok(text.includes("(EACCES)"), text);
+    const { message, fix } = writeFailedAgentRefusal(err);
+    assert.strictEqual(message, "MindStream could not write its notes (EACCES).");
+    const text = agentRefusalText({ message, fix });
     assert.ok(!FORBIDDEN.test(text) && !text.includes("C:\\"), text);
-    assert.ok(text.includes("writable") && text.includes("free space"));
-    assert.ok(!writeFailedAgentMessage(new Error("odd path /x/y")).includes("/x/y"));
+    assert.ok(fix.includes("writable") && fix.includes("free space"));
+    assert.ok(!agentRefusalText(writeFailedAgentRefusal(new Error("odd path /x/y"))).includes("/x/y"));
   });
 
   for (const problem of PROBLEMS) {
@@ -83,7 +98,7 @@ describe("agent replies never name the data file", () => {
       if (!result.ok) {
         assert.strictEqual(result.code, "STORAGE_BLOCKED");
         assert.ok(!FORBIDDEN.test(result.message), result.message);
-        assert.strictEqual(result.message, blockedSaveAgentMessage(problem));
+        assert.deepStrictEqual({ message: result.message, fix: result.fix }, blockedSaveAgentRefusal(problem));
       }
       assert.strictEqual(JSON.stringify(storage.getData()), before);
       assert.strictEqual(storage.saved.length, saves);
@@ -93,7 +108,7 @@ describe("agent replies never name the data file", () => {
       const { storage, query } = setup();
       storage.problem = problem;
       const text = query.projectSummary().storageProblem ?? "";
-      assert.strictEqual(text, blockedSaveAgentMessage(problem));
+      assert.strictEqual(text, agentRefusalText(blockedSaveAgentRefusal(problem)));
       assert.ok(!FORBIDDEN.test(text), text);
     });
   }
@@ -110,7 +125,8 @@ describe("agent replies never name the data file", () => {
         (err: unknown) => {
           assert.ok(err instanceof StorageError);
           assert.ok(err.message.includes(DATA_FILE_LABEL), "the user's message keeps the file name");
-          assert.ok(err.agentMessage && !FORBIDDEN.test(err.agentMessage), err.agentMessage);
+          const agentText = err.agentRefusal ? agentRefusalText(err.agentRefusal) : "";
+          assert.ok(agentText && !FORBIDDEN.test(agentText), agentText);
           return true;
         }
       );
@@ -130,7 +146,7 @@ describe("agent replies never name the data file", () => {
     assert.strictEqual(result.ok, false);
     if (!result.ok) {
       assert.ok(!FORBIDDEN.test(result.message), result.message);
-      assert.ok(result.message.includes("Tell the user"));
+      assert.ok(result.fix.includes("Tell the user"));
     }
   });
 });

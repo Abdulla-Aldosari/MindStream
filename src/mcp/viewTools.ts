@@ -39,9 +39,11 @@ export const focusCategory = defineTool({
     if (typeof categoryId !== "string" || !categoryId) {
       throw invalid("categoryId is empty or not a text", `Send a category id from list_types_and_categories, or ${JSON.stringify(ALL_CATEGORIES)}.`);
     }
-    const label = categoryId === ALL_CATEGORIES ? "All Categories" : notes.getCategory(categoryId).label;
+    if (categoryId !== ALL_CATEGORIES) {
+      // Refuses an unknown category with NOT_FOUND before the sidebar is asked anything.
+      notes.getCategory(categoryId);
+    }
     const outcome = await focusQuietly(view, { categoryId });
-    const summary = outcome.shown ? `The sidebar now shows "${label}".` : `Not shown: ${outcome.message}`;
-    return { summary, data: { shown: outcome.shown, ...(outcome.reason ? { reason: outcome.reason } : {}), message: outcome.message } };
+    return { shown: outcome.shown, ...(outcome.reason ? { reason: outcome.reason } : {}), message: outcome.message };
   },
 });

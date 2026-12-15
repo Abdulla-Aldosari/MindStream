@@ -26,7 +26,7 @@ test("while work is paused an agent's write is refused and changes nothing, read
     const refused = await agent.call("add_note", { title: "Blocked by the lock" });
     expect(refused.isError).toBe(true);
     expect(dataOf(refused).code).toBe("WORK_PAUSED");
-    expect(String(dataOf(refused).message)).toContain("Work paused - click to resume");
+    expect(dataOf(refused).fix).toBe("Tell the user; do not retry, and do not ask them to resume.");
     expect(JSON.stringify(readData(session))).toBe(before);
 
     const read = await agent.call("get_work_pause_note");
@@ -47,7 +47,7 @@ test("while work is paused an agent's write is refused and changes nothing, read
   }
 });
 
-test("a folder that is not open is refused with the open folder in the message, and nothing is written", async ({ launch }) => {
+test("a folder that is not open is refused without naming any folder, and nothing is written", async ({ launch }) => {
   const port = await freePort();
   const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port }, data: buildData() });
   await waitForMcp(port);
@@ -57,9 +57,11 @@ test("a folder that is not open is refused with the open folder in the message, 
     const answer = await agent.call("add_note", { workspace: elsewhere, title: "Nowhere" });
     expect(answer.isError).toBe(true);
     expect(dataOf(answer).code).toBe("WORKSPACE_NOT_OPEN");
-    // VS Code reports the folder with its own drive-letter case, so compare without case.
-    expect(String(dataOf(answer).message).toLowerCase()).toContain(session.workspace.toLowerCase());
-    expect(String(dataOf(answer).message)).toContain("Nothing was changed.");
+    // No path in the refusal: not the one sent, and not the open folder (VS Code may change the drive-letter case, so compare without case).
+    const text = JSON.stringify(dataOf(answer)).toLowerCase();
+    expect(text).not.toContain(JSON.stringify(session.workspace.toLowerCase()).slice(1, -1));
+    expect(text).not.toContain("mindstream-not-open");
+    expect(String(dataOf(answer).fix)).toContain("do not guess another path");
     expect(readData(session).items).toHaveLength(0);
 
     const relative = await agent.call("list_notes", { workspace: "some/relative/path" });

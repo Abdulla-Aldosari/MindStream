@@ -26,8 +26,7 @@ export const setNoteStatus = defineTool({
   idempotent: true,
   run: (args, { notes, query }) => {
     const { note, previous } = notes.changeStatus(args.id, args.status);
-    const summary = previous === note.status ? `Note "${note.title}" was already ${note.status}.` : `Note "${note.title}": ${previous} -> ${note.status}.`;
-    return { summary, data: { note: query.noteDetailOf(note), previous } };
+    return { note: query.noteDetailOf(note), previous };
   },
 });
 
@@ -35,7 +34,7 @@ export const setTaskCompleted = defineTool({
   name: "set_task_completed",
   title: "Tick or untick a task",
   description: [
-    "Checks or unchecks one task of a note. index is the task's 0-based position and title its current title (from get_note): if the list changed meanwhile you get CONFLICT with the current note.",
+    "Checks or unchecks one task of a note. index is the task's 0-based position and title its current title (from get_note): if the list changed meanwhile you get CONFLICT: read the note again with get_note.",
     "It never changes the note's status. Archived notes are read-only (NOTE_ARCHIVED).",
     WRITE_RULE,
     WORKSPACE_RULE,
@@ -51,9 +50,7 @@ export const setTaskCompleted = defineTool({
   idempotent: true,
   run: (args, { notes, query }) => {
     const { note, previous } = notes.setTaskCompleted(args.id, args.index, args.title, args.completed);
-    const state = args.completed === true ? "completed" : "not completed";
-    const already = previous === args.completed ? " (it already was)" : "";
-    return { summary: `Task ${String(args.index)} of "${note.title}" is ${state}${already}.`, data: { note: query.noteDetailOf(note), previous } };
+    return { note: query.noteDetailOf(note), previous };
   },
 });
 
@@ -72,8 +69,6 @@ export const setNoteArchived = defineTool({
   idempotent: true,
   run: async (args, { notes, query }) => {
     const { note, previous } = await notes.setArchived(args.id, args.archived);
-    const word = note.archived ? "archived" : "not archived";
-    const summary = previous === note.archived ? `Note "${note.title}" was already ${word}.` : `Note "${note.title}" is now ${note.archived ? "archived" : "unarchived"}.`;
-    return { summary, data: { note: query.noteDetailOf(note), previous } };
+    return { note: query.noteDetailOf(note), previous };
   },
 });

@@ -8,7 +8,17 @@
 import * as assert from "assert";
 import { PROMPTS } from "../src/mcp/prompts";
 import { MCP_TOOLS } from "../src/mcp/tools";
-import { TestEndpoint, dataOf, sentenceOf } from "./mcpEndpoint";
+import { TestEndpoint, ToolAnswer, dataOf } from "./mcpEndpoint";
+
+/** True when an answer is a MindStream refusal: one JSON object with `ok: false`, a code, a message and a fix. */
+function isMindStreamRefusal(answer: ToolAnswer): boolean {
+  try {
+    const value = dataOf<Record<string, unknown>>(answer);
+    return value.ok === false && typeof value.code === "string" && typeof value.message === "string" && typeof value.fix === "string";
+  } catch {
+    return false;
+  }
+}
 
 describe("MCP server over HTTP, driven by the official v2 client", () => {
   let endpoint: TestEndpoint;
@@ -35,7 +45,7 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
   it("adds a note through a call and the data reaches the storage", async () => {
     const answer = await endpoint.call(await endpoint.connect(), "add_note", { title: "From an agent", description: "Body" });
     assert.notStrictEqual(answer.isError, true, JSON.stringify(answer));
-    assert.ok(sentenceOf(answer).includes("From an agent"));
+    assert.strictEqual(dataOf<{ note: { title: string } }>(answer).note.title, "From an agent");
     assert.strictEqual(dataOf<{ workspace: string }>(answer).workspace, "/work/a");
     assert.deepStrictEqual(
       endpoint.win.storage.getData().items.map((n) => n.title),
@@ -60,16 +70,25 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
     const before = JSON.stringify(endpoint.win.storage.getData());
     const answer = await endpoint.call(client, "add_note", { title: "Blocked" });
     assert.strictEqual(answer.isError, true);
-    assert.strictEqual(dataOf(answer).code, "WORK_PAUSED");
-    assert.ok(String(dataOf(answer).message).includes("Nothing was changed."));
+    assert.deepStrictEqual(dataOf(answer), {
+      ok: false,
+      code: "WORK_PAUSED",
+      message: "Work is paused in MindStream, and nothing can be changed while it is paused.",
+      fix: "Tell the user; do not retry, and do not ask them to resume.",
+    });
     assert.strictEqual(JSON.stringify(endpoint.win.storage.getData()), before);
     assert.notStrictEqual((await endpoint.call(client, "get_work_pause_note")).isError, true);
   });
 
-  it("returns WORKSPACE_NOT_OPEN for a folder that is not open", async () => {
+  it("returns WORKSPACE_NOT_OPEN for a folder that is not open, naming no path: neither the one sent nor an open one", async () => {
     const answer = await endpoint.call(await endpoint.connect(), "list_notes", { workspace: "/work/unknown" });
     assert.strictEqual(answer.isError, true);
-    assert.strictEqual(dataOf(answer).code, "WORKSPACE_NOT_OPEN");
+    const refusal = dataOf<{ code: string; fix: string }>(answer);
+    assert.strictEqual(refusal.code, "WORKSPACE_NOT_OPEN");
+    assert.ok(refusal.fix.includes("do not guess another path"), refusal.fix);
+    const text = answer.content?.[0]?.text ?? "";
+    assert.ok(!text.includes("/work"), text);
+    assert.deepStrictEqual(Object.keys(refusal).sort(), ["code", "fix", "message", "ok"]);
   });
 
   it("lists the prompts with their arguments", async () => {
@@ -94,25 +113,59 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
     assert.ok((verification.messages[0].content as { text: string }).text.includes("the router timeout"));
   });
 
-  it("answers with one text block, the sentence then the data as JSON, and no structuredContent", async () => {
+  it("answers with one text block that is exactly one JSON object starting with ok: true, no sentence and no structuredContent", async () => {
     const client = await endpoint.connect();
     const added = await endpoint.call(client, "add_note", { title: "Plan", description: "Phase 1, then phase 2" });
     const id = dataOf<{ note: { id: string } }>(added).note.id;
     const read = await endpoint.call(client, "get_note", { id });
     assert.strictEqual(read.content?.length, 1);
     assert.strictEqual(read.structuredContent, undefined);
-    assert.ok(sentenceOf(read).includes('Note "Plan"'));
-    assert.ok(sentenceOf(read).includes("No tasks: the task list is optional"));
-    assert.strictEqual(dataOf<{ note: { description: string } }>(read).note.description, "Phase 1, then phase 2");
+    assert.notStrictEqual(read.isError, true);
+    const text = read.content?.[0]?.text ?? "";
+    assert.ok(text.startsWith('{"ok":true,') && text.endsWith("}"), text.slice(0, 40));
+    const value = dataOf<{ ok: boolean; note: { description: string } }>(read);
+    assert.strictEqual(text, JSON.stringify(value), "nothing before or after the object");
+    assert.strictEqual(value.note.description, "Phase 1, then phase 2");
   });
 
-  it("puts the refusal code and message in the text of an error as JSON, with no structuredContent", async () => {
+  it("puts a refusal in the text as one object: ok false, code, message, fix, and no current", async () => {
     const answer = await endpoint.call(await endpoint.connect(), "get_note", { id: "gone" });
     assert.strictEqual(answer.isError, true);
     assert.strictEqual(answer.structuredContent, undefined);
-    const refusal = dataOf<{ code: string; message: string }>(answer);
+    assert.strictEqual(answer.content?.length, 1);
+    const refusal = dataOf<Record<string, unknown>>(answer);
+    assert.deepStrictEqual(Object.keys(refusal), ["ok", "code", "message", "fix"]);
+    assert.strictEqual(refusal.ok, false);
     assert.strictEqual(refusal.code, "NOT_FOUND");
-    assert.strictEqual(refusal.message, sentenceOf(answer));
+    assert.ok(!/not saved|nothing was changed/i.test(String(refusal.message)), "the reason only");
+  });
+
+  it("names the matched workspace only in project_summary and in write successes", async () => {
+    const client = await endpoint.connect();
+    const added = dataOf<{ workspace?: string; note: { id: string } }>(await endpoint.call(client, "add_note", { title: "W" }));
+    assert.strictEqual(added.workspace, "/work/a");
+    assert.strictEqual(dataOf<{ workspace?: string }>(await endpoint.call(client, "project_summary")).workspace, "/work/a");
+    assert.strictEqual(dataOf<{ workspace?: string }>(await endpoint.call(client, "set_note_status", { id: added.note.id, status: "pending" })).workspace, "/work/a");
+    for (const [name, args] of [
+      ["get_note", { id: added.note.id }],
+      ["list_notes", {}],
+      ["list_types_and_categories", {}],
+      ["get_work_pause_note", {}],
+    ] as const) {
+      assert.strictEqual(dataOf<{ workspace?: string }>(await endpoint.call(client, name, args)).workspace, undefined, name);
+    }
+    const refused = dataOf<{ workspace?: string }>(await endpoint.call(client, "get_note", { id: "gone" }));
+    assert.strictEqual(refused.workspace, undefined);
+  });
+
+  it("tells an error made by the SDK (a schema failure) apart from a MindStream refusal", async () => {
+    const client = await endpoint.connect();
+    const missing = await endpoint.call(client, "get_note", {});
+    assert.strictEqual(missing.isError, true);
+    assert.strictEqual(isMindStreamRefusal(missing), false, JSON.stringify(missing));
+    const refused = await endpoint.call(client, "get_note", { id: "gone" });
+    assert.strictEqual(refused.isError, true);
+    assert.strictEqual(isMindStreamRefusal(refused), true);
   });
 
   it("sends the server instructions on connect, with the core rules", async () => {

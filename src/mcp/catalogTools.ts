@@ -21,7 +21,7 @@ export const addCategory = defineTool({
   kind: "write",
   run: (args, { notes }) => {
     const category = notes.addCategory(args.label);
-    return { summary: `Added category "${category.label}" (id ${category.id}).`, data: { category: { id: category.id, label: category.label } } };
+    return { category: { id: category.id, label: category.label } };
   },
 });
 
@@ -42,6 +42,6 @@ export const addType = defineTool({
   kind: "write",
   run: (args, { notes }) => {
     const type = notes.addType(args.label, args.icon);
-    return { summary: `Added type "${type.label}" (id ${type.id}).`, data: { type: { id: type.id, label: type.label, icon: type.icon ?? null } } };
+    return { type: { id: type.id, label: type.label, icon: type.icon ?? null } };
   },
 });

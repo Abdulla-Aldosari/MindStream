@@ -12,14 +12,6 @@ import { DATA_RULE, TASKS_RULE, WORKSPACE_RULE, WORK_PAUSE_NOTE_RULE, defineTool
 
 const stringList = (description: string) => ({ type: "array", items: { type: "string" }, description });
 
-/** One sentence about a note's tasks; with none, it points at the description so an empty list is never read as "no plan". */
-export function tasksLine(tasks: readonly { completed: boolean }[], description: string): string {
-  if (tasks.length) {
-    return `Tasks: ${tasks.filter((t) => t.completed).length} of ${tasks.length} completed.`;
-  }
-  return description ? `No tasks: the task list is optional, and any plan or steps are in the description (${description.length} characters).` : "No tasks and no description.";
-}
-
 const projectSummary = defineTool({
   name: "project_summary",
   title: "Project summary",
@@ -30,14 +22,7 @@ const projectSummary = defineTool({
   ].join(" "),
   properties: {},
   kind: "read",
-  run: (_args, { query }) => {
-    const summary = query.projectSummary();
-    const counts = Object.entries(summary.statusCounts)
-      .map(([status, count]) => `${count} ${status}`)
-      .join(", ");
-    const paused = summary.workPaused ? " Work is paused: writes are refused." : "";
-    return { summary: `Notes (not archived): ${counts}; ${summary.archivedCount} archived.${paused}`, data: summary };
-  },
+  run: (_args, { query }) => ({ ...query.projectSummary() }),
 });
 
 const listNotes = defineTool({
@@ -63,10 +48,7 @@ const listNotes = defineTool({
     offset: { type: "integer", minimum: 0, description: "Notes to skip. Default 0." },
   },
   kind: "read",
-  run: (args, { query }) => {
-    const result = query.listNotes(args);
-    return { summary: `Found ${result.total} note(s); showing ${result.notes.length} from position ${result.offset + 1}.`, data: result };
-  },
+  run: (args, { query }) => ({ ...query.listNotes(args) }),
 });
 
 const getNote = defineTool({
@@ -86,12 +68,7 @@ const getNote = defineTool({
   },
   required: ["id"],
   kind: "read",
-  run: async (args, { query }) => {
-    const result = await query.getNote(args.id, { excerptLines: args.excerptLines });
-    const { note } = result;
-    const where = note.link ? ` Linked to ${note.link.filePath}:${note.link.lineStart} (${note.link.state}).` : "";
-    return { summary: `Note "${note.title}" (${note.status}).${where} ${tasksLine(note.tasks, note.description)}`, data: result };
-  },
+  run: async (args, { query }) => ({ ...(await query.getNote(args.id, { excerptLines: args.excerptLines })) }),
 });
 
 const listTypesAndCategories = defineTool({
@@ -104,10 +81,7 @@ const listTypesAndCategories = defineTool({
   ].join(" "),
   properties: {},
   kind: "read",
-  run: (_args, { query }) => {
-    const result = query.listTypesAndCategories();
-    return { summary: `${result.types.length} type(s) and ${result.categories.length} categorie(s).`, data: result };
-  },
+  run: (_args, { query }) => ({ ...query.listTypesAndCategories() }),
 });
 
 const getWorkPauseNote = defineTool({
@@ -122,11 +96,7 @@ const getWorkPauseNote = defineTool({
   ].join(" "),
   properties: {},
   kind: "read",
-  run: (_args, { query }) => {
-    const note = query.getWorkPauseNote();
-    const state = note.text ? (note.paused ? "Work is paused." : "Work is not paused.") : "No Work Pause note has been saved.";
-    return { summary: state, data: note };
-  },
+  run: (_args, { query }) => ({ ...query.getWorkPauseNote() }),
 });
 
 /** The tools that only read: they work while work is paused and while saving is off. */

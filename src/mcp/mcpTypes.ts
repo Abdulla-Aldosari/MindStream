@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { MindStreamErrorCode } from "../domainError";
+import { MindStreamErrorCode, RefusalFields } from "../domainError";
 import { NotesService } from "../notesService";
 import { NotesQuery } from "./notesQuery";
 import { ViewPort } from "./viewPort";
@@ -19,27 +19,39 @@ export interface ToolContext {
   view: ViewPort;
 }
 
+/** The fields of a tool's result: note views, never raw items. `ok`, `code` and `fix` are never among them. */
+export type ToolData = Record<string, unknown>;
+
 export interface ToolSuccess {
   ok: true;
-  /** One sentence for the chat. */
-  summary: string;
-  /** The structured result: note views, never raw items. */
-  data: unknown;
+  data: ToolData;
 }
 
-/** The refusals of `NotesService`, plus the two that only the workspace router can give. */
-export type McpErrorCode = MindStreamErrorCode | "WORKSPACE_NOT_OPEN" | "WORKSPACE_NOT_RESPONDING";
+/** The codes the workspace router and the inner server give; the tools never do. */
+export const ROUTER_ERROR_CODES = ["WORKSPACE_NOT_OPEN", "WORKSPACE_NOT_RESPONDING", "WORKSPACE_VERSION_MISMATCH"] as const;
 
+/** The refusals of `NotesService`, plus those that only the workspace router and the inner server can give. */
+export type McpErrorCode = MindStreamErrorCode | (typeof ROUTER_ERROR_CODES)[number];
+
+/**
+ * No confirmed success. With every code except `WORKSPACE_NOT_RESPONDING` it is
+ * a refusal: this call applied nothing. `WORKSPACE_NOT_RESPONDING` means the
+ * result is unknown.
+ */
 export interface ToolFailure {
   ok: false;
   code: McpErrorCode;
-  /** Complete: the reason, whether anything changed, and how to resolve it. */
+  /** The reason only, as a sentence. */
   message: string;
-  /** `CONFLICT`: the note (or Work Pause note) as it is now. `DUPLICATE`: the existing entry. */
-  current?: unknown;
+  /** One next step, with every restriction it needs. */
+  fix: string;
+  /** Bounded extra values of the code (`CONFLICT`: `id`; `DUPLICATE`: `id`, `label`), sent at the top level beside `code`. */
+  fields?: RefusalFields;
 }
 
 export type ToolResult = ToolSuccess | ToolFailure;
+
+export type ToolKind = "read" | "write";
 
 /**
  * Runs one tool call and answers with its result: the local window's tools, or
@@ -63,6 +75,8 @@ export interface ToolDefinition {
   /** Plain JSON Schema with root type "object"; always requires `workspace`. */
   inputSchema: Record<string, unknown>;
   annotations: ToolAnnotations;
+  /** A write's success carries the matched `workspace`; a read's does not (except `project_summary`). */
+  kind: ToolKind;
   /**
    * Runs the tool on its arguments without `workspace` (the router consumes
    * it). A refusal is returned as `ok: false`; only a bug is thrown.

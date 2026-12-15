@@ -6,9 +6,10 @@
  *-------------------------------------------------*/
 
 import * as http from "http";
+import { quoted } from "../domainError";
 import { invalid } from "../noteInput";
-import { ToolContext, ToolDispatcher, ToolFailure, ToolResult } from "./mcpTypes";
-import { InnerCall } from "./innerCall";
+import { ToolContext, ToolDispatcher, ToolFailure, ToolKind, ToolResult } from "./mcpTypes";
+import { InnerCall, isToolResult, versionMismatch } from "./innerCall";
 import { PROTOCOL_VERSION, RegistryEntry, RouterRegistry } from "./routerRegistry";
 import { Platform, matchWorkspace, requireWorkspace } from "./workspaceMatch";
 import { toToolError } from "./toolErrors";
@@ -33,23 +34,26 @@ export interface DispatcherOptions {
 /** The outcome of a forwarded call: an answer; a window that is gone (nothing ran); or no usable answer (the call may have run). */
 type Forwarded = { kind: "result"; result: ToolResult } | { kind: "unreachable" } | { kind: "silent"; reason: string };
 
-function openFolders(entries: readonly RegistryEntry[]): string {
-  return entries.length ? entries.map((e) => e.folder).join(", ") : "none";
-}
-
-function notOpen(workspace: string, entries: readonly RegistryEntry[]): ToolFailure {
+/** No window serves the folder. It names no path: not the one sent, and not the folders that are open. */
+function notOpen(): ToolFailure {
   return {
     ok: false,
     code: "WORKSPACE_NOT_OPEN",
-    message: `Not run: the folder "${workspace}" is not open in VS Code. Nothing was changed. Open it in VS Code (MindStream serves a folder while its window is open) or check the path. Open folders: ${openFolders(entries)}.`,
+    message: "No VS Code window has this folder open with MindStream, so the call was not run.",
+    fix: "Ask the user to open the folder in VS Code or to give you the right path; do not guess another path.",
   };
 }
 
-function notResponding(folder: string, reason: string): ToolFailure {
+/** The forwarded call got no usable answer: the result is unknown, never a refusal. */
+function notResponding(kind: ToolKind): ToolFailure {
   return {
     ok: false,
     code: "WORKSPACE_NOT_RESPONDING",
-    message: `The VS Code window of "${folder}" did not answer in time (${reason}). The call may or may not have been applied: read the note again before retrying.`,
+    message: "The VS Code window of this folder gave no usable answer, so the call may have run.",
+    fix:
+      kind === "write"
+        ? "Do not repeat the write blindly: check the affected data first, or follow the tool's documented retry procedure if it has one; if the result still cannot be established, tell the user."
+        : "Call again if you still need the result.",
   };
 }
 
@@ -82,11 +86,15 @@ function forward(entry: RegistryEntry, call: InnerCall, token: string, timeoutMs
             resolve({ kind: "silent", reason: `status ${res.statusCode}` });
             return;
           }
+          let parsed: unknown;
           try {
-            resolve({ kind: "result", result: JSON.parse(text) as ToolResult });
+            parsed = JSON.parse(text);
           } catch {
             resolve({ kind: "silent", reason: "the answer was not understood" });
+            return;
           }
+          // Only a valid result is passed on; anything else is no usable answer, never a refusal.
+          resolve(isToolResult(parsed) ? { kind: "result", result: parsed } : { kind: "silent", reason: "the answer was not a valid result" });
         });
         res.on("error", () => resolve({ kind: "silent", reason: "the connection broke" }));
       }
@@ -114,13 +122,18 @@ function splitWorkspace(args: unknown, platform: Platform): { workspace: string;
   return { workspace: requireWorkspace(workspace, platform), rest };
 }
 
-/** Adds the matched folder to a success, so the agent can confirm where it wrote. */
-function withWorkspace(result: ToolResult, folder: string): ToolResult {
-  if (!result.ok) {
+/** The read tool whose success also names the matched folder. */
+const WORKSPACE_READ_TOOL = "project_summary";
+
+/**
+ * Adds the matched folder to a success of `project_summary` or of a write, so
+ * the agent can confirm where it wrote. Other reads and every refusal carry no folder.
+ */
+function withWorkspace(result: ToolResult, folder: string, name: string, kind: ToolKind): ToolResult {
+  if (!result.ok || (kind !== "write" && name !== WORKSPACE_READ_TOOL)) {
     return result;
   }
-  const data = typeof result.data === "object" && result.data !== null && !Array.isArray(result.data) ? result.data : {};
-  return { ...result, data: { ...data, workspace: folder } };
+  return { ...result, data: { ...result.data, workspace: folder } };
 }
 
 /**
@@ -146,37 +159,38 @@ export function createDispatcher(options: DispatcherOptions): ToolDispatcher {
   }
 
   return async (name, args) => {
-    if (!findTool(name)) {
-      return toToolError(invalid(`"${name}" is not a MindStream tool`, "List the tools and use one of them."), ctx.query);
+    const tool = findTool(name);
+    if (!tool) {
+      return toToolError(invalid(`${quoted(name)} is not a MindStream tool`, "List the tools and use one of them."));
     }
     let workspace: string;
     let rest: Record<string, unknown>;
     try {
       ({ workspace, rest } = splitWorkspace(args, platform));
     } catch (err) {
-      return toToolError(err, ctx.query);
+      return toToolError(err);
     }
     const entry = pick(workspace);
     if (!entry) {
-      return notOpen(workspace, registry.liveEntries());
+      return notOpen();
     }
     if (entry.folder === ownFolder) {
-      return withWorkspace(await runLocal(name, rest), entry.folder);
+      return withWorkspace(await runLocal(name, rest), entry.folder, name, tool.kind);
     }
     if (entry.protocol !== PROTOCOL_VERSION) {
-      return notResponding(entry.folder, "it runs another version of MindStream; reload the VS Code windows of MindStream");
+      return versionMismatch();
     }
     const answer = await forward(entry, { protocol: PROTOCOL_VERSION, name, args: rest }, options.token(), timeoutMs);
     if (answer.kind === "result") {
-      return withWorkspace(answer.result, entry.folder);
+      return withWorkspace(answer.result, entry.folder, name, tool.kind);
     }
     if (answer.kind === "unreachable") {
       // The window is gone: its entry is stale, and nothing ran.
       registry.drop(entry);
       log?.(`dropped the stale entry of ${entry.folder}`);
-      return notOpen(workspace, registry.liveEntries(true));
+      return notOpen();
     }
     log?.(`forwarded call to ${entry.folder} failed: ${answer.reason}`);
-    return notResponding(entry.folder, answer.reason);
+    return notResponding(tool.kind);
   };
 }

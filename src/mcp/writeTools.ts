@@ -8,7 +8,7 @@
 import { MINDSTREAM_STATUSES } from "../models";
 import { PRIORITIES } from "../priority";
 import { CodeLocation } from "../notesService";
-import { NoteField, invalid } from "../noteInput";
+import { invalid } from "../noteInput";
 import { TASKS_RULE, WORKSPACE_RULE, WRITE_RULE, defineTool } from "./toolKit";
 import { focusQuietly } from "./viewPort";
 
@@ -73,14 +73,13 @@ export const addNote = defineTool({
     // The service checks every field of the location: a malformed one is refused as LINK_INVALID.
     const link = codeLocation === undefined ? undefined : await notes.linkFor(codeLocation as CodeLocation);
     const note = notes.addNote(input, link);
-    const where = link ? `, linked to ${link.filePath}:${link.lineStart}` : "";
     if (revealInSidebar === true) {
       // A separate, secondary action: fired without waiting, its outcome is dropped, and it never changes
       // the result of add_note (which is built from the stored note alone). The request is posted
       // synchronously, after the state message that carries the new note.
       void focusQuietly(view, { categoryId: note.categoryId, noteId: note.id });
     }
-    return { summary: `Added note "${note.title}" (id ${note.id})${where}.`, data: { note: query.noteDetailOf(note) } };
+    return { note: query.noteDetailOf(note) };
   },
 });
 
@@ -89,7 +88,7 @@ export const updateNote = defineTool({
   title: "Update a note",
   description: [
     "Changes a note's fields. To add findings, use appendDescription: it adds a paragraph and never overwrites.",
-    "To replace the description or the task list, pass expectedUpdatedAt from get_note; if the note changed meanwhile you get CONFLICT with the current note: redo your change on it.",
+    "To replace the description or the task list, pass expectedUpdatedAt from get_note; if the note changed meanwhile you get CONFLICT: read it again with get_note and redo your change on what you read.",
     "Title, type, category and priority change at once. Code links cannot be edited. Archived notes are read-only (NOTE_ARCHIVED).",
     "Use set_note_status to change the status and set_task_completed to tick one task.",
     TASKS_RULE,
@@ -113,8 +112,6 @@ export const updateNote = defineTool({
   run: (args, { notes, query }) => {
     const { id, expectedUpdatedAt, ...patch } = args;
     const { note, changes } = notes.updateNote(id, patch, { expectedUpdatedAt });
-    const fields = changes.map((change: { field: NoteField }) => change.field);
-    const summary = fields.length ? `Updated note "${note.title}": ${fields.join(", ")}.` : `Note "${note.title}" already had these values; nothing was written.`;
-    return { summary, data: { note: query.noteDetailOf(note), changes } };
+    return { note: query.noteDetailOf(note), changes };
   },
 });

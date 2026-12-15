@@ -15,7 +15,7 @@ import {
   MindStreamTypeDef,
   MindStreamWorkPauseNote,
 } from "./models";
-import { IStorage, StorageError, blockedSaveAgentMessage, blockedSaveMessage, isDataFilePath } from "./storage";
+import { IStorage, StorageError, blockedSaveAgentRefusal, blockedSaveMessage, isDataFilePath } from "./storage";
 import { ArchivedNoteError, ItemsStore, UpdateItemInput } from "./itemsStore";
 import { TypesRegistry } from "./typesRegistry";
 import { CategoriesRegistry } from "./categoriesRegistry";
@@ -24,7 +24,7 @@ import { LinkFiles, LinkTracker } from "./linkTracker";
 import { DEFAULT_PRIORITY, PRIORITIES, isPriority } from "./priority";
 import { MAX_WORK_PAUSE_TEXT } from "./workPause";
 import { buildLinkAt, isSafeRelativePath, sanitizeLink } from "./linkResolver";
-import { DomainError, WORK_PAUSED_MESSAGE, noteNotFound, refusal } from "./domainError";
+import { DomainError, noteNotFound, quoted, workPaused } from "./domainError";
 import { FIELD_LABEL, NOTE_FIELDS, NoteField, changedSince, cleanDescription, cleanIcon, cleanLabel, cleanStatus, cleanTasks, cleanTitle, invalid, storedValue } from "./noteInput";
 
 /** Raw input from any caller: every value is checked by the service. */
@@ -160,11 +160,11 @@ export class NotesService {
       this.emit();
     }
     if (!allowWhilePaused && workPause.isPaused()) {
-      throw new DomainError("WORK_PAUSED", WORK_PAUSED_MESSAGE);
+      throw workPaused();
     }
     const problem = storage.getProblem();
     if (problem) {
-      throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(problem), blockedSaveAgentMessage(problem));
+      throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(problem), blockedSaveAgentRefusal(problem));
     }
   }
 
@@ -201,7 +201,7 @@ export class NotesService {
   private requireType(id: unknown): MindStreamTypeDef {
     const type = typeof id === "string" ? this.deps.types.get(id) : undefined;
     if (!type) {
-      throw new DomainError("NOT_FOUND", refusal(`the note's type no longer exists (id "${String(id)}")`, "Pick an existing type, or add one from Manage Types."));
+      throw new DomainError("NOT_FOUND", `the note's type no longer exists (id ${quoted(id)})`, "Pick an existing type, or add one from Manage Types.");
     }
     return type;
   }
@@ -209,7 +209,7 @@ export class NotesService {
   private requireCategory(id: unknown): MindStreamCategoryDef {
     const category = typeof id === "string" ? this.deps.categories.get(id) : undefined;
     if (!category) {
-      throw new DomainError("NOT_FOUND", refusal(`the category no longer exists (id "${String(id)}")`, "Pick an existing category."));
+      throw new DomainError("NOT_FOUND", `the category no longer exists (id ${quoted(id)})`, "Pick an existing category.");
     }
     return category;
   }
@@ -228,7 +228,7 @@ export class NotesService {
       throw invalid('priority is turned off in this project (the setting mindstream.priority.style is "off")', "Leave the priority out, or turn priority on in the settings.");
     }
     if (!isPriority(raw)) {
-      throw invalid(`"${String(raw)}" is not a priority`, `Use one of: ${PRIORITIES.join(", ")}.`);
+      throw invalid(`${quoted(raw)} is not a priority`, `Use one of: ${PRIORITIES.join(", ")}.`);
     }
     return raw;
   }
@@ -251,14 +251,14 @@ export class NotesService {
    * workspace, a missing file, or lines the file does not have.
    */
   async linkFor(location: CodeLocation): Promise<MindStreamLink> {
-    const linkInvalid = (reason: string, fix: string) => new DomainError("LINK_INVALID", refusal(reason, fix));
+    const linkInvalid = (reason: string, fix: string) => new DomainError("LINK_INVALID", reason, fix);
     if (typeof location !== "object" || location === null || Array.isArray(location)) {
       throw linkInvalid("the code location is not an object", "Send the location as { filePath, lineStart, lineEnd }.");
     }
     const { filePath, lineStart } = location;
     const lineEnd = location.lineEnd ?? lineStart;
     if (!isSafeRelativePath(filePath)) {
-      throw linkInvalid(`"${String(filePath)}" is not a path inside the project`, "Use a path relative to the project folder with / separators, such as src/app.ts.");
+      throw linkInvalid(`${quoted(filePath)} is not a path inside the project`, "Use a path relative to the project folder with / separators, such as src/app.ts.");
     }
     if (isDataFilePath(filePath)) {
       throw linkInvalid("MindStream's own storage cannot be linked to a note", "Link a source file of the project instead.");
@@ -268,10 +268,10 @@ export class NotesService {
     }
     const lines = await this.deps.files.readLines(filePath);
     if (!lines) {
-      throw linkInvalid(`"${filePath}" does not exist`, "Check the path, relative to the project folder.");
+      throw linkInvalid(`${quoted(filePath)} does not exist`, "Check the path, relative to the project folder.");
     }
     if ((lineEnd as number) > lines.length) {
-      throw linkInvalid(`"${filePath}" has ${lines.length} lines, so line ${String(lineEnd)} does not exist`, "Use lines that exist in the file.");
+      throw linkInvalid(`${quoted(filePath)} has ${lines.length} lines, so line ${String(lineEnd)} does not exist`, "Use lines that exist in the file.");
     }
     return buildLinkAt(filePath, lines, lineStart as number, lineEnd as number) as MindStreamLink;
   }
@@ -291,7 +291,7 @@ export class NotesService {
     if (link !== undefined) {
       cleanLink = sanitizeLink(link);
       if (!cleanLink) {
-        throw new DomainError("LINK_INVALID", refusal("the code link is not valid", "Create the link again from the file."));
+        throw new DomainError("LINK_INVALID", "the code link is not valid", "Create the link again from the file.");
       }
     }
     const note = items.create({ title, description, typeId, categoryId: category?.id ?? GENERAL_CATEGORY_ID, status, priority, tasks, link: cleanLink });
@@ -374,19 +374,18 @@ export class NotesService {
     if (guard.expectedUpdatedAt !== undefined && guard.expectedUpdatedAt !== note.updatedAt) {
       throw new DomainError(
         "CONFLICT",
-        refusal(`the note "${note.title}" changed after it was read (it was updated at ${note.updatedAt})`, "Read the note again and redo the change on its current content."),
-        note
+        `the note "${note.title}" changed after it was read (it was updated at ${note.updatedAt})`,
+        "Read the note again and redo the change on its current content.",
+        { fields: { id: note.id } }
       );
     }
     const changed = guard.base ? changedSince(note, guard.base) : [];
     if (changed.length) {
       throw new DomainError(
         "CONFLICT",
-        refusal(
-          `this note was changed elsewhere after you opened it (${changed.map((f) => FIELD_LABEL[f]).join(", ")})`,
-          "Your text is still in the form: copy what you need, then cancel and open the note again."
-        ),
-        note
+        `this note was changed elsewhere after you opened it (${changed.map((f) => FIELD_LABEL[f]).join(", ")})`,
+        "Your text is still in the form: copy what you need, then cancel and open the note again.",
+        { fields: { id: note.id } }
       );
     }
   }
@@ -444,8 +443,9 @@ export class NotesService {
     if (!task || task.title !== title) {
       throw new DomainError(
         "CONFLICT",
-        refusal(`the task list of "${note.title}" changed: task ${position + 1} is not "${title}" any more`, "Read the note again and use its current task list."),
-        note
+        `the task list of "${note.title}" changed: task ${position + 1} is not ${quoted(title)} any more`,
+        "Read the note again and use its current task list.",
+        { fields: { id: note.id } }
       );
     }
     const previous = task.completed;
@@ -470,7 +470,9 @@ export class NotesService {
     const key = label.toLocaleLowerCase();
     const existing = entries.find((e) => e.id !== exceptId && e.label.trim().toLocaleLowerCase() === key);
     if (existing) {
-      throw new DomainError("DUPLICATE", refusal(`a ${what} named "${existing.label}" already exists`, `Use the existing ${what}, or pick another name.`), existing);
+      throw new DomainError("DUPLICATE", `a ${what} named "${existing.label}" already exists`, `Use the existing ${what}, or pick another name.`, {
+        fields: { id: existing.id, label: existing.label },
+      });
     }
   }
 
@@ -572,7 +574,7 @@ export class NotesService {
     const type = this.requireType(id);
     const problem = this.typeDeletionProblem(type.id);
     if (problem) {
-      throw new DomainError("INVALID_INPUT", `Not deleted: ${problem} Nothing was changed.`);
+      throw new DomainError("INVALID_INPUT", "the type cannot be deleted", problem, { message: `Not deleted: ${problem} Nothing was changed.` });
     }
     this.deps.types.remove(type.id);
     this.emit();
@@ -616,11 +618,8 @@ export class NotesService {
     if (options.base !== undefined && lf(options.base) !== lf(current.text)) {
       throw new DomainError(
         "CONFLICT",
-        refusal(
-          "the Work Pause note was changed elsewhere after you started editing it",
-          "Your text is still in the editor: copy what you need, then cancel and edit the note again."
-        ),
-        current
+        "the Work Pause note was changed elsewhere after you started editing it",
+        "Your text is still in the editor: copy what you need, then cancel and edit the note again."
       );
     }
     const pause = options.pause === true;
@@ -646,11 +645,7 @@ export class NotesService {
       throw invalid("there is no Work Pause note to delete", "Refresh the panel.");
     }
     if (lf(base) !== lf(current.text)) {
-      throw new DomainError(
-        "CONFLICT",
-        refusal("the Work Pause note was changed elsewhere after it was shown", "Read the note as it is now, then delete it again if you still want to."),
-        current
-      );
+      throw new DomainError("CONFLICT", "the Work Pause note was changed elsewhere after it was shown", "Read the note as it is now, then delete it again if you still want to.");
     }
   }
 

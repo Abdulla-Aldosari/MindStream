@@ -286,12 +286,12 @@ describe("NotesService concurrency", () => {
     unchanged();
   });
 
-  it("refuses a rewrite based on an older read (CONFLICT) and returns the note as it is now", () => {
+  it("refuses a rewrite based on an older read (CONFLICT) with the note id only, never the note", () => {
     const { notes, id, readAt, snapshot } = readThenChangedElsewhere();
     const unchanged = snapshot();
     assert.throws(
       () => notes.updateNote(id, { description: "Line 40. Fixed." }, { expectedUpdatedAt: readAt }),
-      (err: unknown) => err instanceof DomainError && err.code === "CONFLICT" && (err.current as { description?: string }).description === "Line 40, also line 52"
+      (err: unknown) => err instanceof DomainError && err.code === "CONFLICT" && JSON.stringify(err.fields) === JSON.stringify({ id })
     );
     unchanged();
   });
@@ -386,14 +386,14 @@ describe("NotesService code links", () => {
 });
 
 describe("NotesService categories and types", () => {
-  it("adds trimmed names and refuses a name already in use (DUPLICATE), returning the existing entry", () => {
+  it("adds trimmed names and refuses a name already in use (DUPLICATE), naming the existing entry", () => {
     const { notes, snapshot } = setup();
     const cat = notes.addCategory("  Before   Release ");
     assert.strictEqual(cat.label, "Before Release");
     const unchanged = snapshot();
     assert.throws(
       () => notes.addCategory("before release"),
-      (err: unknown) => err instanceof DomainError && err.code === "DUPLICATE" && (err.current as { id: string }).id === cat.id
+      (err: unknown) => err instanceof DomainError && err.code === "DUPLICATE" && err.fields?.id === cat.id && err.fields?.label === "Before Release"
     );
     assert.throws(() => notes.addType("issue"), code("DUPLICATE"));
     assert.throws(() => notes.addCategory(""), code("INVALID_INPUT"));

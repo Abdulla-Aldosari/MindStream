@@ -7,6 +7,7 @@
 
 import * as http from "http";
 import { AddressInfo } from "net";
+import { quoted } from "../domainError";
 import { invalid } from "../noteInput";
 import { ToolContext, ToolResult } from "./mcpTypes";
 import { checkRequest, describeCaller } from "./httpGuard";
@@ -102,11 +103,11 @@ export class InnerServer {
       }
       const tool = findTool(call.name);
       if (!tool) {
-        throw invalid(`"${call.name}" is not a MindStream tool`, "List the tools and use one of them.");
+        throw invalid(`${quoted(call.name)} is not a MindStream tool`, "List the tools and use one of them.");
       }
       return await tool.handler(call.args, ctx);
     } catch (err) {
-      return toToolError(err, ctx.query);
+      return toToolError(err);
     }
   }
 }

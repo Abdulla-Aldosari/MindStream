@@ -6,8 +6,9 @@
  *-------------------------------------------------*/
 
 import * as http from "http";
+import { ERROR_CODES } from "../domainError";
 import { invalid } from "../noteInput";
-import { ToolFailure } from "./mcpTypes";
+import { ROUTER_ERROR_CODES, ToolFailure, ToolResult } from "./mcpTypes";
 
 /** Largest `/call` body the inner server reads. It is not behind the SDK, so it bounds the body itself. */
 export const MAX_INNER_BODY_BYTES = 1024 * 1024;
@@ -64,11 +65,38 @@ export function parseCall(text: string): InnerCall {
   return { protocol: call.protocol as number, name: call.name, args: call.args };
 }
 
-/** The refusal for a window of another MindStream version. It is answered before anything runs, so nothing was changed. */
+/**
+ * The refusal for a window of another MindStream version, given by the router
+ * before it forwards and by the inner server before it looks up the tool: nothing ran.
+ */
 export function versionMismatch(): ToolFailure {
   return {
     ok: false,
-    code: "WORKSPACE_NOT_RESPONDING",
-    message: "Not run: the VS Code window of this folder runs another version of MindStream. Nothing was changed. Reload the VS Code windows of MindStream.",
+    code: "WORKSPACE_VERSION_MISMATCH",
+    message: "The VS Code window of this folder runs another version of MindStream, so the call was not run.",
+    fix: "Ask the user to reload the VS Code windows of MindStream, then make the call again.",
   };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const KNOWN_CODES: readonly string[] = [...ERROR_CODES, ...ROUTER_ERROR_CODES];
+
+/**
+ * True when a forwarded answer is a result the router may pass on: a boolean
+ * `ok`; a success with its data as an object; a refusal with a known code, a
+ * text message and fix, and fields (when present) of plain values. Anything
+ * else is no usable answer, never a refusal.
+ */
+export function isToolResult(value: unknown): value is ToolResult {
+  if (!isPlainObject(value) || typeof value.ok !== "boolean") {
+    return false;
+  }
+  if (value.ok) {
+    return isPlainObject(value.data);
+  }
+  const fieldsOk = value.fields === undefined || (isPlainObject(value.fields) && Object.values(value.fields).every((v) => ["string", "number", "boolean"].includes(typeof v)));
+  return typeof value.code === "string" && KNOWN_CODES.includes(value.code) && typeof value.message === "string" && typeof value.fix === "string" && fieldsOk;
 }

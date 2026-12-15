@@ -73,11 +73,20 @@ describe("inner server", () => {
       assert.strictEqual(answer.status, 200, body);
       codes.push(code(answer.text));
     }
-    assert.deepStrictEqual(codes, ["INVALID_INPUT", "INVALID_INPUT", "INVALID_INPUT", "INVALID_INPUT", "WORKSPACE_NOT_RESPONDING"]);
+    assert.deepStrictEqual(codes, ["INVALID_INPUT", "INVALID_INPUT", "INVALID_INPUT", "INVALID_INPUT", "WORKSPACE_VERSION_MISMATCH"]);
   });
 
-  it("runs nothing for another protocol version", async () => {
-    await postCall(win.port, JSON.stringify({ protocol: 999, name: "add_note", args: { title: "Skew" } }), auth());
+  it("the inner server answers WORKSPACE_VERSION_MISMATCH for another protocol version, before it looks up the tool, and runs nothing", async () => {
+    for (const name of ["add_note", "not_a_tool"]) {
+      const answer = await postCall(win.port, JSON.stringify({ protocol: 999, name, args: { title: "Skew" } }), auth());
+      const result = JSON.parse(answer.text) as ToolResult;
+      assert.deepStrictEqual(result, {
+        ok: false,
+        code: "WORKSPACE_VERSION_MISMATCH",
+        message: "The VS Code window of this folder runs another version of MindStream, so the call was not run.",
+        fix: "Ask the user to reload the VS Code windows of MindStream, then make the call again.",
+      });
+    }
     assert.strictEqual(win.storage.getData().items.length, 0);
   });
 

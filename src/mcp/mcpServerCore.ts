@@ -22,30 +22,34 @@ export interface McpServerInfo {
   version: string;
 }
 
-/** Between the sentence and the JSON of a result's text. */
-export const RESULT_JSON_SEPARATOR = "\n\n";
+/** Names of the envelope: a tool's data never uses them. */
+const ENVELOPE_NAMES = ["ok", "code", "fix"];
+
+/** Throws (a bug, never a refusal) when tool data or refusal fields would hide an envelope name. */
+function assertNoEnvelopeName(values: Record<string, unknown>, reserved: readonly string[]): void {
+  const clash = reserved.find((name) => Object.prototype.hasOwnProperty.call(values, name));
+  if (clash !== undefined) {
+    throw new Error(`A tool result uses the envelope name "${clash}".`);
+  }
+}
 
 /**
- * The MCP result of a tool result: one text block, the sentence (the summary,
- * or the refusal message) then the data as JSON, and a refusal flagged as an
- * error with `{ code, message, current? }` as its JSON. There is no
- * `structuredContent` on purpose: clients differ in what they give the model
- * (some only `structuredContent`, so the sentence is lost; some both, so the
- * data arrives twice), while every client gives it the text.
+ * The MCP result of a tool result: one text block whose text is exactly one
+ * JSON object. A success is `{"ok":true, ...data}`; a refusal is
+ * `{"ok":false,"code","message","fix", ...fields}` with `isError: true`.
+ * There is no `structuredContent` on purpose: clients differ in what they give
+ * the model (some only `structuredContent`, some both, so the data arrives
+ * twice), while every client gives it the text.
  */
 export function toCallToolResult(result: ToolResult): CallToolResult {
   if (result.ok) {
-    return { content: [{ type: "text", text: withJson(result.summary, result.data) }] };
+    assertNoEnvelopeName(result.data, ENVELOPE_NAMES);
+    return { content: [{ type: "text", text: JSON.stringify({ ok: true, ...result.data }) }] };
   }
-  const refusal: Record<string, unknown> = { code: result.code, message: result.message };
-  if (result.current !== undefined) {
-    refusal.current = result.current;
-  }
-  return { isError: true, content: [{ type: "text", text: withJson(result.message, refusal) }] };
-}
-
-function withJson(sentence: string, data: unknown): string {
-  return `${sentence}${RESULT_JSON_SEPARATOR}${JSON.stringify(data)}`;
+  const fields = result.fields ?? {};
+  assertNoEnvelopeName(fields, [...ENVELOPE_NAMES, "message"]);
+  const text = JSON.stringify({ ok: false, code: result.code, message: result.message, fix: result.fix, ...fields });
+  return { isError: true, content: [{ type: "text", text }] };
 }
 
 /** A fresh MCP server (one per request: serving is stateless) with every tool wired to `dispatch`. */

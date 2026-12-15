@@ -16,8 +16,7 @@ import { NotesService } from "../src/notesService";
 import { NotesQuery } from "../src/mcp/notesQuery";
 import { AGENT_RULES_VERSION } from "../src/mcp/agentRules";
 import { MCP_TOOLS, findTool } from "../src/mcp/tools";
-import { tasksLine } from "../src/mcp/readTools";
-import { STATUS_RULE } from "../src/mcp/toolKit";
+import { MAX_UNKNOWN_NAMES, STATUS_RULE } from "../src/mcp/toolKit";
 import { ToolResult } from "../src/mcp/mcpTypes";
 import { BLOCKED, FakeFiles, FakeView, InMemoryStorage } from "./helpers";
 
@@ -174,12 +173,6 @@ describe("MCP tool definitions", () => {
     }
   });
 
-  it("summarizes a note's tasks, and points at the description when there are none", () => {
-    assert.strictEqual(tasksLine([{ completed: true }, { completed: false }], "x"), "Tasks: 1 of 2 completed.");
-    assert.ok(tasksLine([], "Phase 1").includes("any plan or steps are in the description (7 characters)"));
-    assert.strictEqual(tasksLine([], ""), "No tasks and no description.");
-  });
-
   it("tells the agent not to retry WORK_PAUSED on every write tool", () => {
     for (const tool of MCP_TOOLS.filter((t) => !t.annotations.readOnlyHint && !VIEW_TOOLS.includes(t.name))) {
       assert.ok(tool.description.includes("WORK_PAUSED"), tool.name);
@@ -224,14 +217,14 @@ describe("MCP tool definitions", () => {
 });
 
 describe("MCP read tools", () => {
-  it("project_summary reports the counts and a one-sentence summary", async () => {
+  it("project_summary reports the counts as data, with no sentence", async () => {
     const { call, items, typeId } = setup();
     items.create({ typeId, title: "A" });
     items.create({ typeId, title: "B", status: "completed" });
     const result = await call("project_summary", {});
     assert.deepStrictEqual(at(result, "statusCounts"), { pending: 1, "in-progress": 0, completed: 1, canceled: 0 });
-    assert.ok(ok(result).summary.includes("1 pending"));
-    assert.ok(ok(result).summary.includes("1 completed"));
+    assert.strictEqual(at(result, "archivedCount"), 0);
+    assert.strictEqual("summary" in ok(result), false);
     // The rules version reaches the agent as data too, for clients that ignore the server instructions.
     assert.strictEqual(at(result, "agentRulesVersion"), AGENT_RULES_VERSION);
   });
@@ -272,7 +265,7 @@ describe("MCP read tools", () => {
     workPause.save("Stopped at the router", true);
     const result = await call("get_work_pause_note", {});
     assert.strictEqual(at(result, "paused"), true);
-    assert.ok(ok(result).summary.includes("paused"));
+    assert.strictEqual(at(result, "text"), "Stopped at the router");
   });
 
   it("every read tool still answers while work is paused and while saving is off", async () => {
@@ -304,11 +297,11 @@ describe("MCP read tools", () => {
 });
 
 describe("MCP write tools succeed", () => {
-  it("add_note creates a note with defaults, tasks, and a summary naming its id", async () => {
+  it("add_note creates a note with defaults and tasks, and returns it with its id", async () => {
     const { call, storage } = setup();
     const result = await call("add_note", { title: "Fix save", description: "Body", priority: "high", tasks: [{ title: "T", completed: false }] });
     const id = at(result, "note.id") as string;
-    assert.ok(ok(result).summary.includes(id));
+    assert.strictEqual(storage.getData().items[0].id, id);
     assert.strictEqual(at(result, "note.status"), "pending");
     assert.strictEqual(at(result, "note.category.label"), "General");
     assert.strictEqual(storage.getData().items.length, 1);
@@ -321,7 +314,6 @@ describe("MCP write tools succeed", () => {
     const result = await call("add_note", { title: "Look here", codeLocation: { filePath: "src/a.ts", lineStart: 2, lineEnd: 3 } });
     assert.deepStrictEqual(at(result, "note.link"), { filePath: "src/a.ts", lineStart: 2, lineEnd: 3, state: "ok" });
     assert.deepStrictEqual(items.get(at(result, "note.id") as string)!.link!.anchor!.text, ["two", "three"]);
-    assert.ok(ok(result).summary.includes("src/a.ts:2"));
   });
 
   it("update_note appends to the description without a base, and reports the changed fields", async () => {
@@ -333,7 +325,6 @@ describe("MCP write tools succeed", () => {
     assert.deepStrictEqual((at(result, "changes") as { field: string }[]).map((c) => c.field).sort(), ["description", "title"]);
     const same = await call("update_note", { id, title: "N2" });
     assert.deepStrictEqual(at(same, "changes"), []);
-    assert.ok(ok(same).summary.includes("nothing was written"));
   });
 
   it("update_note replaces the description and the tasks only with the version it read", async () => {
@@ -351,8 +342,7 @@ describe("MCP write tools succeed", () => {
     const result = await call("set_note_status", { id, status: "in-progress" });
     assert.strictEqual(at(result, "previous"), "pending");
     assert.strictEqual(at(result, "note.status"), "in-progress");
-    assert.ok(ok(result).summary.includes("pending -> in-progress"));
-    assert.ok(ok(await call("set_note_status", { id, status: "in-progress" })).summary.includes("already"));
+    assert.strictEqual(at(await call("set_note_status", { id, status: "in-progress" }), "previous"), "in-progress");
   });
 
   it("set_task_completed ticks one task by its 0-based index", async () => {
@@ -395,6 +385,62 @@ describe("MCP write tools succeed", () => {
   });
 });
 
+describe("MCP refusals: reason and fix apart, bounded", () => {
+  it(`names at most ${MAX_UNKNOWN_NAMES} unknown arguments, each cut at 40 units with the cut marked, and lists the allowed names`, async () => {
+    const { call, snapshot } = setup();
+    const unchanged = snapshot();
+    const long = "z".repeat(300);
+    const failure = refused(await call("add_note", { title: "N", [long]: 1, b2: 1, c3: 1, d4: 1, e5: 1 }), "INVALID_INPUT");
+    assert.ok(failure.message.includes(`"${"z".repeat(40)}…"`), failure.message);
+    assert.ok(!failure.message.includes("z".repeat(41)), failure.message);
+    assert.ok(failure.message.includes('"b2", "c3" and 2 more'), failure.message);
+    assert.ok(!failure.message.includes("d4") && !failure.message.includes("e5"), failure.message);
+    assert.ok(failure.fix.startsWith("Use only: workspace, title,"), failure.fix);
+    unchanged();
+  });
+
+  it("never cuts inside a surrogate pair", async () => {
+    const { call } = setup();
+    const name = `${"a".repeat(39)}😀tail`;
+    const failure = refused(await call("get_note", { id: "x", [name]: 1 }), "INVALID_INPUT");
+    assert.ok(failure.message.includes(`"${"a".repeat(39)}…"`), failure.message);
+  });
+
+  it("bounds every echoed caller value: an id, a status, a priority, a path", async () => {
+    const { call, files, items, typeId } = setup();
+    files.files.set("src/a.ts", ["one"]);
+    const id = items.create({ typeId, title: "N" }).id;
+    const huge = "q".repeat(10_000);
+    for (const [name, args, code] of [
+      ["get_note", { id: huge }, "NOT_FOUND"],
+      ["set_note_status", { id, status: huge }, "INVALID_INPUT"],
+      ["update_note", { id, priority: huge }, "INVALID_INPUT"],
+      ["add_note", { title: "N", codeLocation: { filePath: `src/${huge}.ts`, lineStart: 1 } }, "LINK_INVALID"],
+      ["update_note", { id, typeId: huge }, "NOT_FOUND"],
+    ] as const) {
+      const failure = refused(await call(name, args), code);
+      assert.ok(JSON.stringify(failure).length < 400, `${name}: ${failure.message}`);
+    }
+  });
+
+  it("gives the reason as a sentence without the sidebar's frame, and the fixed step of its code", async () => {
+    const { call, items, typeId, workPause } = setup();
+    const id = items.create({ typeId, title: "N" }).id;
+    await call("set_note_archived", { id, archived: true });
+    const archived = refused(await call("set_note_status", { id, status: "completed" }), "NOTE_ARCHIVED");
+    assert.strictEqual(archived.message, 'The note "N" is archived, and archived notes are read-only.');
+    assert.strictEqual(archived.fix, "Tell the user; unarchive with set_note_archived only if they ask.");
+    const missing = refused(await call("get_note", { id: "gone" }), "NOT_FOUND");
+    assert.strictEqual(missing.fix, "Get current ids from list_notes or list_types_and_categories.");
+    const bad = refused(await call("set_note_status", { id: "gone2", status: "x" }), "NOT_FOUND");
+    assert.ok(!/not saved|nothing was changed/i.test(bad.message), bad.message);
+    workPause.save("Away", true);
+    const paused = refused(await call("add_note", { title: "N" }), "WORK_PAUSED");
+    assert.strictEqual(paused.fix, "Tell the user; do not retry, and do not ask them to resume.");
+    assert.strictEqual(paused.fields, undefined);
+  });
+});
+
 describe("MCP view tools", () => {
   it("focus_category shows the category through the view and changes no data", async () => {
     const { call, categories, view, snapshot } = setup();
@@ -403,7 +449,7 @@ describe("MCP view tools", () => {
     const result = await call("focus_category", { categoryId: category.id });
     assert.strictEqual(at(result, "shown"), true);
     assert.deepStrictEqual(view.requests, [{ categoryId: category.id }]);
-    assert.ok(ok(result).summary.includes('"Plan"'));
+    assert.deepStrictEqual(Object.keys(ok(result).data).sort(), ["message", "shown"]);
     unchanged();
   });
 
@@ -425,7 +471,7 @@ describe("MCP view tools", () => {
     assert.strictEqual(ok(result).ok, true);
     assert.strictEqual(at(result, "shown"), false);
     assert.strictEqual(at(result, "reason"), "busy");
-    assert.ok(ok(result).summary.startsWith("Not shown:"));
+    assert.strictEqual(at(result, "message"), "The user has a note form open.");
   });
 
   it("focus_category never fails because the view threw", async () => {
@@ -451,12 +497,11 @@ describe("MCP view tools", () => {
     assert.deepStrictEqual(view.requests, [{ categoryId: category.id, noteId: id }]);
   });
 
-  it("add_note returns the same kind of result with revealInSidebar as without it: no extra field, no extra sentence, whatever the view answers", async () => {
+  it("add_note returns the same kind of result with revealInSidebar as without it: no extra field, whatever the view answers", async () => {
     const { call, view } = setup();
     const shape = (result: ToolResult) => ({
       keys: Object.keys(ok(result).data as object),
       noteKeys: Object.keys(at(result, "note") as object),
-      summary: ok(result).summary.replace(/"[^"]*" \(id [^)]*\)/, "X"),
     });
     const plain = shape(await call("add_note", { title: "Plain" }));
     const outcomes = [
@@ -517,7 +562,7 @@ describe("MCP view tools", () => {
 });
 
 describe("MCP write tools refuse and change nothing", () => {
-  it("refuses every write while work is paused (WORK_PAUSED), naming the only way out", async () => {
+  it("refuses every write while work is paused (WORK_PAUSED): tell the user, do not retry, do not ask them to resume", async () => {
     const { call, items, workPause, typeId, snapshot } = setup();
     const note = items.create({ typeId, title: "A", tasks: [{ title: "T", completed: false }] });
     workPause.save("Away", true);
@@ -533,8 +578,8 @@ describe("MCP write tools refuse and change nothing", () => {
     ];
     for (const [name, args] of writes) {
       const failure = refused(await call(name, args), "WORK_PAUSED");
-      assert.ok(failure.message.includes("✓ Work paused - click to resume"), name);
-      assert.ok(failure.message.includes("Nothing was changed."), name);
+      assert.strictEqual(failure.message, "Work is paused in MindStream, and nothing can be changed while it is paused.", name);
+      assert.strictEqual(failure.fix, "Tell the user; do not retry, and do not ask them to resume.", name);
     }
     unchanged();
   });
@@ -598,12 +643,13 @@ describe("MCP write tools refuse and change nothing", () => {
     unchanged();
   });
 
-  it("refuses a duplicate type or category (DUPLICATE) and returns the existing one", async () => {
+  it("refuses a duplicate type or category (DUPLICATE) with the existing entry's id and label as fields", async () => {
     const { call, categories, snapshot } = setup();
     const existing = categories.add("Verify");
     const unchanged = snapshot();
     const failure = refused(await call("add_category", { label: "verify" }), "DUPLICATE");
-    assert.deepStrictEqual(failure.current, { id: existing.id, label: "Verify" });
+    assert.deepStrictEqual(failure.fields, { id: existing.id, label: "Verify" });
+    assert.strictEqual(failure.fix, "Use the existing entry, or pick another name.");
     refused(await call("add_type", { label: "GENERAL" }), "DUPLICATE");
     unchanged();
   });
@@ -629,7 +675,7 @@ describe("MCP write tools refuse and change nothing", () => {
     unchanged();
   });
 
-  it("the 10:00 / 10:02 / 10:03 scenario: a stale rewrite is refused with the current note, a retry succeeds", async () => {
+  it("the 10:00 / 10:02 / 10:03 scenario: a stale rewrite is refused with the note id only, a re-read and retry succeed", async () => {
     const { call, items, typeId, storage } = setup();
     const note = items.create({ typeId, title: "N", description: "Original" });
     const read = await call("get_note", { id: note.id });
@@ -639,20 +685,25 @@ describe("MCP write tools refuse and change nothing", () => {
     storage.getData().items[0].updatedAt = "2026-11-22T10:02:00.000Z";
     // 10:03: the agent rewrites from its old copy.
     const stale = refused(await call("update_note", { id: note.id, description: "Agent rewrite", expectedUpdatedAt: readAt }), "CONFLICT");
-    assert.strictEqual((stale.current as { description: string }).description, "User wrote this");
-    assert.strictEqual((stale.current as { updatedAt: string }).updatedAt, "2026-11-22T10:02:00.000Z");
+    assert.deepStrictEqual(stale.fields, { id: note.id });
+    assert.strictEqual(stale.fix, "Read the note again, then redo your change on what you read.");
+    assert.ok(!JSON.stringify(stale).includes("User wrote this"), "the stored description is never sent in a refusal");
     assert.strictEqual(items.get(note.id)!.description, "User wrote this");
-    // The agent redoes its change on the current note, with the new version.
-    const retry = await call("update_note", { id: note.id, description: "User wrote this\n\nAgent addition", expectedUpdatedAt: "2026-11-22T10:02:00.000Z" });
+    // The agent reads the note again and redoes its change on it, with the new version.
+    const again = await call("get_note", { id: note.id });
+    assert.strictEqual(at(again, "note.description"), "User wrote this");
+    const retry = await call("update_note", { id: note.id, description: "User wrote this\n\nAgent addition", expectedUpdatedAt: at(again, "note.updatedAt") });
     assert.strictEqual(at(retry, "note.description"), "User wrote this\n\nAgent addition");
   });
 
-  it("a task list changed meanwhile is a CONFLICT with the current note", async () => {
+  it("a task list changed meanwhile is a CONFLICT with the note id, never the caller's title in full", async () => {
     const { call, items, typeId, snapshot } = setup();
     const id = items.create({ typeId, title: "N", tasks: [{ title: "A", completed: false }] }).id;
     const unchanged = snapshot();
     const failure = refused(await call("set_task_completed", { id, index: 0, title: "Renamed", completed: true }), "CONFLICT");
-    assert.strictEqual((failure.current as { id: string }).id, id);
+    assert.deepStrictEqual(failure.fields, { id });
+    const long = refused(await call("set_task_completed", { id, index: 0, title: "y".repeat(5000), completed: true }), "CONFLICT");
+    assert.ok(long.message.length < 200, long.message);
     unchanged();
   });
 });

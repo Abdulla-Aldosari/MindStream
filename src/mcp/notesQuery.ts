@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import { MINDSTREAM_STATUSES, MindStreamItem, MindStreamLink, MindStreamLinkState, MindStreamPriority, MindStreamStatus, MindStreamWorkPauseNote } from "../models";
-import { IStorage, blockedSaveAgentMessage, isDataFilePath } from "../storage";
+import { IStorage, agentRefusalText, blockedSaveAgentRefusal, isDataFilePath } from "../storage";
 import { ItemsStore } from "../itemsStore";
 import { TypesRegistry } from "../typesRegistry";
 import { CategoriesRegistry } from "../categoriesRegistry";
@@ -364,7 +364,7 @@ export class NotesQuery {
       linkStateCounts,
       priorityEnabled: priorityEnabled(),
       workPaused: workPause.isPaused(),
-      storageProblem: problem ? blockedSaveAgentMessage(problem) : null,
+      storageProblem: problem ? agentRefusalText(blockedSaveAgentRefusal(problem)) : null,
       errorCodes: [...ERROR_CODES],
       agentRulesVersion: AGENT_RULES_VERSION,
     };

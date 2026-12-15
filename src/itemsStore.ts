@@ -5,6 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
+import { refusal } from "./domainError";
 import { GENERAL_CATEGORY_ID, MINDSTREAM_STATUSES, MindStreamItem, MindStreamLink, MindStreamPriority, MindStreamStatus, MindStreamTask, isStatus } from "./models";
 import { IStorage } from "./storage";
 import { newId, nowIso } from "./util";
@@ -42,9 +43,14 @@ export interface UpdateItemInput {
  */
 export class ArchivedNoteError extends Error {
   readonly code = "NOTE_ARCHIVED";
+  /** Why it was refused, and the next step, kept apart for an automated caller. */
+  readonly reason: string;
+  readonly fix = "Unarchive it first, then try again.";
 
   constructor(title: string) {
-    super(`Not saved: the note "${title}" is archived, and archived notes are read-only. Nothing was changed. Unarchive it first, then try again.`);
+    const reason = `the note "${title}" is archived, and archived notes are read-only`;
+    super(refusal(reason, "Unarchive it first, then try again."));
+    this.reason = reason;
     this.name = "ArchivedNoteError";
   }
 }
