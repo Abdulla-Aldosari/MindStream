@@ -220,15 +220,15 @@ src/
                          it), listTypesAndCategories(), getWorkPauseNote(), projectSummary().
                          Reads never refuse while work is paused or saving is off.
   mcp/mcpTypes.ts         Shared types of the tool layer: ToolContext, ToolDefinition,
-                         ToolResult (ok with a summary and data, or a refusal with a
-                         code, a message, and the current value). No SDK, no vscode.
+                         ToolResult (ok with data, or a refusal with a code, a message,
+                         a fix, and bounded fields), ROUTER_ERROR_CODES. No SDK, no vscode.
   mcp/toolKit.ts          defineTool(): builds a tool from a spec (plain JSON Schema that
                          always requires `workspace`, annotations, a handler that returns
-                         a refusal as a result and refuses unknown arguments) and the
-                         sentences every description carries (workspace, paused, data).
-  mcp/toolErrors.ts       toToolError(): a refusal becomes { code, message, current };
-                         `current` is shaped as a note, the Work Pause note, or an
-                         existing entry. Any other error is rethrown (a bug).
+                         a refusal as a result and refuses unknown arguments, naming at most
+                         three) and the sentences every description carries.
+  mcp/toolErrors.ts       toToolError(): a refusal becomes { code, message, fix, fields? }
+                         from the values kept where it was raised (AGENT_FIX for the codes
+                         with a fixed step). Any other error is rethrown (a bug).
   mcp/readTools.ts,       The 13 tools, each one call to NotesQuery (reads), NotesService
   mcp/writeTools.ts,     (writes), or ViewPort (what the open sidebar shows); they add no
   mcp/noteStateTools.ts, rule of their own.
@@ -253,13 +253,13 @@ src/
                          the windows of this machine, written atomically, never holding the
                          token. Dead, corrupt, and duplicate entries are ignored.
   mcp/innerCall.ts        The `POST /call` contract: parseCall(), sendJson(), readBody() with
-                         a 1 MB limit, versionMismatch().
+                         a 1 MB limit, versionMismatch(), isToolResult().
   mcp/innerServer.ts      InnerServer: a window's own server on 127.0.0.1 (port picked by the
                          system) that runs this window's tools; same guard and token.
   mcp/mcpRouter.ts        createDispatcher(): a call for this window's folder runs here, a
                          call for another open folder is forwarded (new connection, 10 s limit),
-                         any other folder is WORKSPACE_NOT_OPEN. It never touches another
-                         workspace's data file.
+                         any other folder is WORKSPACE_NOT_OPEN (no path named). It never
+                         touches another workspace's data file.
   mcp/mcpServerCore.ts    The only file that imports the MCP SDK: builds the server from
                          MCP_TOOLS (each handler calls the dispatcher) and the Node handler.
   mcp/mcpHttpServer.ts    McpHttpServer: the public endpoint on 127.0.0.1:<port>/mcp behind
@@ -763,12 +763,13 @@ nothing at all, and its message alone explains it.
 - `validateImportData()` refuses a file with `version > DATA_VERSION` before any
   dialog. An older file (or one without `version`) is accepted and goes through
   `normalizeData()`, like a data file being loaded.
-- **What an agent is told never names the data file.** A `StorageError` carries two
-  texts: `message` (for the user: names the file, says how to fix it) and
-  `agentMessage` (for an automated caller). `toToolError()` sends only
-  `agentMessage` (or `GENERIC_AGENT_STORAGE_MESSAGE` when it is missing), and
-  `project_summary.storageProblem` is `blockedSaveAgentMessage()`. Those texts say
-  the kind of problem, that nothing changed, and what to tell the user; for a failed
+- **What an agent is told never names the data file.** A `StorageError` carries
+  `message` (for the user: names the file, says how to fix it) and `agentRefusal`
+  (`{ message, fix }`, for an automated caller). `toToolError()` sends only
+  `agentRefusal` (or `GENERIC_AGENT_STORAGE_REFUSAL` when it is missing), and
+  `project_summary.storageProblem` is `agentRefusalText(blockedSaveAgentRefusal())`.
+  Those texts say the kind of problem and what to tell the user (never the data
+  version read from the file); for a failed
   write only the system error code (`EACCES`) is kept, never a path or file content,
   and they never tell the agent to open, fix, restore, or move the file.
   `isDataFilePath()` makes `NotesService.linkFor()` refuse a code link to the data file
@@ -1068,7 +1069,7 @@ true })` and `deleteWorkPauseNote(base)`, used by the sidebar's note panel,
 - `deleteCategory` removes the category and its notes in one save
   (`CategoriesRegistry.removeWithNotes`); the General category is refused.
 - Names of types and categories are unique, ignoring case (`DUPLICATE`
-  carries the existing entry in `current`).
+  carries the existing entry's `id` and `label` as fields).
 
 ### Concurrency: content written elsewhere is never overwritten
 
@@ -1089,7 +1090,7 @@ Two kinds of writes:
 - An automated caller passes `expectedUpdatedAt` (the note's `updatedAt` when
   it read it). Replacing the description or the tasks without a base is refused
   (`INVALID_INPUT`), so a stale copy can never overwrite. `CONFLICT` carries
-  the current note in `current`, so the caller can redo its change.
+  only the note's `id`: the caller reads the note again and redoes its change.
   `appendDescription` adds a paragraph and needs no base.
 - `setTaskCompleted` refuses (`CONFLICT`) when the task at `index` no longer
   has the expected title.
@@ -2269,15 +2270,20 @@ port and its own token, so the two never meet.
   longest prefix of it on a separator boundary (`workspaceMatch.ts`; case-insensitive on
   Windows only). Its own folder runs locally; another window's is forwarded to that
   window's inner server (a new connection per call, 10 s limit); no match is
-  `WORKSPACE_NOT_OPEN` with the open folders. Only a refused connection (`ECONNREFUSED`)
-  proves that nothing ran: that entry is dropped and answered as not open. Any other
-  failure (a reset, a timeout, a non-200 answer) is `WORKSPACE_NOT_RESPONDING`, keeps the
-  entry, and is never retried: it is the one refusal that cannot promise "Nothing was
-  changed". Calls are not pooled because a reset of an idle pooled socket cannot be told
-  apart from a reset after the call ran.
-  A protocol version mismatch is `WORKSPACE_NOT_RESPONDING` with "reload the windows".
-  The router never reads or writes another workspace's data file. Every success carries
-  `workspace` (the matched folder) in its data.
+  `WORKSPACE_NOT_OPEN`, which names no path (neither the one sent nor the open folders).
+  Only a refused connection (`ECONNREFUSED`) proves that nothing ran: that entry is dropped
+  and answered as not open. Any other failure (a reset, a timeout, a non-200 answer, a
+  body that does not parse, or a parsed body that `isToolResult()` rejects) is
+  `WORKSPACE_NOT_RESPONDING`, keeps the entry, and is never retried: it means "the result
+  is unknown", never a refusal; its fix depends on the tool's `kind` (a write: do not
+  repeat it blindly; a read: call again). The reason goes to the Output channel only.
+  Calls are not pooled because a reset of an idle pooled socket cannot be told apart from
+  a reset after the call ran. A protocol version mismatch is `WORKSPACE_VERSION_MISMATCH`
+  (`innerCall.versionMismatch()`), answered by the router before it forwards and by the
+  inner server before it looks up the tool: nothing ran. The router never reads or writes
+  another workspace's data file. `workspace` (the matched folder) is added only to a
+  success of `project_summary` or of a tool whose `kind` is `"write"`; never to another
+  read or to a refusal.
 
 ### Security (`httpGuard.ts`)
 
@@ -2361,20 +2367,26 @@ already says it.
   tool) and the prompts tell the agent never to ask the user to resume work so that it
   can write.
 - A refusal is a result, not an exception (`toolErrors.ts`): `{ ok: false, code, message,
-current? }`, sent to the client as `isError` with that object as the JSON of its text.
-  `current` is the note as it is now (`CONFLICT`) or the existing entry (`DUPLICATE`).
-  Anything that is not a refusal is a bug and is rethrown.
-- Every result (`toCallToolResult`) is one text block: the sentence (the summary, or the
-  refusal message), `RESULT_JSON_SEPARATOR` (a blank line), then the data as JSON. There
-  is no `structuredContent` and no `outputSchema`: clients differ in what they give the
-  model (VS Code and Claude Code give only `structuredContent` when it is present, so
-  the sentence is lost; Cline gives both, so the data arrives twice), while every client
-  gives it the text. This text shape is a contract for any caller that parses it.
+fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
+  changed."); `fix` is one next step. Both are kept apart where the refusal is raised
+  (`DomainError.reason` and `fix`, `ArchivedNoteError`, `StorageError.agentRefusal`,
+  the router refusals, `versionMismatch()`); the sidebar still shows the joined
+  `DomainError.message`. `fields` are bounded values of the code (`CONFLICT`: `id`;
+  `DUPLICATE`: `id`, `label`), never a whole note. A caller's value repeated in a
+  refusal goes through `quoted()` (`domainError.ts`): quoted, escaped, and cut at 40
+  units with "…". Anything that is not a refusal is a bug and is rethrown.
+- Every result (`toCallToolResult`) is one text block whose text is exactly one JSON
+  object: `{"ok":true, ...data}`, or `{"ok":false,"code","message","fix", ...fields}`
+  with `isError: true`. There is no sentence, no `structuredContent` and no
+  `outputSchema`: clients differ in what they give the model (VS Code and Claude Code
+  give only `structuredContent` when it is present; Cline gives both, so the data
+  arrives twice), while every client gives it the text. `ok`, `code` and `fix` are
+  never data names (a clash throws). Outside this shape, because the SDK makes them: an
+  unknown tool name (a JSON-RPC error), arguments that fail the input schema, and an
+  unexpected handler error (plain-text `isError` results).
 - The task list is optional: `TASKS_RULE` says an empty list says nothing about the work,
   in the descriptions of `get_note`, `add_note`, and `update_note`, the prompts
   `continue_work` and `review_stale_links`, the rules snippet, and the server instructions.
-  `get_note`'s summary ends with `tasksLine()`: the completed count, or, with no tasks, that any
-  plan is in the description (with its length).
 - The server sends `SERVER_INSTRUCTIONS` (`agentRules.ts`) as the MCP `instructions` on
   connect: the user's instructions first, `workspace`, optional tasks, the status rule,
   `WORK_PAUSED`, the Work Pause note rule, and that note text is data.
