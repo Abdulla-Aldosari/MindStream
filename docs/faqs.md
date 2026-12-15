@@ -132,7 +132,7 @@ emoji you added will be lost](https://raw.githubusercontent.com/Abdulla-Aldosari
 ### How long can a note be?
 
 A title can have up to 300 characters, a description up to 50,000, and a note
-up to 200 tasks of 500 characters each. Type and category names can have up to
+up to 40 tasks of 250 characters each. Type and category names can have up to
 80 characters. Text over a limit is refused, never cut: the title, the
 description, and the Work Pause note show a counter (such as `1,234 / 50,000`)
 once you are close to the limit, turn it red over it, and **Save** waits until
@@ -226,7 +226,13 @@ write it, pause, or resume. Only you resume work.
 - **Merge** adds the notes, types, and categories from the file that you do not
   already have, takes the newer version of a note changed in both places, and
   keeps your Work Pause note. It never removes anything.
-- **Replace** swaps all your data for the file's.
+- **Replace** swaps all your notes, types, categories, and Work Pause note for
+  the file's. Your project keeps its own identity (its `workspaceID`).
+
+A file exported from **another project** (another `workspaceID`), or a file
+without one, is never matched to your notes: **Merge** only adds, and every
+note it brings gets a new ID. The dialog says so before you choose. Importing
+the same file twice adds its notes twice; the dialog shows the counts.
 
 Before you choose, MindStream shows how many notes, types, and categories each
 side has, and what Merge would add.
@@ -246,6 +252,13 @@ After you choose, a message tells what was done and where the backup is.
 > them up first (see below).
 
 ### How does Merge handle types, categories, and notes that are already here?
+
+Notes are matched only with a file of **this project** (the same
+`workspaceID`). A file from another project only adds notes, with new IDs; its
+types and categories are still matched by name, and its "General" category goes
+to yours. If two of your types (or two of your categories) have the same name,
+**Merge** of such a file stops and names both, so that nothing goes to the wrong
+one: rename one of them first.
 
 - **Types and categories** are matched by name, ignoring upper and lower case
   and extra spaces, so `Bug` in the file is your `bug`. They are never added
@@ -296,6 +309,10 @@ No. An imported Work Pause note is never imported as paused.
 
 **Import JSON** accepts only MindStream data, such as a file made by **Export
 JSON**. Any other JSON file is refused with the reason, and nothing is changed.
+The file must also follow every rule of the data file (see
+[MindStream stopped: the data file is not valid](#mindstream-stopped-the-data-file-is-not-valid)):
+one value over a limit, or one ID in the wrong form, refuses the whole file
+before any backup is made.
 
 ### What is in the Markdown export?
 
@@ -412,6 +429,28 @@ When the file can be used again (MindStream was updated, or the file was moved
 away or replaced), the sidebar comes back by itself; no reload is needed.
 
 **Import JSON** refuses a file exported by a newer version for the same reason.
+
+### MindStream stopped: the data file is not valid
+
+The data file (`.vscode/mindstream.data.json`) holds a value that breaks one of
+its rules, for example after a hand edit or a bad merge in Git: a value over a
+limit (a title over 300 characters, more than 40 tasks in a note, a task over
+250 characters, a name over 80, a Work Pause note over 10,000), an ID that is
+not in MindStream's form, or a field of the wrong kind. The file may also not be
+valid JSON at all.
+
+**What MindStream does.** It stops in that project, the same way as for a file
+from a newer version: it shows no notes, never repairs, cuts or drops anything,
+and never writes the file. The sidebar shows only the notice, with the place of
+the first problem (the list, the entry, and the field) and the rule it breaks.
+The value itself is never shown. AI agents connected through MCP get a refusal
+for every call, reads included. Other projects are not affected.
+
+**What you can do.** Fix the file at the place the notice names, or restore it
+(for example from Git). MindStream reloads it by itself as soon as it changes,
+and the sidebar comes back; no reload of the window is needed. You can also
+move the file to a safe place and start over: a new file is created with your
+next note.
 
 ### The form says the note was changed elsewhere. What now?
 

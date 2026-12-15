@@ -398,14 +398,19 @@ src/
   export.ts               Pure functions: buildMarkdownExport() (takes the notes to write
                          and writes their text as stored),
                          buildWeeklyReportText(), validateImportData() (checks a parsed
-                         file has types, categories and items lists with well-formed
-                         entries; one bad entry rejects the whole file).
+                         file has types, categories and items lists and passes the
+                         storage gate; one bad value rejects the whole file).
   exportSelection.ts      Pure ExportFilter (statuses, type ids, category ids, include
                          archived) and filterNotes(), used by the Markdown export.
-  importMerge.ts          Pure merge of an imported file: planMerge() (returns new data and
-                         a MergeSummary, changes neither input), labelKey(),
-                         sameNoteContent() (sameVisibleContent() with the link),
-                         isNewer(). See "Import JSON".
+  importMerge.ts          Pure merge of an imported file: planMerge() (same project;
+                         returns new data and a MergeSummary, changes neither input),
+                         planForeignMerge() (another project: adds only, new ids),
+                         findDuplicateLabels(), labelKey(), sameNoteContent()
+                         (sameVisibleContent() with the link), isNewer(). See "Import JSON".
+  dataValidator.ts        The storage gate (pure): findDataFault() (the first stored value
+                         over an official limit or in the wrong form, as where and rule,
+                         never the value), describeDataFault(), isWorkspaceIdFormat().
+                         Run on load, on import and on every save. See "Save guard".
   revision.ts             The note revision token rev (see "Revision token"):
                          isStoredRev(), loadedRev(), sameVisibleContent() (field by
                          field, the link optional), snapshotNotes(), assignRevs() (at
@@ -764,14 +769,43 @@ nothing at all, and its message alone explains it.
 - `parseDataText()`: no file, an empty file, or whitespace (a leading BOM is
   ignored) is a new project with default data. Invalid JSON or a value that is
   not an object (`null`, an array, a number) is a `StorageProblem` of kind
-  `invalid`, never a reason to start over.
+  `invalid`, never a reason to start over. For broken JSON the message gives
+  only the line and column (`jsonErrorPlace()`): the parser's own text is never
+  shown, because some of its messages quote the file.
 - `forDir()`'s `load()` returns `null` only for `ENOENT`; any other read error
   is thrown and becomes a problem of kind `unreadable`.
 - A file whose `version` is higher than `DATA_VERSION` is a problem of kind
   `newer` (`newerProblem()`, which keeps the file's version in `fileVersion`): it
   is not normalized, never read as data, and never overwritten. It also turns on
-  the data file lock (see "Data file lock" below). A note whose `status` is not a known status is an `invalid`
-  problem naming the note and the value (a value is never guessed).
+  the data file lock (see "Data file lock" below).
+- **The storage gate (`dataValidator.ts`, file `04` I9 and I6).** `findDataFault()`
+  is pure and returns the first stored value that breaks an official limit or
+  format, as `{ where, rule }` (the collection, the entry number and its ID
+  when that ID is valid, the field path; the length against the limit or the
+  expected form), never the value. It runs in three places: in
+  `parseDataText()` after the version check and before `normalizeData()`
+  (a fault is an `invalid` problem, which stops the workspace), in
+  `validateImportData()`, and on every candidate in `saveData()` after
+  `assignRevs()` and before the text is made (a fault refuses the save with
+  `WRITE_FAILED`, `candidateRefusedMessage()`, `CANDIDATE_REFUSED_AGENT_REFUSAL`,
+  memory restored, the workspace not stopped; `InMemoryStorage` does the same).
+  The rule: a stored value is valid when the input checks that write it would
+  accept it unchanged. Checked: `version`; `workspaceID` (8 alphabet
+  characters); every note, type and category `id` and every `typeId`,
+  `categoryId` and `defaultTypeId` (`idFault()`: alphabet, length, check
+  character; as written, no case folding), ids distinct per kind; note title
+  (one line, no outer spaces, not empty, 300); `status` (required, known);
+  `priority`, `archived`, `rev` (a safe integer of 1 or more), `description`
+  (text; its length is not checked until the 200,000 raise); the link
+  (`filePath`, lines, `state`, the anchor lines as link tracking stores them:
+  1 to 5 lines of at most 200 characters, no outer spaces); tasks (at most
+  `MAX_TASKS` 40, each title one line, not empty, at most `MAX_TASK_TITLE` 250,
+  `completed` a boolean); type and category labels (folded form, 80); the type
+  icon (60, codicon characters); the Work Pause note (text 10,000, `updatedAt`
+  empty or a date, `paused` a boolean and never true with an empty text). An
+  absent field keeps its default (`normalizeData()`); unknown keys (an
+  `images` list) are kept unread. So `normalizeData()` repairs nothing on data
+  that reached it: its cleaning only fills absent fields.
 - **Unknown fields survive a save.** `normalizeData()` copies every key of the
   file (top level, notes, types, categories) and overwrites only the known ones
   after cleaning; `workPauseNote` stays the last key. Tasks, links, and anchors
@@ -805,8 +839,8 @@ nothing at all, and its message alone explains it.
   whole save with `WRITE_FAILED` (`revOverflowMessage()`,
   `REV_OVERFLOW_AGENT_REFUSAL`), memory restored. `InMemoryStorage` (tests)
   counts the same way.
-- **Loading and outside changes.** `normalizeData()` keeps a valid `rev` and
-  gives 1 to a missing or unusable one. After an outside change of the file,
+- **Loading and outside changes.** `normalizeData()` keeps the `rev` and gives 1
+  to a missing one (a present invalid one never reaches it: the gate refuses the load). After an outside change of the file,
   `reloadIfExternal()` compares each note with the one in memory, field by
   field and with the link (`reconcileRevs()`): a note only in the file keeps
   its `rev`; with other content the file's `rev` is kept when it is higher,
@@ -814,9 +848,10 @@ nothing at all, and its message alone explains it.
   greater of the two is kept. `lastKnownText` stays the raw text; the
   reconciled data becomes `committedText`, so a failed save restores the
   reconciled values. A reload never saves; the next save writes them.
-- `validateImportData()` refuses a file with `version > DATA_VERSION` before any
-  dialog. An older file (or one without `version`) is accepted and goes through
-  `normalizeData()`, like a data file being loaded.
+- `validateImportData()` refuses a file with `version > DATA_VERSION`, a file
+  without the three lists, and a file that `findDataFault()` refuses, before
+  any dialog or backup. An older file (or one without `version`) is accepted and
+  goes through `normalizeData()`, like a data file being loaded.
 - **What an agent is told never names the data file.** A `StorageError` carries
   `message` (for the user: names the file, says how to fix it) and `agentRefusal`
   (`{ message, fix }`, for an automated caller). `toToolError()` sends only
@@ -914,10 +949,29 @@ what a Markdown preview hides or changes.
 ### Import JSON (`commands.ts`, `importMerge.ts`, `importBackup.ts`)
 
 Everything is computed in memory; the data file is written once, at the end.
+The file must pass `validateImportData()` (the storage gate, see "Save guard")
+before anything is shown; a refused file leaves no backup.
 
-- **Preview.** Before the Merge/Replace dialog (the only question asked),
-  `planMerge(current, incoming)` runs once so the dialog shows what Merge would
-  add, update, keep, and match. After the dialog the plan is computed again on
+- **Same project or another one (file `04` I5).** The file's `workspaceID` is
+  read from the raw JSON before `normalizeData()` (which would create one).
+  Equal to the project's: Merge as below (`planMerge`). Different or absent:
+  Merge only adds (`planForeignMerge`): every note gets a new id; a type
+  matches by `labelKey()` or is added with a new id; the file's built-in
+  category (`00000012`) and any category named like the built-in go to the
+  built-in, another category matches by name or is added with a new id and its
+  `defaultTypeId` remapped (dropped when the file has no such type); a
+  reference the file cannot resolve gets one new id per distinct value, in its
+  own kind (`IdRemap`); a matched entry keeps its own name and settings; the
+  notes keep their other keys. The dialog says "another project" (or "no
+  workspaceID") before the choice; importing the same file twice adds its
+  notes twice. Before such a Merge, `findDuplicateLabels()` refuses when two
+  types (or two categories) of the project share a `labelKey()`, naming both,
+  before any backup or save. Replace keeps the file's ids and the project's
+  own `workspaceID`.
+- **Preview.** Before the Merge/Replace dialog (the only question asked), the
+  plan runs once so the dialog shows what Merge would add, update, keep, and
+  match. After the dialog `importJson` reloads (`reloadIfExternal()`), checks
+  Work Pause and the storage problem again, and computes the plan again on
   `storage.getData()` (the file may have changed meanwhile). A Merge that
   changes nothing writes nothing and says so.
 - **Types and categories.** Matched by name first (`labelKey()`: trimmed,
@@ -988,13 +1042,17 @@ Everything is computed in memory; the data file is written once, at the end.
 
 ### Data file lock (`dataFileLock.ts`)
 
-A `newer` problem is not a passing problem like a locked or broken file: the
-file holds notes this version cannot read, so the data in memory is not the
-user's notes (after a reload it is the empty default data). Showing it as a
-normal, empty sidebar would invite the user to start over on top of the real
-file. While `dataFileLockOf(storage.getProblem())` returns a view, MindStream
-shows only a notice and hides everything that uses the notes. Other problem
-kinds keep the normal page and the warning.
+The stopped workspace (file `04` I9). A `newer` problem (the file holds notes
+this version cannot read) and an `invalid` one (a broken file, or a value the
+storage gate refuses, see "Save guard") are not passing problems like a file
+locked for a moment: the data in memory is not the user's notes, or is an
+older copy that must stay private. While `dataFileLockOf(storage.getProblem())`
+returns a view (`isStoppedBy()` in `storage.ts`), MindStream shows only a
+notice and hides everything that uses the notes. An `unreadable` problem keeps
+the normal page and the warning. The `invalid` notice names the place and the
+rule from the problem message, never the value, and links to the FAQ section
+"MindStream stopped: the data file is not valid" (`INVALID_DATA_FILE_HELP_URL`).
+The context key keeps its old name `mindstream.dataFileNewer` for both kinds.
 
 - **Notice.** `SidebarProvider.postState()` sends only `{ type: "state",
 dataFileLock }` (title with the file's data version, the reason, the two ways
@@ -1014,8 +1072,12 @@ dataFileLock }` (title with the file's data version, the reason, the two ways
 - **Code.** In `extension.ts`, `unlessWorkPaused` wraps every note command in
   `guardWhenDataFileLocked()` too; `pauseWork()` and `resumeWork()` check the
   lock themselves. `SidebarProvider.handleMessage()` runs only
-  `isAllowedDuringDataFileLock()` messages (`refresh`). Writes from any caller
-  (MCP included) are still refused by the save guard.
+  `isAllowedDuringDataFileLock()` messages (`refresh`). Every MCP tool, reads
+  and `focus_category` included, first runs `NotesService.checkNotStopped()`
+  (`toolKit.defineTool`), which reloads and refuses with `STORAGE_BLOCKED`
+  while stopped; `NotesService.beginWrite()` checks the storage problem before
+  Work Pause (file `13` K9), so a stopped and paused workspace answers
+  `STORAGE_BLOCKED`.
 - **Recovery.** The notice goes away by itself when the file changes (updated
   MindStream, a moved or replaced file): the file watcher reloads, refreshes the
   view, and the notifier says that saving is back on. `test/dataFileLock.test.ts`
@@ -1087,12 +1149,18 @@ Every write, in order:
 
 1. `storage.reloadIfExternal()` picks up a change made outside this instance
    (and emits `onDidChange` when it did).
-2. Refuses while work is paused (`WORK_PAUSED`) or the data file cannot be
-   trusted (`STORAGE_BLOCKED`).
-3. Checks ids (`NOT_FOUND`, never a silent no-op), archived notes
+2. Refuses while the data file cannot be trusted (`STORAGE_BLOCKED`), then
+   while work is paused (`WORK_PAUSED`): storage first (file `13` K9).
+3. Checks ids through one shared step (`lookup()` with `checkedId()` and
+   `idNotFound()` in `domainError.ts`, file `04` I3 and I6): ASCII upper case
+   folded, then `INVALID_INPUT` for a character outside the alphabet, a length
+   other than 8, or a failed check character (three fixed texts, the input
+   echoed by `quoted()`), then `NOT_FOUND` ("No note has the ID …", never a
+   silent no-op, never "deleted"). `NotesQuery.getNote()`, the `list_notes`
+   id filters and `focus_category` use the same step. Then archived notes
    (`NOTE_ARCHIVED`), and input (`INVALID_INPUT`, `DUPLICATE`,
    `LINK_INVALID`), with the limits in `noteInput.ts` (title 300, description
-   50000, names 80, 200 tasks of 500). Input over a limit is refused, never cut.
+   50000, names 80, 40 tasks of 250). Input over a limit is refused, never cut.
    Nothing else cuts text either: `WorkPauseStore.save()`, `normalizeWorkPauseNote()`,
    and the task cleaners keep what they are given, and loading the data file
    never cuts a title, a description, a task, or the Work Pause note.
@@ -1979,10 +2047,12 @@ delete, Markdown export, and JSON import/merge need nothing extra.
   is one line), drops empty titles, reads `completed` as true only when it is
   exactly `true`, and returns `undefined` when nothing is left. It never cuts a
   title: `NotesService` (through `cleanTasks`) refuses a title over
-  `MAX_TASK_TITLE` (500) before it calls it. `normalizeData()` loads the file
-  through `normalizeStoredTasks()`, which cleans the same way and also keeps a
-  title over 500 whole.
-- A note holds at most `MAX_TASKS` (200) tasks; a longer list is refused.
+  `MAX_TASK_TITLE` (250) before it calls it. A stored list is checked first by
+  the storage gate (at most 40 tasks, each title one line, not empty, at most
+  250: file `07` W8), so `normalizeStoredTasks()` only keeps it, with its extra
+  fields; a list over a limit stops the workspace and is never cut.
+- A note holds at most `MAX_TASKS` (40) tasks; a longer list is refused. The
+  webview has no task limit of its own: the host refuses.
 
 ### Rules
 
