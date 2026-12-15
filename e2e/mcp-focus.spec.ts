@@ -5,13 +5,17 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { buildData, expect, readData, showSidebar, test, waitForData } from "./helpers";
+import { GENERAL_CATEGORY_ID } from "../src/models";
+import { buildData, expect, fixtureId, readData, showSidebar, test, waitForData } from "./helpers";
 import { Agent, dataOf, freePort, waitForMcp } from "./mcpAgent";
+
+/** The id of the "Plan" category of `seeded`. */
+const PLAN_ID = fixtureId("cat", 1);
 
 /** Two categories: the user looks at General while an agent fills "Plan". */
 function seeded() {
   const data = buildData([{ title: "In General" }]);
-  data.categories.push({ id: "plan", label: "Plan", order: 20, createdAt: "2026-11-01T10:00:00.000Z" });
+  data.categories.push({ id: PLAN_ID, label: "Plan", order: 20, createdAt: "2026-11-01T10:00:00.000Z" });
   return data;
 }
 
@@ -23,19 +27,19 @@ test("an agent's focus_category shows the category in the open sidebar, and add_
   const agent = await Agent.connect(session);
   try {
     await expect(sidebar.locator("#category-filter-btn .cs-btn-label")).toHaveText("All Categories");
-    const focused = await agent.call("focus_category", { categoryId: "plan" });
+    const focused = await agent.call("focus_category", { categoryId: PLAN_ID });
     expect(focused.isError).not.toBe(true);
     expect(dataOf<{ shown: boolean }>(focused).shown).toBe(true);
     await expect(sidebar.locator("#category-filter-btn .cs-btn-label")).toHaveText("Plan");
     await expect(sidebar.locator(".card")).toHaveCount(0);
 
-    const added = await agent.call("add_note", { title: "Step 1 of the plan", categoryId: "plan", revealInSidebar: true });
+    const added = await agent.call("add_note", { title: "Step 1 of the plan", categoryId: PLAN_ID, revealInSidebar: true });
     expect(added.isError).not.toBe(true);
     expect(Object.keys(dataOf(added))).not.toContain("sidebar");
     await expect(sidebar.locator(".card", { hasText: "Step 1 of the plan" })).toBeVisible();
 
     // Another category on screen: revealing a note of "General" switches the filter to it.
-    await agent.call("add_note", { title: "Back in General", categoryId: "general", revealInSidebar: true });
+    await agent.call("add_note", { title: "Back in General", categoryId: GENERAL_CATEGORY_ID, revealInSidebar: true });
     await expect(sidebar.locator("#category-filter-btn .cs-btn-label")).toHaveText("General");
     await expect(sidebar.locator(".card", { hasText: "Back in General" })).toBeVisible();
     await waitForData(session, (d) => d.items.length === 3);
@@ -57,13 +61,13 @@ test("an open note form is never interrupted: the filter stays, the answer says 
     await expect(sidebar.locator("#modal")).toBeVisible();
     await sidebar.locator("#f-title").fill("Half typed");
 
-    const focused = await agent.call("focus_category", { categoryId: "plan" });
+    const focused = await agent.call("focus_category", { categoryId: PLAN_ID });
     expect(focused.isError).not.toBe(true);
     expect(dataOf<{ shown: boolean; reason: string }>(focused)).toMatchObject({ shown: false, reason: "busy" });
     await expect(sidebar.locator("#category-filter-btn .cs-btn-label")).toHaveText("All Categories");
     await expect(sidebar.locator("#f-title")).toHaveValue("Half typed");
 
-    const added = await agent.call("add_note", { title: "Saved while busy", categoryId: "plan", revealInSidebar: true });
+    const added = await agent.call("add_note", { title: "Saved while busy", categoryId: PLAN_ID, revealInSidebar: true });
     expect(added.isError).not.toBe(true);
     expect(Object.keys(dataOf(added))).not.toContain("sidebar");
     await waitForData(session, (d) => d.items.some((n) => n.title === "Saved while busy"));
@@ -86,7 +90,7 @@ test("a collapsed group is opened to show the revealed note", async ({ launch })
     await expect(sidebar.locator(".group-header", { hasText: "Pending" })).toHaveClass(/collapsed/);
     await expect(sidebar.locator(".card")).toHaveCount(0);
 
-    const added = await agent.call("add_note", { title: "Hidden in a group", categoryId: "plan", revealInSidebar: true });
+    const added = await agent.call("add_note", { title: "Hidden in a group", categoryId: PLAN_ID, revealInSidebar: true });
     expect(added.isError).not.toBe(true);
     await expect(sidebar.locator(".group-header", { hasText: "Pending" })).not.toHaveClass(/collapsed/);
     await expect(sidebar.locator(".card", { hasText: "Hidden in a group" })).toBeVisible();
@@ -113,7 +117,7 @@ test("revealing a note sets a type filter that hides it back to All Types and sh
     await session.page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
 
-    const added = await agent.call("add_note", { title: "High priority step", categoryId: "plan", typeId: data.types[0].id, priority: "high", revealInSidebar: true });
+    const added = await agent.call("add_note", { title: "High priority step", categoryId: PLAN_ID, typeId: data.types[0].id, priority: "high", revealInSidebar: true });
     expect(added.isError).not.toBe(true);
     await expect(sidebar.locator(".card", { hasText: "High priority step" })).toBeVisible();
     await expect(sidebar.locator("#type-filter-btn .cs-btn-label")).toHaveText("All Types");
@@ -136,7 +140,7 @@ test("while work is paused, focus_category changes nothing and says why", async 
   const agent = await Agent.connect(session);
   try {
     const before = JSON.stringify(readData(session));
-    const focused = await agent.call("focus_category", { categoryId: "plan" });
+    const focused = await agent.call("focus_category", { categoryId: PLAN_ID });
     expect(dataOf<{ shown: boolean; reason: string }>(focused)).toMatchObject({ shown: false, reason: "work-paused" });
     expect(JSON.stringify(readData(session))).toBe(before);
   } finally {

@@ -11,6 +11,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { GENERAL_CATEGORY_ID, type MindStreamData, type MindStreamLink, type MindStreamPriority, type MindStreamStatus, type MindStreamTask } from "../src/models";
 import { buildLink } from "../src/linkResolver";
+import { withCheckCharacter } from "../src/ids";
 import { createEmptyData } from "../src/storage";
 import { prepareUserData, resolveVscodeExecutable, vscodeArgs } from "./profile";
 
@@ -39,6 +40,16 @@ export function seedLink(filePath: string, lines: string[], lineStart: number, l
   return link;
 }
 
+/** A valid fixture id: `prefix` (alphabet characters) and `n` padded to seven characters, then the check character. */
+export function fixtureId(prefix: string, n: number): string {
+  return withCheckCharacter(`${prefix}${String(n).padStart(7 - prefix.length, "0")}`);
+}
+
+/** The id `buildData` gives its `n`-th note (1-based). */
+export function seedId(n: number): string {
+  return fixtureId("seed", n);
+}
+
 /** Builds a data file with the default types and the given notes. */
 export function buildData(notes: SeedNote[] = []): MindStreamData {
   const data = createEmptyData();
@@ -47,7 +58,7 @@ export function buildData(notes: SeedNote[] = []): MindStreamData {
   notes.forEach((n, i) => {
     const status = n.status ?? "pending";
     data.items.push({
-      id: `seed-${i + 1}`,
+      id: seedId(i + 1),
       typeId,
       categoryId: GENERAL_CATEGORY_ID,
       title: n.title,

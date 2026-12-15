@@ -11,6 +11,7 @@ import { ItemsStore } from "./itemsStore";
 import { TypesRegistry } from "./typesRegistry";
 import { CategoriesRegistry } from "./categoriesRegistry";
 import { DATA_FILE_LABEL, IStorage, StorageError, normalizeData } from "./storage";
+import { DomainError } from "./domainError";
 import { buildMarkdownExport, buildWeeklyReportText, validateImportData } from "./export";
 import { filterNotes } from "./exportSelection";
 import { DONT_SHOW_AGAIN, checkNotes } from "./markdownCheck";
@@ -185,12 +186,39 @@ async function pickNotes(deps: CommandsDeps, all: readonly MindStreamItem[], typ
   });
 }
 
-export async function exportJson(deps: CommandsDeps, storage: IStorage): Promise<void> {
+/**
+ * Exports the data to a JSON file. When the data file does not hold the project's `workspaceID` yet,
+ * the project is saved first through every write refusal (`storeWorkspaceId`, see
+ * `NotesService.storeWorkspaceId`), so the export carries the id the project keeps: a refused save
+ * writes no export, and an export that fails after that save says that the save was done. An export
+ * never saves the project in any other case.
+ */
+export async function exportJson(deps: CommandsDeps, storage: IStorage, storeWorkspaceId: () => boolean): Promise<void> {
   const uri = await saveDialog(deps, "mindstream-data.json", { JSON: ["json"] });
   if (!uri) {
     return;
   }
-  fs.writeFileSync(uri.fsPath, JSON.stringify(storage.getData(), null, 2), "utf8");
+  let saved = false;
+  if (!storage.isWorkspaceIdStored()) {
+    try {
+      saved = storeWorkspaceId();
+    } catch (err) {
+      if (err instanceof StorageError || err instanceof DomainError) {
+        await deps.showErrorMessage(`MindStream: Nothing was exported: the project must be saved once before its first export, and it could not be saved. ${err.message}`);
+        return;
+      }
+      throw err;
+    }
+  }
+  try {
+    fs.writeFileSync(uri.fsPath, JSON.stringify(storage.getData(), null, 2), "utf8");
+  } catch (err) {
+    if (!saved) {
+      throw err;
+    }
+    await deps.showErrorMessage(`MindStream: Project identity saved; export failed: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
   await deps.showInformationMessage("MindStream: Exported data to JSON.");
 }
 

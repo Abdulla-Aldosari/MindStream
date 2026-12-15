@@ -84,7 +84,7 @@ export interface MindStreamItem {
   id: string;
   /** References an id in types[] rather than the display label (so renaming stays safe). */
   typeId: string;
-  /** References an id in categories[] (a fixed "general" category is always available). */
+  /** References an id in categories[] (the built-in "General" category, `GENERAL_CATEGORY_ID`, is always available). */
   categoryId: string;
   title: string;
   description?: string;
@@ -158,6 +158,11 @@ export interface MindStreamWorkPauseNote {
 /** The full structure of the persisted file. */
 export interface MindStreamData {
   version: number;
+  /**
+   * The project's own id: 8 characters, no check character. Created in memory when the file has
+   * none; a reload never writes it, the first successful save does.
+   */
+  workspaceID: string;
   types: MindStreamTypeDef[];
   categories: MindStreamCategoryDef[];
   items: MindStreamItem[];
@@ -182,5 +187,5 @@ export interface MindStreamData {
  */
 export const DATA_VERSION = 1;
 
-/** Fixed id of the built-in "General" category. */
-export const GENERAL_CATEGORY_ID = "general";
+/** Fixed id of the built-in "General" category, the same in every project (a valid id: its check character is `2`). */
+export const GENERAL_CATEGORY_ID = "00000012";

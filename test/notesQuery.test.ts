@@ -14,7 +14,7 @@ import { WorkPauseStore } from "../src/workPauseStore";
 import { LinkTracker } from "../src/linkTracker";
 import { buildLinkAt } from "../src/linkResolver";
 import { ERROR_CODES, errorCodeOf } from "../src/domainError";
-import { MindStreamLink } from "../src/models";
+import { GENERAL_CATEGORY_ID, MindStreamLink } from "../src/models";
 import { DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT, NotesQuery } from "../src/mcp/notesQuery";
 import { AGENT_RULES_VERSION } from "../src/mcp/agentRules";
 import { BLOCKED, FakeFiles, InMemoryStorage } from "./helpers";
@@ -275,7 +275,7 @@ describe("NotesQuery types, categories, work pause note, and summary", () => {
     assert.strictEqual(result.types.find((t) => t.id === typeId)!.noteCount, 0);
     const catRow = result.categories.find((c) => c.id === cat.id)!;
     assert.deepStrictEqual(catRow, { id: cat.id, label: "Cat", isDefault: false, defaultTypeId: bug.id, noteCount: 1 });
-    const general = result.categories.find((c) => c.id === "general")!;
+    const general = result.categories.find((c) => c.id === GENERAL_CATEGORY_ID)!;
     assert.strictEqual(general.isDefault, true);
     assert.strictEqual(general.defaultTypeId, null);
     assert.strictEqual(general.noteCount, 1);

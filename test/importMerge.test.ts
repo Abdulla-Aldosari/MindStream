@@ -11,7 +11,14 @@ import { GENERAL_CATEGORY_ID, MindStreamCategoryDef, MindStreamData, MindStreamI
 import { createEmptyData } from "../src/storage";
 
 function data(partial: Partial<MindStreamData>): MindStreamData {
-  return { version: 1, types: [], categories: [{ id: GENERAL_CATEGORY_ID, label: "General", isDefault: true, order: 0, createdAt: "x" }], items: [], ...partial };
+  return {
+    version: 1,
+    workspaceID: "p8x2m4ka",
+    types: [],
+    categories: [{ id: GENERAL_CATEGORY_ID, label: "General", isDefault: true, order: 0, createdAt: "x" }],
+    items: [],
+    ...partial,
+  };
 }
 
 function type(id: string, label: string, extra: Partial<MindStreamTypeDef> = {}): MindStreamTypeDef {

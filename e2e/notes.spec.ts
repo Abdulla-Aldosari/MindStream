@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { buildData, expect, readData, showSidebar, test, waitForData } from "./helpers";
+import { buildData, expect, readData, seedId, showSidebar, test, waitForData } from "./helpers";
 
 test("a new note is created from the editor and written to the data file", async ({ launch }) => {
   const session = await launch();
@@ -198,7 +198,7 @@ test("editing a note changes it in place and keeps its id", async ({ launch }) =
   await expect(sidebar.locator(".card", { hasText: "New title" })).toBeVisible();
   await waitForData(session, (d) => d.items[0].title === "New title");
   expect(readData(session).items).toHaveLength(1);
-  expect(readData(session).items[0].id).toBe("seed-1");
+  expect(readData(session).items[0].id).toBe(seedId(1));
 });
 
 test("the note editor title and description follow the ui direction setting", async ({ launch }) => {

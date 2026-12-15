@@ -6,17 +6,9 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
-import { newId, nowIso, getBodyClass, debounce } from "../src/util";
+import { nowIso, getBodyClass, debounce } from "../src/util";
 
 describe("util", () => {
-  it("newId returns a non-empty unique string", () => {
-    const a = newId();
-    const b = newId();
-    assert.strictEqual(typeof a, "string");
-    assert.ok(a.length > 0);
-    assert.notStrictEqual(a, b);
-  });
-
   it("nowIso returns a valid ISO-8601 timestamp", () => {
     const iso = nowIso();
     assert.strictEqual(typeof iso, "string");

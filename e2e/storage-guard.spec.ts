@@ -6,6 +6,7 @@
  *-------------------------------------------------*/
 
 import * as fs from "node:fs";
+import { GENERAL_CATEGORY_ID } from "../src/models";
 import { buildData, expect, expectCommandHidden, notification, readData, runCommand, showSidebar, test, waitForData } from "./helpers";
 
 const BROKEN = '{"items": [ {"title": "my notes"'; // a truncated file
@@ -135,7 +136,12 @@ test("an empty data file is a new project: a note can be saved", async ({ launch
 });
 
 test("a data file with no types gets the default types back: a note can be saved", async ({ launch }) => {
-  const emptyTypes = { version: 1, types: [], categories: [{ id: "general", label: "General", isDefault: true, order: 0, createdAt: "2026-11-01T10:00:00.000Z" }], items: [] };
+  const emptyTypes = {
+    version: 1,
+    types: [],
+    categories: [{ id: GENERAL_CATEGORY_ID, label: "General", isDefault: true, order: 0, createdAt: "2026-11-01T10:00:00.000Z" }],
+    items: [],
+  };
   const session = await launch({ rawData: JSON.stringify(emptyTypes, null, 2) });
   const sidebar = await showSidebar(session.page);
 

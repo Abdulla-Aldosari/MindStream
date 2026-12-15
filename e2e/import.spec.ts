@@ -8,7 +8,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { answerDialog, buildData, dialog, expect, notification, readData, runCommand, showSidebar, test, waitForData } from "./helpers";
+import { answerDialog, buildData, dialog, expect, notification, readData, runCommand, seedId, showSidebar, test, waitForData } from "./helpers";
 
 test("Merge matches types and categories by name, takes the newer version of a note, and backs up first", async ({ launch }) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "mindstream-e2e-home-"));
@@ -45,7 +45,7 @@ test("Merge matches types and categories by name, takes the newer version of a n
   expect(data.types.map((t) => t.label)).toEqual(current.types.map((t) => t.label));
   expect(data.categories).toHaveLength(current.categories.length);
   // The note changed later in the file replaced the current one, in place.
-  expect(data.items[0].id).toBe("seed-1");
+  expect(data.items[0].id).toBe(seedId(1));
   expect(data.items[0].title).toBe("Shared note, changed elsewhere");
   expect(data.items.find((it) => it.title === "New from the file")?.typeId).toBe(current.types[2].id);
 

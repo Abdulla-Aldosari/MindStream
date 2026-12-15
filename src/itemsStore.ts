@@ -8,7 +8,8 @@
 import { refusal } from "./domainError";
 import { GENERAL_CATEGORY_ID, MINDSTREAM_STATUSES, MindStreamItem, MindStreamLink, MindStreamPriority, MindStreamStatus, MindStreamTask, isStatus } from "./models";
 import { IStorage } from "./storage";
-import { newId, nowIso } from "./util";
+import { newId, takenNoteIds } from "./ids";
+import { nowIso } from "./util";
 
 export interface NewItemInput {
   typeId: string;
@@ -120,7 +121,7 @@ export class ItemsStore {
     const status = input.status ?? "pending";
     assertStatus(status);
     const item: MindStreamItem = {
-      id: newId(),
+      id: newId(takenNoteIds(data)),
       typeId: input.typeId,
       categoryId: input.categoryId ?? GENERAL_CATEGORY_ID,
       title: input.title,

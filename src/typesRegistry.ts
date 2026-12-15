@@ -7,7 +7,8 @@
 
 import { MindStreamTypeDef } from "./models";
 import { DEFAULT_TYPES, IStorage } from "./storage";
-import { newId, nowIso } from "./util";
+import { newId, newIds, takenTypeIds } from "./ids";
+import { nowIso } from "./util";
 
 /**
  * Types registry management.
@@ -33,7 +34,7 @@ export class TypesRegistry {
   add(label: string, icon?: string): MindStreamTypeDef {
     const data = this.storage.getData();
     const def: MindStreamTypeDef = {
-      id: newId(),
+      id: newId(takenTypeIds(data)),
       label,
       icon,
       order: (data.types.length + 1) * 10,
@@ -85,9 +86,10 @@ export class TypesRegistry {
     }
     const data = this.storage.getData();
     let order = data.types.reduce((max, t) => Math.max(max, t.order ?? 0), 0);
-    const added = missing.map((d) => {
+    const ids = newIds(missing.length, takenTypeIds(data));
+    const added = missing.map((d, i) => {
       order += 10;
-      return { ...d, id: newId(), order, createdAt: nowIso() };
+      return { ...d, id: ids[i], order, createdAt: nowIso() };
     });
     data.types.push(...added);
     this.storage.saveData(data);

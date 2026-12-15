@@ -17,6 +17,7 @@ import { DomainError, ERROR_CODES, errorCodeOf } from "../src/domainError";
 import { MAX_NOTE_TITLE } from "../src/noteInput";
 import { MAX_WORK_PAUSE_TEXT } from "../src/workPause";
 import { BLOCKED, FakeFiles, InMemoryStorage } from "./helpers";
+import { GENERAL_CATEGORY_ID } from "../src/models";
 
 function setup(options: { priority?: boolean } = {}) {
   const storage = new InMemoryStorage(createEmptyData());
@@ -111,7 +112,7 @@ describe("NotesService refusals change nothing", () => {
     assert.throws(() => notes.addNote({ title: "X", typeId: null }), code("NOT_FOUND"));
     assert.throws(() => notes.addNote({ title: "X", categoryId: "gone" }), code("NOT_FOUND"));
     assert.throws(() => notes.renameCategory("gone", "X"), code("NOT_FOUND"));
-    assert.throws(() => notes.setCategoryDefaultType("general", "gone"), code("NOT_FOUND"));
+    assert.throws(() => notes.setCategoryDefaultType(GENERAL_CATEGORY_ID, "gone"), code("NOT_FOUND"));
     assert.throws(() => notes.renameType("gone", "X"), code("NOT_FOUND"));
     await assert.rejects(notes.setArchived("gone", true), code("NOT_FOUND"));
     unchanged();
@@ -154,7 +155,7 @@ describe("NotesService notes", () => {
     categories.setDefaultType(cat.id, fix.id);
     const plain = notes.addNote({ title: "  Plain  " });
     assert.strictEqual(plain.title, "Plain");
-    assert.strictEqual(plain.categoryId, "general");
+    assert.strictEqual(plain.categoryId, GENERAL_CATEGORY_ID);
     assert.strictEqual(plain.typeId, types.list()[0].id);
     assert.strictEqual(plain.status, "pending");
     assert.strictEqual(plain.priority, "low");
@@ -414,7 +415,7 @@ describe("NotesService categories and types", () => {
       ["Elsewhere"]
     );
     const unchanged = snapshot();
-    assert.throws(() => notes.deleteCategory("general"), code("INVALID_INPUT"));
+    assert.throws(() => notes.deleteCategory(GENERAL_CATEGORY_ID), code("INVALID_INPUT"));
     unchanged();
   });
 

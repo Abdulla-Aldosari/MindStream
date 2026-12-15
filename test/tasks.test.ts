@@ -8,6 +8,7 @@
 import * as assert from "assert";
 import { MAX_TASK_TITLE, normalizeStoredTasks, sanitizeTasks } from "../src/tasks";
 import { normalizeData } from "../src/storage";
+import { GENERAL_CATEGORY_ID } from "../src/models";
 
 describe("sanitizeTasks", () => {
   it("returns undefined for anything that is not a non-empty task array", () => {
@@ -80,7 +81,7 @@ describe("normalizeStoredTasks", () => {
 });
 
 describe("normalizeData tasks", () => {
-  const base = { id: "n1", typeId: "t", categoryId: "general", title: "Note", status: "pending", createdAt: "", updatedAt: "" };
+  const base = { id: "n1", typeId: "t", categoryId: GENERAL_CATEGORY_ID, title: "Note", status: "pending", createdAt: "", updatedAt: "" };
 
   it("never adds the key to a note without tasks", () => {
     assert.ok(!("tasks" in normalizeData({ items: [{ ...base }] }).items[0]));

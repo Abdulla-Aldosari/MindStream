@@ -221,7 +221,7 @@ describe("buildWeeklyReportText", () => {
 
 describe("validateImportData", () => {
   const entry = { id: "x", label: "X" };
-  const item = { id: "i", typeId: "t", categoryId: "general", title: "A" };
+  const item = { id: "i", typeId: "t", categoryId: GENERAL_CATEGORY_ID, title: "A" };
 
   it("accepts a data file, including one without notes", () => {
     assert.deepStrictEqual(validateImportData(createEmptyData()), { ok: true });

@@ -373,7 +373,7 @@ export function activate(context: vscode.ExtensionContext): MindStreamExports {
   context.subscriptions.push(
     vscode.commands.registerCommand(
       "mindstream.exportJson",
-      unlessWorkPaused(() => exportJson(deps, storage))
+      unlessWorkPaused(() => exportJson(deps, storage, () => notes.storeWorkspaceId()))
     )
   );
   // importJson also checks the lock itself, so it stays safe when called directly.

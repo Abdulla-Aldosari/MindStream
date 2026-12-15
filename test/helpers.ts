@@ -45,11 +45,18 @@ export class InMemoryStorage implements IStorage {
   data: MindStreamData;
   saved: MindStreamData[] = [];
   problem: StorageProblem | undefined;
+  /** Whether the "file" holds `workspaceID`: true when the starting data has one, and after every save. */
+  workspaceIdStored: boolean;
   private committed: string;
 
   constructor(data: MindStreamData) {
     this.data = data;
     this.committed = JSON.stringify(data);
+    this.workspaceIdStored = data.workspaceID !== undefined;
+  }
+
+  isWorkspaceIdStored(): boolean {
+    return this.workspaceIdStored;
   }
 
   getData(): MindStreamData {
@@ -70,6 +77,7 @@ export class InMemoryStorage implements IStorage {
     }
     this.data = data;
     this.committed = text;
+    this.workspaceIdStored = data.workspaceID !== undefined;
     this.saved.push(JSON.parse(text));
   }
 

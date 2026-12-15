@@ -177,6 +177,21 @@ export class NotesService {
     this.beginWrite();
   }
 
+  /**
+   * Writes the project's `workspaceID` to the data file when the file does not hold it yet (the first
+   * JSON export saves first), through the same refusals as every write. Returns whether it saved.
+   * Nothing visible changes, so the listeners are not told.
+   */
+  storeWorkspaceId(): boolean {
+    this.beginWrite();
+    const { storage } = this.deps;
+    if (storage.isWorkspaceIdStored()) {
+      return false;
+    }
+    storage.saveData(storage.getData());
+    return true;
+  }
+
   // --- Lookups ---
 
   /** The note with this id; refuses an unknown id with `NOT_FOUND`. */

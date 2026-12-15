@@ -13,7 +13,7 @@ import { createEmptyData } from "../src/storage";
 import { ItemsStore } from "../src/itemsStore";
 import { TypesRegistry } from "../src/typesRegistry";
 import { CategoriesRegistry } from "../src/categoriesRegistry";
-import { GENERAL_CATEGORY_ID } from "../src/models";
+import { GENERAL_CATEGORY_ID, MindStreamData } from "../src/models";
 import { DONT_SHOW_AGAIN } from "../src/markdownCheck";
 import {
   CommandsDeps,
@@ -28,7 +28,10 @@ import {
   importJson,
   requireWorkspace,
 } from "../src/commands";
-import { BLOCKED, InMemoryStorage } from "./helpers";
+import { BLOCKED, FakeFiles, InMemoryStorage } from "./helpers";
+import { NotesService } from "../src/notesService";
+import { WorkPauseStore } from "../src/workPauseStore";
+import { LinkTracker } from "../src/linkTracker";
 
 class FakeDeps implements CommandsDeps {
   workspacePath = "/fake/ws";
@@ -455,12 +458,15 @@ describe("exportMarkdown", () => {
 });
 
 describe("exportJson", () => {
+  /** A `storeWorkspaceId` that must not be called. */
+  const noSave = (): boolean => assert.fail("the export must not save the project");
+
   it("writes the data as pretty-printed JSON", async () => {
     const deps = new FakeDeps();
     const storage = new InMemoryStorage(createEmptyData());
     deps.saveUri = { fsPath: tmpFile("data.json") };
 
-    await exportJson(deps, storage);
+    await exportJson(deps, storage, noSave);
 
     const content = fs.readFileSync(deps.saveUri.fsPath, "utf8");
     assert.deepStrictEqual(JSON.parse(content), storage.getData());
@@ -469,11 +475,85 @@ describe("exportJson", () => {
   it("does not write when the save dialog is cancelled", async () => {
     const deps = new FakeDeps();
     const storage = new InMemoryStorage(createEmptyData());
+    storage.workspaceIdStored = false;
     deps.saveUri = undefined;
 
-    await exportJson(deps, storage);
+    await exportJson(deps, storage, noSave);
 
     assert.strictEqual(deps.infos.length, 0);
+    assert.strictEqual(storage.saved.length, 0);
+  });
+
+  describe("first export (the data file has no workspaceID yet)", () => {
+    function firstExport(): { deps: FakeDeps; storage: InMemoryStorage; notes: NotesService } {
+      const storage = new InMemoryStorage(createEmptyData());
+      storage.workspaceIdStored = false;
+      const deps = new FakeDeps();
+      deps.saveUri = { fsPath: tmpFile("data.json") };
+      const items = new ItemsStore(storage);
+      const files = new FakeFiles();
+      const notes = new NotesService({
+        storage,
+        items,
+        types: new TypesRegistry(storage),
+        categories: new CategoriesRegistry(storage),
+        workPause: new WorkPauseStore(storage),
+        links: new LinkTracker(items, files),
+        files,
+        priorityEnabled: () => true,
+      });
+      return { deps, storage, notes };
+    }
+
+    it("saves the project first, then writes an export that carries the saved workspaceID", async () => {
+      const { deps, storage, notes } = firstExport();
+      await exportJson(deps, storage, () => notes.storeWorkspaceId());
+      assert.strictEqual(storage.saved.length, 1);
+      assert.strictEqual(storage.isWorkspaceIdStored(), true);
+      const exported = JSON.parse(fs.readFileSync(deps.saveUri!.fsPath, "utf8")) as MindStreamData;
+      assert.strictEqual(exported.workspaceID, storage.saved[0].workspaceID);
+      assert.deepStrictEqual(deps.infos, ["MindStream: Exported data to JSON."]);
+    });
+
+    it("writes no export when the save is refused", async () => {
+      const { deps, storage, notes } = firstExport();
+      storage.problem = { kind: "invalid", message: "The file is broken.", howToFix: "Fix it." };
+      await exportJson(deps, storage, () => notes.storeWorkspaceId());
+      assert.strictEqual(fs.existsSync(deps.saveUri!.fsPath), false);
+      assert.strictEqual(storage.saved.length, 0);
+      assert.strictEqual(deps.errors.length, 1);
+      assert.match(
+        deps.errors[0],
+        /^MindStream: Nothing was exported: the project must be saved once before its first export, and it could not be saved\. Not saved: The file is broken\./
+      );
+      assert.strictEqual(deps.infos.length, 0);
+    });
+
+    it("writes no export while work is paused", async () => {
+      const { deps, storage, notes } = firstExport();
+      storage.data.workPauseNote = { text: "Back next week.", updatedAt: "", paused: true };
+      await exportJson(deps, storage, () => notes.storeWorkspaceId());
+      assert.strictEqual(fs.existsSync(deps.saveUri!.fsPath), false);
+      assert.strictEqual(storage.saved.length, 0);
+      assert.match(deps.errors[0], /^MindStream: Nothing was exported: .*work is paused/);
+    });
+
+    it("reports the save and the failed export separately", async () => {
+      const { deps, storage, notes } = firstExport();
+      deps.saveUri = { fsPath: path.join(tmpFile("missing-folder"), "data.json") };
+      await exportJson(deps, storage, () => notes.storeWorkspaceId());
+      assert.strictEqual(storage.saved.length, 1);
+      assert.strictEqual(deps.errors.length, 1);
+      assert.match(deps.errors[0], /^MindStream: Project identity saved; export failed: /);
+      assert.strictEqual(deps.infos.length, 0);
+    });
+
+    it("never saves on a later export", async () => {
+      const { deps, storage, notes } = firstExport();
+      await exportJson(deps, storage, () => notes.storeWorkspaceId());
+      await exportJson(deps, storage, noSave);
+      assert.strictEqual(storage.saved.length, 1);
+    });
   });
 });
 
@@ -488,7 +568,7 @@ describe("importJson", () => {
     return {
       id,
       typeId: "t",
-      categoryId: "general",
+      categoryId: GENERAL_CATEGORY_ID,
       title: "Imported",
       status: "pending",
       archived: false,
@@ -501,7 +581,7 @@ describe("importJson", () => {
     return {
       version: 1,
       types: [],
-      categories: [{ id: "general", label: "General", isDefault: true, order: 0, createdAt: "x" }],
+      categories: [{ id: GENERAL_CATEGORY_ID, label: "General", isDefault: true, order: 0, createdAt: "x" }],
       items: [incomingItem(id)],
     };
   }

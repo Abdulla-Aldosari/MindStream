@@ -139,7 +139,15 @@ describe("DEFAULT_TYPES / DEFAULT_CATEGORIES", () => {
 });
 
 describe("normalizeData link", () => {
-  const base = { id: "i", typeId: "t", categoryId: "general", title: "T", status: "pending", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" };
+  const base = {
+    id: "i",
+    typeId: "t",
+    categoryId: GENERAL_CATEGORY_ID,
+    title: "T",
+    status: "pending",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
 
   it("keeps a valid link and the link fields it does not know", () => {
     const d = normalizeData({ items: [{ ...base, link: { filePath: "src/a.ts", lineStart: 2, state: "ok", gitCommit: "abc" } }] });
@@ -154,7 +162,15 @@ describe("normalizeData link", () => {
 });
 
 describe("normalizeData priority", () => {
-  const base = { id: "i", typeId: "t", categoryId: "general", title: "T", status: "pending", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" };
+  const base = {
+    id: "i",
+    typeId: "t",
+    categoryId: GENERAL_CATEGORY_ID,
+    title: "T",
+    status: "pending",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
 
   it("keeps a valid priority", () => {
     const d = normalizeData({ items: [{ ...base, priority: "critical" }] });
@@ -229,7 +245,7 @@ describe("normalizeData", () => {
         {
           id: "x",
           typeId: "t",
-          categoryId: "general",
+          categoryId: GENERAL_CATEGORY_ID,
           title: "A",
           status: "completed",
           createdAt: "2020-01-01T00:00:00.000Z",
@@ -440,7 +456,7 @@ describe("describeStorageTransition", () => {
 });
 
 describe("parseDataText newer and unknown values", () => {
-  const note = { id: "n", typeId: "t", categoryId: "general", title: "Broken note", archived: false, createdAt: "", updatedAt: "" };
+  const note = { id: "n", typeId: "t", categoryId: GENERAL_CATEGORY_ID, title: "Broken note", archived: false, createdAt: "", updatedAt: "" };
 
   it("refuses a file with a higher version without reading it", () => {
     const r = parseDataText(JSON.stringify({ version: DATA_VERSION + 1, types: [], categories: [], items: [] }));
@@ -473,7 +489,7 @@ describe("parseDataText newer and unknown values", () => {
 });
 
 describe("normalizeData keeps what it does not know", () => {
-  const base = { id: "i", typeId: "t", categoryId: "general", title: "T", status: "pending", createdAt: "", updatedAt: "" };
+  const base = { id: "i", typeId: "t", categoryId: GENERAL_CATEGORY_ID, title: "T", status: "pending", createdAt: "", updatedAt: "" };
 
   it("keeps unknown keys at the top of the file and keeps workPauseNote last", () => {
     const d = normalizeData({ futureKey: { a: 1 }, version: 1, workPauseNote: { text: "A", updatedAt: "", paused: false }, items: [] });
@@ -484,7 +500,7 @@ describe("normalizeData keeps what it does not know", () => {
   it("keeps unknown keys on a note, a type and a category", () => {
     const d = normalizeData({
       types: [{ id: "t", label: "T", createdAt: "", icon2: "x" }],
-      categories: [{ id: "general", label: "General", createdAt: "", extra: 1 }],
+      categories: [{ id: GENERAL_CATEGORY_ID, label: "General", createdAt: "", extra: 1 }],
       items: [{ ...base, images: ["a.png"] }],
     });
     assert.deepStrictEqual((d.items[0] as unknown as Record<string, unknown>).images, ["a.png"]);

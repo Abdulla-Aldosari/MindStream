@@ -11,7 +11,8 @@ import { DATA_VERSION, GENERAL_CATEGORY_ID, MindStreamCategoryDef, MindStreamDat
 import { isPriority } from "./priority";
 import { normalizeStoredLink } from "./linkResolver";
 import { normalizeStoredTasks } from "./tasks";
-import { newId, nowIso } from "./util";
+import { newIds, newWorkspaceId, takenTypeIds } from "./ids";
+import { nowIso } from "./util";
 import { normalizeWorkPauseNote } from "./workPause";
 
 /** Standalone type that makes it easy to test the layer without depending on vscode. */
@@ -120,6 +121,11 @@ export interface IStorage {
   reloadIfExternal(): boolean;
   /** The current reason saving is refused, or `undefined` when saving works. */
   getProblem(): StorageProblem | undefined;
+  /**
+   * True when the data file already holds the `workspaceID` that `getData()` carries: read from the
+   * file at the last load, or written by a save since. False while the file is missing or has none.
+   */
+  isWorkspaceIdStored(): boolean;
 }
 
 /**
@@ -145,14 +151,17 @@ export const DEFAULT_TYPES: Omit<MindStreamTypeDef, "id" | "createdAt">[] = [
 /** The built-in default category. */
 export const DEFAULT_CATEGORIES: Omit<MindStreamCategoryDef, "createdAt">[] = [{ id: GENERAL_CATEGORY_ID, label: "General", isDefault: true, order: 0 }];
 
-function createDefaultTypes(): MindStreamTypeDef[] {
-  return DEFAULT_TYPES.map((t) => ({ ...t, id: newId(), createdAt: nowIso() }));
+/** The default types with new ids, distinct from each other and from `taken` (the type ids the data still references). */
+function createDefaultTypes(taken: ReadonlySet<string> = new Set()): MindStreamTypeDef[] {
+  const ids = newIds(DEFAULT_TYPES.length, taken);
+  return DEFAULT_TYPES.map((t, i) => ({ ...t, id: ids[i], createdAt: nowIso() }));
 }
 
-/** Creates the empty default structure with the ready-made default types. */
+/** Creates the empty default structure with the ready-made default types and a new `workspaceID` (in memory only). */
 export function createEmptyData(): MindStreamData {
   return {
     version: DATA_VERSION,
+    workspaceID: newWorkspaceId(),
     types: createDefaultTypes(),
     categories: DEFAULT_CATEGORIES.map((c) => ({ ...c, createdAt: nowIso() })),
     items: [],
@@ -169,12 +178,16 @@ export function normalizeData(raw: unknown): MindStreamData {
   if (!raw || typeof raw !== "object") {
     return createEmptyData();
   }
-  // The Work Pause note is rebuilt below so that it stays the last key.
-  const { workPauseNote: rawWorkPauseNote, ...obj } = raw as Partial<MindStreamData>;
-  // A project always has at least one type (the note editor cannot save without one).
-  const types = Array.isArray(obj.types) && obj.types.length > 0 ? obj.types : createDefaultTypes();
+  // The Work Pause note is rebuilt below so that it stays the last key; `version` and `workspaceID` open the file.
+  const { workPauseNote: rawWorkPauseNote, version: rawVersion, workspaceID: rawWorkspaceID, ...obj } = raw as Partial<MindStreamData>;
   let categories = Array.isArray(obj.categories) ? obj.categories : [];
   const allItems = Array.isArray(obj.items) ? obj.items : [];
+  // A project always has at least one type (the note editor cannot save without one).
+  // New type ids avoid every type id the notes and categories still reference.
+  const types = Array.isArray(obj.types) && obj.types.length > 0 ? obj.types : createDefaultTypes(takenTypeIds({ items: allItems, categories }));
+  // A missing project id is created here, in memory: a reload never saves it, the first save writes it.
+  // A present value is kept as written.
+  const workspaceID = rawWorkspaceID === undefined ? newWorkspaceId() : rawWorkspaceID;
 
   // Ensure the built-in "General" category always exists.
   if (!categories.some((c) => c.id === GENERAL_CATEGORY_ID)) {
@@ -214,8 +227,10 @@ export function normalizeData(raw: unknown): MindStreamData {
   }
   const workPauseNote = normalizeWorkPauseNote(rawWorkPauseNote);
   return {
+    version: typeof rawVersion === "number" ? rawVersion : DATA_VERSION,
+    workspaceID,
+    // The other keys keep the file's order.
     ...obj,
-    version: typeof obj.version === "number" ? obj.version : DATA_VERSION,
     types,
     categories,
     items,
@@ -336,11 +351,11 @@ export function writeFailedAgentRefusal(err: unknown): AgentRefusal {
  * (fresh default data). Anything that is not a JSON object is a problem, never
  * a reason to start over: replacing it would destroy the user's notes.
  */
-export function parseDataText(raw: string | null): { data: MindStreamData } | { problem: StorageProblem } {
+export function parseDataText(raw: string | null): { data: MindStreamData; workspaceIdStored: boolean } | { problem: StorageProblem } {
   // A byte order mark (added by some editors) is not part of the JSON.
   const text = raw === null ? "" : raw.replace(/^\uFEFF/, "");
   if (text.trim() === "") {
-    return { data: createEmptyData() };
+    return { data: createEmptyData(), workspaceIdStored: false };
   }
   let parsed: unknown;
   try {
@@ -360,7 +375,9 @@ export function parseDataText(raw: string | null): { data: MindStreamData } | { 
   if (statusProblem) {
     return { problem: statusProblem };
   }
-  return { data: normalizeData(parsed) };
+  // Read before normalizing, which creates a missing `workspaceID` in memory.
+  const workspaceIdStored = record.workspaceID !== undefined;
+  return { data: normalizeData(parsed), workspaceIdStored };
 }
 
 /**
@@ -411,6 +428,8 @@ export class StorageService implements IStorage {
   /** Serialized form of the data that matches the file; restored when a save fails. */
   private committedText: string;
   private problem: StorageProblem | undefined;
+  /** See `isWorkspaceIdStored`. */
+  private workspaceIdStored = false;
 
   private constructor(private readonly backend: StorageBackend) {
     this.data = createEmptyData();
@@ -457,6 +476,10 @@ export class StorageService implements IStorage {
     return this.problem;
   }
 
+  isWorkspaceIdStored(): boolean {
+    return this.workspaceIdStored;
+  }
+
   saveData(data: MindStreamData): void {
     if (this.problem) {
       this.restore();
@@ -480,6 +503,7 @@ export class StorageService implements IStorage {
     this.data = data;
     this.lastKnownText = text;
     this.committedText = text;
+    this.workspaceIdStored = data.workspaceID !== undefined;
   }
 
   reloadIfExternal(): boolean {
@@ -496,6 +520,7 @@ export class StorageService implements IStorage {
       const hadProblem = this.problem !== undefined;
       this.problem = undefined;
       this.lastKnownText = null;
+      this.workspaceIdStored = false;
       return hadProblem;
     }
     if (raw === this.lastKnownText) {
@@ -518,6 +543,7 @@ export class StorageService implements IStorage {
     this.data = parsed.data;
     this.lastKnownText = raw;
     this.committedText = JSON.stringify(parsed.data);
+    this.workspaceIdStored = parsed.workspaceIdStored;
     this.problem = undefined;
     return true;
   }

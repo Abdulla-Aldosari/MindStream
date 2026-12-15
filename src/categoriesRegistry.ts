@@ -7,7 +7,8 @@
 
 import { GENERAL_CATEGORY_ID, MindStreamCategoryDef } from "./models";
 import { IStorage } from "./storage";
-import { newId, nowIso } from "./util";
+import { newId, takenCategoryIds } from "./ids";
+import { nowIso } from "./util";
 
 /**
  * Category management.
@@ -34,7 +35,7 @@ export class CategoriesRegistry {
   add(label: string): MindStreamCategoryDef {
     const data = this.storage.getData();
     const def: MindStreamCategoryDef = {
-      id: newId(),
+      id: newId(takenCategoryIds(data)),
       label,
       order: (data.categories.length + 1) * 10,
       createdAt: nowIso(),

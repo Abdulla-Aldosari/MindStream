@@ -20,6 +20,7 @@ import { NotesService } from "../src/notesService";
 import { DomainError } from "../src/domainError";
 import { BLOCKED, FakeFiles, InMemoryStorage } from "./helpers";
 import { StorageError } from "../src/storage";
+import { GENERAL_CATEGORY_ID } from "../src/models";
 
 class FakeEmojiMemento implements EmojiMemento {
   private store = new Map<string, unknown>();
@@ -476,7 +477,7 @@ describe("SidebarController.handleMessage", () => {
 
   it("deleteCategory refuses the built-in category with a reason, before asking", async () => {
     const { ui, controller } = setup();
-    await assert.rejects(controller.handleMessage({ type: "deleteCategory", id: "general" }), /cannot be deleted/);
+    await assert.rejects(controller.handleMessage({ type: "deleteCategory", id: GENERAL_CATEGORY_ID }), /cannot be deleted/);
     assert.strictEqual(ui.confirmedCategories.length, 0);
   });
 
@@ -909,7 +910,14 @@ describe("SidebarController note editor save answer", () => {
       const ctx = setup();
       const note = ctx.items.create({ typeId: ctx.typeId, title: "Fix save", description: "Line 40", tasks: [{ title: "Repro", completed: false }] });
       // What the form showed when it opened (the webview sends this as `base`).
-      const base = { title: "Fix save", description: "Line 40", typeId: ctx.typeId, categoryId: "general", priority: null, tasks: [{ title: "Repro", completed: false }] };
+      const base = {
+        title: "Fix save",
+        description: "Line 40",
+        typeId: ctx.typeId,
+        categoryId: GENERAL_CATEGORY_ID,
+        priority: null,
+        tasks: [{ title: "Repro", completed: false }],
+      };
       return { ...ctx, note, base };
     }
 
@@ -928,7 +936,7 @@ describe("SidebarController note editor save answer", () => {
           title: "Fix the save",
           description: "Line 40",
           typeId,
-          categoryId: "general",
+          categoryId: GENERAL_CATEGORY_ID,
           tasks: base.tasks,
         }),
         (err: unknown) =>
@@ -952,7 +960,7 @@ describe("SidebarController note editor save answer", () => {
         title: "Fix the save",
         description: "Line 40",
         typeId,
-        categoryId: "general",
+        categoryId: GENERAL_CATEGORY_ID,
         tasks: base.tasks,
       });
       const stored = items.get(note.id)!;
@@ -969,7 +977,7 @@ describe("SidebarController note editor save answer", () => {
         base: { ...base, title: " Fix save ", description: "Line 40" },
         title: "Renamed",
         typeId,
-        categoryId: "general",
+        categoryId: GENERAL_CATEGORY_ID,
       });
       assert.strictEqual(items.get(note.id)!.title, "Renamed");
     });

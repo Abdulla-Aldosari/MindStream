@@ -7,12 +7,15 @@
 
 import type { Frame, Page } from "@playwright/test";
 import { GENERAL_CATEGORY_ID, type MindStreamData } from "../src/models";
-import { answerDialog, buildData, expect, notification, readData, runCommand, showSidebar, test, waitForData } from "./helpers";
+import { answerDialog, buildData, expect, fixtureId, notification, readData, runCommand, seedId, showSidebar, test, waitForData } from "./helpers";
 
 // Sidebar interactions not covered by the note/link/work-pause specs: the
 // toolbar (filters, View menu, archive), groups, the priority control, the
 // viewer menu, the types/categories/report modals, the emoji picker, and the
 // Escape chain across stacked overlays.
+
+/** The id of the "Work" category of `seededData`. */
+const WORK_ID = fixtureId("cat", 1);
 
 /** Three notes in two categories and two types, one per status and priority. */
 function seededData(): MindStreamData {
@@ -21,8 +24,8 @@ function seededData(): MindStreamData {
     { title: "Bravo note", status: "completed", priority: "low" },
     { title: "Charlie note", status: "in-progress", priority: "medium" },
   ]);
-  data.categories.push({ id: "work", label: "Work", order: 1, createdAt: "2026-11-01T10:00:00.000Z" });
-  data.items[0].categoryId = "work";
+  data.categories.push({ id: WORK_ID, label: "Work", order: 1, createdAt: "2026-11-01T10:00:00.000Z" });
+  data.items[0].categoryId = WORK_ID;
   data.items[2].typeId = data.types[1].id;
   return data;
 }
@@ -52,7 +55,7 @@ test("the category and type filters narrow the list and recount", async ({ launc
   await expect(sidebar.locator(".card")).toHaveCount(3);
 
   await sidebar.locator("#category-filter-btn").click();
-  await sidebar.locator('#category-filter-menu .cs-item[data-value="work"]').click();
+  await sidebar.locator(`#category-filter-menu .cs-item[data-value="${WORK_ID}"]`).click();
   await expect(sidebar.locator(".card")).toHaveCount(1);
   await expect(card(sidebar, "Alpha note")).toBeVisible();
   await expect(sidebar.locator("#category-filter-btn .cs-btn-label")).toHaveText("Work");
@@ -309,7 +312,7 @@ test("the viewer's options menu copies the id, and Escape closes the menu before
   await sidebar.locator("#viewer-option-btn").click();
   await sidebar.locator('#viewer-options-menu .cs-item[data-action="copy-id"]').click();
   await expect(sidebar.locator("#viewer-options-menu")).toBeHidden();
-  await expect.poll(() => session.app.evaluate(({ clipboard }) => clipboard.readText())).toBe("seed-1");
+  await expect.poll(() => session.app.evaluate(({ clipboard }) => clipboard.readText())).toBe(seedId(1));
 
   await session.page.keyboard.press("Escape");
   await expect(sidebar.locator("#view-modal")).toBeHidden();
@@ -364,7 +367,7 @@ test("types: add one with a picked icon, rename it, and change another type's ic
 test("types: Restore default types adds back only the missing ones, from the modal and from the command", async ({ launch }) => {
   const data = buildData();
   data.types = data.types.filter((t) => t.label !== "Plan" && t.label !== "Docs");
-  data.types.push({ id: "mine", label: "Mine", icon: "bug", createdAt: "2026-11-01T10:00:00.000Z" });
+  data.types.push({ id: fixtureId("type", 1), label: "Mine", icon: "bug", createdAt: "2026-11-01T10:00:00.000Z" });
   const session = await launch({ data });
   const sidebar = await showSidebar(session.page);
 
