@@ -144,8 +144,9 @@ src/
   storage.ts              StorageService (IStorage impl): loads/saves the JSON file
                          safely (write to .tmp then rename), default data creation,
                          normalizeData() for incomplete or hand-edited data (a file
-                         with no types gets the default types back),
-                         reloadIfExternal() to pick up out-of-process changes, and
+                         with no types gets the default types back; a missing
+                         workspaceID is created in memory), reloadIfExternal() to
+                         pick up out-of-process changes, isWorkspaceIdStored(), and
                          the save guard (StorageProblem, StorageError, getProblem()).
   workspaceStorage.ts     Thin helper: binds a StorageService to the open workspace
                          folder (.vscode/mindstream.data.json at the project root).
@@ -404,7 +405,18 @@ src/
                          removeImportBackup(), backupFileName(). See "Import JSON".
   report.ts                buildWeeklyReport(): computes weekly created/completed/
                          in-progress/archived counts and lists.
-  util.ts                  newId() (crypto.randomUUID), nowIso(), debounce().
+  ids.ts                   Ids of notes, types and categories: 8 lower-case characters from
+                         ID_ALPHABET (digits and letters without i, l, o, u), seven random
+                         and a GF(32) check character (checkCharacter, withCheckCharacter).
+                         newId(taken) draws again while the id is taken in its own kind
+                         (takenNoteIds: archived too; takenTypeIds: type ids, every note's
+                         typeId and every defaultTypeId; takenCategoryIds: category ids and
+                         every note's categoryId); newIds() for a batch; newWorkspaceId()
+                         (8 random characters, no check). idFault() names the first fault
+                         (alphabet, length, check); foldIdCase() lowers ASCII A-Z only, for
+                         ids sent by a caller. The built-in category id is "00000012"
+                         (GENERAL_CATEGORY_ID in models.ts). Stored ids are not checked yet.
+  util.ts                  nowIso(), debounce().
   tasks.ts                 sanitizeTasks(): cleans a note's task list (from the
                          webview or a hand-edited file). See §11.
 
@@ -760,6 +772,15 @@ nothing at all, and its message alone explains it.
   field that an older version can safely ignore does not raise `DATA_VERSION`;
   a change that would break the meaning for it does (see the comment on
   `DATA_VERSION` in `models.ts`).
+- **`workspaceID`** (the project's own id, the second key of the file after
+  `version`) is created in memory by `createEmptyData()` and by
+  `normalizeData()` when the file has none; a present value is kept as written.
+  A load or a reload never saves it: the first successful save of any kind
+  writes it. `isWorkspaceIdStored()` tells whether the file holds it. The first
+  JSON export (`exportJson`) saves the project first through every write
+  refusal (`NotesService.storeWorkspaceId()`): a refused save writes no export,
+  and an export that fails after that save reports both outcomes ("Project
+  identity saved; export failed"). No other export saves.
 - `validateImportData()` refuses a file with `version > DATA_VERSION` before any
   dialog. An older file (or one without `version`) is accepted and goes through
   `normalizeData()`, like a data file being loaded.
