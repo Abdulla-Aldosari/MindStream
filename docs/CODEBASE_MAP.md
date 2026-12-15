@@ -224,13 +224,16 @@ src/
                          change, paged), getNote() (re-finds the code link, then excerpts
                          it), listTypesAndCategories(), getWorkPauseNote(), projectSummary().
                          Reads never refuse while work is paused or saving is off.
-  mcp/mcpTypes.ts         Shared types of the tool layer: ToolContext, ToolDefinition,
-                         ToolResult (ok with data, or a refusal with a code, a message,
-                         a fix, and bounded fields), ROUTER_ERROR_CODES. No SDK, no vscode.
+  mcp/mcpTypes.ts         Shared types of the tool layer: ToolContext, ToolDefinition (its
+                         handler takes the request's ReplyContext; replyBudget met or
+                         pending), ToolResult (ok with data, or a refusal with a code, a
+                         message, a fix, and bounded fields), ROUTER_ERROR_CODES,
+                         REPLY_ERROR_CODES. No SDK, no vscode.
   mcp/toolKit.ts          defineTool(): builds a tool from a spec (plain JSON Schema that
                          always requires `workspace`, annotations, a handler that returns
                          a refusal as a result and refuses unknown arguments, naming at most
-                         three) and the sentences every description carries.
+                         three, and passes the request's reply budget to run()) and the
+                         sentences every description carries.
   mcp/toolErrors.ts       toToolError(): a refusal becomes { code, message, fix, fields? }
                          from the values kept where it was raised (AGENT_FIX for the codes
                          with a fixed step). Any other error is rethrown (a bug).
@@ -257,23 +260,38 @@ src/
   mcp/routerRegistry.ts   RouterRegistry: one JSON file per window in a directory shared by
                          the windows of this machine, written atomically, never holding the
                          token. Dead, corrupt, and duplicate entries are ignored.
-  mcp/innerCall.ts        The `POST /call` contract: parseCall(), sendJson(), readBody() with
-                         a 1 MB limit, versionMismatch(), isToolResult().
+  mcp/innerCall.ts        The `POST /call` contract { protocol, name, args, context }:
+                         parseCall(), sendJson(), readBody() with a 1 MB limit,
+                         versionMismatch(), isToolResult().
   mcp/innerServer.ts      InnerServer: a window's own server on 127.0.0.1 (port picked by the
                          system) that runs this window's tools; same guard and token.
   mcp/mcpRouter.ts        createDispatcher(): a call for this window's folder runs here, a
-                         call for another open folder is forwarded (new connection, 10 s limit),
-                         any other folder is WORKSPACE_NOT_OPEN (no path named). It never
-                         touches another workspace's data file.
+                         call for another open folder is forwarded with the request's reply
+                         context (new connection, 10 s limit), any other folder is
+                         WORKSPACE_NOT_OPEN (no path named). It never touches another
+                         workspace's data file.
   mcp/mcpServerCore.ts    The only file that imports the MCP SDK: builds the server from
-                         MCP_TOOLS (each handler calls the dispatcher) and the Node handler.
-  mcp/mcpHttpServer.ts    McpHttpServer: the public endpoint on 127.0.0.1:<port>/mcp behind
-                         the guard, plus the holder check (answers a nonce with a token proof).
+                         MCP_TOOLS (each handler calls the dispatcher with the request's
+                         reply context, then checkReply()) and the Node handler; the server
+                         factory reads the path from the request the SDK passes
+                         (contextOfRequest()).
+  mcp/replyBudget.ts      The reply budget: PROFILE_REPLY_BYTES (one budget per client, `safe`
+                         for the plain /mcp), the path gate contextOfPath(), the forwarded
+                         context check parseReplyContext(), the one serializer
+                         renderResult(), the measure replyBytesOf() (UTF-8 bytes of the final
+                         tool result), REPLY_TOO_LARGE (replyTooLarge()) and the final check
+                         checkReply(). No SDK, no vscode.
+  mcp/mcpHttpServer.ts    McpHttpServer: the public endpoint on 127.0.0.1:<port>/mcp and
+                         /mcp/<client-id> behind the guard (any other path is 404 after the
+                         token check), plus the holder check (answers a nonce with a token
+                         proof).
   mcp/portHolder.ts       holdFixedPort(): takes the fixed port, retries while another window
                          holds it (router / follower / blocked), probePortHolder().
   mcp/clientList.ts       CLIENTS: the clients the panel lists, by name (GitHub Copilot, Claude
                           Code, Cursor, Cline, Codex, Mistral Vibe, Kilo Code, Zoo Code, Google
                           Antigravity, Any other agent); Copilot first, Any other agent last.
+                          clientUrl(): a client's own address (/mcp/<client-id>; the plain
+                          /mcp for Any other agent).
   mcp/clientConfigs.ts    buildClientConfig(): the paste-ready text of each client (a command, a
                           JSON entry without outer braces, or a TOML table), entryText() and
                           wholeFileText(). One global entry named mindstream, the same for every
@@ -2378,8 +2396,9 @@ mcpController (vscode) -> mcpHttpServer -> mcpServerCore (SDK) -> mcpRouter -> t
 
 ### One endpoint for every workspace
 
-A client keeps one global entry (`http://127.0.0.1:<port>/mcp`, one token) while every
-window of the same editor serves its own folder. Another editor on the machine has its own
+A client keeps one global entry (`http://127.0.0.1:<port>/mcp/<client-id>`, or the plain
+`/mcp` for any other agent; one token) while every window of the same editor serves its own
+folder. Another editor on the machine has its own
 port and its own token, so the two never meet.
 
 - **Inner server** (`innerServer.ts`): every window listens on `127.0.0.1` on a port the
@@ -2416,6 +2435,40 @@ port and its own token, so the two never meet.
   another workspace's data file. `workspace` (the matched folder) is added only to a
   success of `project_summary` or of a tool whose `kind` is `"write"`; never to another
   read or to a refusal.
+
+### Reply budget (`replyBudget.ts`)
+
+- **One budget per client, chosen once per request.** The path of the URL names the client:
+  `/mcp/<client-id>` for a client of `clientList.ts` other than `other`, the plain `/mcp` for
+  the `safe` profile. `PROFILE_REPLY_BYTES` gives the budget (`safe` and `cline` 6,000,
+  `antigravity` 8,000, `vibe` 12,000, `copilot` 18,000, `cursor` and `codex` 28,000,
+  `claude-code` and `kilo` 40,000, `zoo` 64,000; a re-test of a client only corrects its
+  row). The path is a label, not an identity or a credential.
+- **Path gate** (`McpHttpServer.handle`): after the health check, discovery, and the peer and
+  token checks, `contextOfPath()` accepts exactly `/mcp` and `/mcp/<client-id>`
+  (case-sensitive, no trailing slash). Any other path is 404 with one Output line (the
+  bounded `describeCaller`). A caller without the token gets 401, never 404, so client ids
+  cannot be probed; a mistyped id is never mapped to `safe`.
+- **Request scope.** The SDK calls the server factory once per HTTP request with that
+  request (`requestInfo`); `contextOfRequest()` reads its path, and the new server binds the
+  `ReplyContext` `{profile, replyBytes}` to every tool. The dispatcher passes it to a local
+  tool's handler and in a forwarded call (`context`, required). The inner server checks the
+  version, then the context (`parseReplyContext()`: a known profile and an integer from
+  6,000 to 100,000, nothing else), then the tool: a missing or malformed context is
+  `INVALID_INPUT` with the fix "Reload all VS Code windows of MindStream." The budget is
+  never kept in shared state. `PROTOCOL_VERSION` stays 1.
+- **Measure and final check.** `renderResult()` is the one serializer of tool results (one
+  text block with one JSON object, `isError` on a refusal); `replyBytesOf()` counts the
+  UTF-8 bytes of that final result (no JSON-RPC, HTTP, or SSE framing). `checkReply()` runs
+  on every reply after the router added `workspace`: within the budget it passes unchanged;
+  an oversized refusal is a bug (thrown), for every tool; an oversized success of a tool
+  whose `replyBudget` is `met` becomes `REPLY_TOO_LARGE` for a read (fields `replyBytes` and
+  an optional validated `id`; fix "This tool cannot deliver this value within the reply
+  budget.") and a bug for a write; a tool whose budget is still `pending` passes unchanged.
+  Nothing is cut. Every tool is `pending` until the stage that pages or bounds its replies
+  sets `met` (`test/replyBudget.test.ts` lists the met tools).
+- **`limits`**: `project_summary` returns `limits.replyBytes`, the budget of the client that
+  made the request, on forwarded calls too.
 
 ### Security (`httpGuard.ts`)
 
@@ -2580,8 +2633,9 @@ noteRevealed? }`, which the host reads through `parseFocusAnswer()` (the page ne
 `McpController` starts in `activate()`, shows a status bar item only while another
 program holds the port (`$(warning) MCP`, hidden otherwise; the connect command is in
 the More menu and the Command Palette), registers the server with Copilot
-(`mcpServerDefinitionProviders`, `registerMcpServerDefinitionProvider`; the URL goes
-through `asExternalUri`, the headers carry the literal token), and stops in
+(`mcpServerDefinitionProviders`, `registerMcpServerDefinitionProvider`; the URL is
+Copilot's own address `/mcp/copilot` (`copilotServers()`) and goes through
+`asExternalUri`, the headers carry the literal token), and stops in
 `deactivate()`. Its decisions are in `mcpControllerLogic.ts`.
 
 #### The on/off setting
@@ -2659,7 +2713,9 @@ page. `media/mcpConnect.js` and `media/mcpConnect.css` draw it.
 - The page never holds the token. `clientGuides.buildGuide()` draws a masked token; a copy
   button sends `{ client, id }` and the host answers from the values of that moment
   (`copyFor()`), so a token regenerated while the panel is open is the one copied. `copyTextFor()`
-  answers `undefined` for an id the client's page does not list. The eye button asks for the
+  answers `undefined` for an id the client's page does not list. A client's page and copies
+  use its own address (`clientUrl()`: `/mcp/<client-id>`; Any other agent keeps `/mcp`); the
+  status strip shows the plain address. The eye button asks for the
   header, shown for 15 seconds (`REVEAL_MS`) and masked again by a redraw.
 - The messages the page may send are whitelisted by `parsePageMessage()`: `ready`, `open`,
   `back`, `copy`, `reveal`, `copyRules`, `regenerate`, `openSettings`. Each client id is checked against `CLIENTS`;

@@ -278,7 +278,7 @@ Runs the local MCP server that lets AI agents read and update your notes. See
 `mindstream.mcp.port` · `integer` from 1024 to 65535, or empty · no default · Machine
 
 Advanced. The local port that AI agents connect to,
-`http://127.0.0.1:<port>/mcp`. See
+`http://127.0.0.1:<port>/mcp/<agent>` (the plain `/mcp` for any other agent). See
 [Use MindStream with AI Agents (MCP)](../README.md#use-mindstream-with-ai-agents-mcp).
 
 <!-- asset: mcp-port-address.png -->

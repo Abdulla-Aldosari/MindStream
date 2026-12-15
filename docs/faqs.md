@@ -494,6 +494,12 @@ The token stays hidden on the page until you press the eye button, which shows
 it for 15 seconds. Nothing is written to a file for you: you paste what the page
 gives you into the agent's own configuration.
 
+Each agent's page gives its own address, `http://127.0.0.1:<port>/mcp/<agent>`:
+the part after `/mcp` sets how large MindStream's replies to that agent can be.
+The **Any other agent** page gives the plain `/mcp`, which gets the smallest
+replies. An entry you copied before the addresses had the agent's name still
+works, with the smallest replies: copy it again from the agent's page.
+
 <!-- asset: mcp-client-page.png -->
 
 ![A client page: the steps, a field with a copy button, and the entry block](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/mcp-client-page.png)
