@@ -5,6 +5,12 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
+// A plain `click()` is too fast for some VS Code versions, such as the oldest one
+// that `engines.vscode` allows (the one `playwright.min.config.ts` runs): the menu
+// item is highlighted, but the click is ignored and its command never runs. Slow
+// the click down with `click({ delay: 100 })`, which waits 100 ms between pressing
+// and releasing the mouse button (see `clickMoreMenuItem`).
+
 import { _electron, expect, test as base, type ElectronApplication, type Frame, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -272,7 +278,7 @@ export async function expectCommandHidden(page: Page, title: string): Promise<vo
  */
 export async function clickMoreMenuItem(page: Page, title: string): Promise<void> {
   await page.locator('.part.sidebar .title-actions .action-label[aria-label="More"]').first().click();
-  await page.locator(".monaco-menu .action-item", { hasText: title }).first().click();
+  await page.locator(".monaco-menu .action-item", { hasText: title }).first().click({ delay: 100 });
 }
 
 /** The in-window dialog (`window.dialogStyle` is "custom" in every test window). */
@@ -291,6 +297,19 @@ export async function answerDialog(page: Page, button: string): Promise<void> {
 /** A VS Code notification (toast) containing the text. */
 export function notification(page: Page, text: string | RegExp) {
   return page.locator(".notifications-toasts").getByText(text);
+}
+
+/**
+ * Waits for the toast that `--disable-extensions` shows a moment after startup,
+ * then clears it. While it appears it can close an open menu, so call this
+ * before a step that opens the sidebar's More menu.
+ */
+export async function dismissExtensionsDisabledToast(page: Page): Promise<void> {
+  const toast = page.locator(".notification-toast", { hasText: "All installed extensions are temporarily disabled." });
+  await expect(toast).toBeVisible();
+  await toast.hover();
+  await toast.locator('.action-label[aria-label^="Clear Notification"]').click();
+  await expect(toast).toBeHidden();
 }
 
 /** Reads the data file from disk. */

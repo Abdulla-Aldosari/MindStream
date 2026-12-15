@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { buildData, clickMoreMenuItem, expect, guideFrame, notification, readData, runCommand, showSidebar, test, waitForData } from "./helpers";
+import { buildData, clickMoreMenuItem, dismissExtensionsDisabledToast, expect, guideFrame, notification, readData, runCommand, showSidebar, test, waitForData } from "./helpers";
 import { connectionOf, freePort, openConnectPanel, readClipboard, waitForMcp } from "./mcpAgent";
 
 test("the values copied from the panel work: a real client can add a note with them", async ({ launch }) => {
@@ -77,13 +77,14 @@ test("the More menu opens the panel, and no longer lists Copy agent rules while 
   await showSidebar(session.page);
   await waitForMcp(port);
 
+  await dismissExtensionsDisabledToast(session.page);
   await session.page.locator('.part.sidebar .title-actions .action-label[aria-label="More"]').first().click();
   await expect(session.page.locator(".monaco-menu .action-item", { hasText: "Connect an AI agent" })).toHaveCount(1);
   await expect(session.page.locator(".monaco-menu .action-item", { hasText: "Copy agent rules" })).toHaveCount(0);
   await session.page.keyboard.press("Escape");
 
   await clickMoreMenuItem(session.page, "Connect an AI agent");
-  const panel = await guideFrame(session.page);
+  const panel = await guideFrame(session.page, 10_000);
   await expect(panel.locator(".guide-client")).toHaveCount(10);
 
   // The command stays in the Command Palette.
