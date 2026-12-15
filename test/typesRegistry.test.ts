@@ -122,10 +122,10 @@ describe("TypesRegistry", () => {
     assert.strictEqual(storage.getData().types.length, before.length);
   });
 
-  it("restoreDefaults never duplicates: it ignores case and spaces, and writes nothing when all exist", () => {
+  it("restoreDefaults never duplicates: it ignores case, and writes nothing when all exist", () => {
     const { storage, types } = setup();
     const task = types.list().find((t) => t.label === "Task")!;
-    types.rename(task.id, "  TASK ");
+    types.rename(task.id, "TASK");
     const saves = storage.saved.length;
     const snapshot = JSON.stringify(storage.getData());
     assert.deepStrictEqual(types.restoreDefaults(), []);

@@ -13,7 +13,7 @@ import { CategoriesRegistry } from "../categoriesRegistry";
 import { WorkPauseStore } from "../workPauseStore";
 import { LinkFiles, LinkTracker } from "../linkTracker";
 import { PRIORITIES } from "../priority";
-import { ERROR_CODES, noteNotFound } from "../domainError";
+import { ERROR_CODES, checkedId, noteNotFound } from "../domainError";
 import { invalid } from "../noteInput";
 import { AGENT_RULES_VERSION } from "./agentRules";
 import { CodeExcerpt, NoteDetail, NoteSummary, toCodeExcerpt, toNoteDetail, toNoteSummary } from "./noteView";
@@ -148,11 +148,9 @@ function cleanChoices<T extends string>(raw: unknown, field: string, allowed: re
   return values;
 }
 
-function cleanId(raw: unknown, field: string): string {
-  if (typeof raw !== "string" || !raw) {
-    throw invalid(`${field} must be an id`, `Send ${field} as an id from list_types_and_categories.`);
-  }
-  return raw;
+/** A filter id, case-folded and checked like every id a caller sends (file `04` I3, I6). Whether it must exist is file `06` (Stage 8). */
+function cleanId(raw: unknown, kind: "type" | "category"): string {
+  return checkedId(kind, raw);
 }
 
 function cleanInteger(raw: unknown, field: string, min: number, max: number): number {
@@ -183,10 +181,10 @@ function cleanFilter(raw: unknown): CleanFilter {
     clean.status = cleanChoices(input.status, "status", MINDSTREAM_STATUSES);
   }
   if (input.typeId !== undefined) {
-    clean.typeId = cleanId(input.typeId, "typeId");
+    clean.typeId = cleanId(input.typeId, "type");
   }
   if (input.categoryId !== undefined) {
-    clean.categoryId = cleanId(input.categoryId, "categoryId");
+    clean.categoryId = cleanId(input.categoryId, "category");
   }
   if (input.priority !== undefined) {
     clean.priority = cleanChoices<PriorityFilter>(input.priority, "priority", [...PRIORITIES, "none"]);
@@ -226,7 +224,9 @@ function priorityRank(priority: MindStreamPriority | undefined): number {
 /**
  * Everything an agent reads, as plain functions: no `vscode`, no MCP SDK. Reads
  * never refuse because work is paused or saving is off: they only look at the
- * data (after picking up a change made outside this instance).
+ * data (after picking up a change made outside this instance). While the
+ * workspace is stopped (a data file that is newer or not valid), no read runs:
+ * every tool refuses first (`NotesService.checkNotStopped`).
  */
 export class NotesQuery {
   constructor(private readonly deps: NotesQueryDeps) {}
@@ -292,13 +292,14 @@ export class NotesQuery {
   /**
    * One note in full, with its code link re-found first (a moved link is
    * stored silently, as when the user opens it) and an excerpt of the linked
-   * code. An unknown id is refused with `NOT_FOUND`.
+   * code. An id of the wrong form is refused with `INVALID_INPUT`, an unknown one with `NOT_FOUND`.
    */
   async getNote(id: unknown, options: { excerptLines?: unknown } = {}): Promise<NoteWithExcerpt> {
     const context = options.excerptLines === undefined ? DEFAULT_EXCERPT_CONTEXT : cleanInteger(options.excerptLines, "excerptLines", 0, MAX_EXCERPT_CONTEXT);
     this.refresh();
     const { items, types, categories, links, files } = this.deps;
-    const found = typeof id === "string" ? items.get(id) : undefined;
+    // The id step of file `04` I6: the form first (`INVALID_INPUT`), then the match (`NOT_FOUND`).
+    const found = items.get(checkedId("note", id));
     if (!found) {
       throw noteNotFound(id);
     }

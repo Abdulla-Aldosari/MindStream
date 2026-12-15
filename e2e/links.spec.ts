@@ -200,15 +200,19 @@ test("when the file is deleted the note is kept and its link is flagged missing"
   expect(readData(session).items).toHaveLength(1);
 });
 
-test("a link in a hand-edited file that points outside the workspace is dropped, the note stays", async ({ launch }) => {
+test("a link in a hand-edited file that points outside the workspace stops the workspace: nothing is shown, dropped or rewritten", async ({ launch }) => {
   const data = buildData([{ title: "Crafted link" }]);
   data.items[0].link = { filePath: "../secret.txt", lineStart: 1, state: "ok" };
   const session = await launch({ data });
   const sidebar = await showSidebar(session.page);
+  const before = fs.readFileSync(session.dataFile, "utf8");
 
-  const card = sidebar.locator(".card", { hasText: "Crafted link" });
-  await expect(card).toBeVisible();
-  await expect(card.locator(".link-badge")).toHaveCount(0);
+  const notice = sidebar.locator("#data-file-lock");
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText(`note 1 in "items" (ID "${data.items[0].id}"), field "link.filePath": it must be a path inside the project`);
+  await expect(notice).not.toContainText("secret");
+  await expect(sidebar.locator(".card", { hasText: "Crafted link" })).toHaveCount(0);
+  expect(fs.readFileSync(session.dataFile, "utf8")).toBe(before);
 });
 
 test("a note linked to a code line is created from the editor's context menu", async ({ launch }) => {

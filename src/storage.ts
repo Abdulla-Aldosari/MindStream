@@ -7,7 +7,7 @@
 
 import * as fs from "fs";
 import * as path from "path";
-import { DATA_VERSION, GENERAL_CATEGORY_ID, MindStreamCategoryDef, MindStreamData, MindStreamItem, MindStreamTypeDef, isStatus } from "./models";
+import { DATA_VERSION, GENERAL_CATEGORY_ID, MindStreamCategoryDef, MindStreamData, MindStreamItem, MindStreamTypeDef } from "./models";
 import { isPriority } from "./priority";
 import { normalizeStoredLink } from "./linkResolver";
 import { normalizeStoredTasks } from "./tasks";
@@ -15,6 +15,7 @@ import { newIds, newWorkspaceId, takenTypeIds } from "./ids";
 import { nowIso } from "./util";
 import { normalizeWorkPauseNote } from "./workPause";
 import { assignRevs, loadedRev, reconcileRevs, snapshotNotes } from "./revision";
+import { describeDataFault, findDataFault } from "./dataValidator";
 
 /** Standalone type that makes it easy to test the layer without depending on vscode. */
 export interface StorageBackend {
@@ -186,6 +187,10 @@ export function createEmptyData(): MindStreamData {
  * version does not know (at the top of the file, on a note, a type, a category,
  * a task or a link) are kept as they are: they come from a newer MindStream
  * that shares the file, and saving must never delete them.
+ *
+ * Loading and Import JSON run the storage gate (`findDataFault`) first, so a
+ * supplied value that is wrong never reaches this function: on that data it
+ * only fills the defaults of absent fields and repairs nothing.
  */
 export function normalizeData(raw: unknown): MindStreamData {
   if (!raw || typeof raw !== "object") {
@@ -285,23 +290,17 @@ export function newerProblem(version: number): StorageProblem {
 }
 
 /**
- * The first note of a raw data file whose `status` is not a known status, as a
- * problem, or `undefined` when every status is known. A value is never guessed:
- * the file stays untouched until the user fixes it.
+ * True when this problem stops the workspace (a data file from a newer MindStream, or one that breaks an
+ * official limit or format): the sidebar shows only the notice of `dataFileLock.ts`, and every MCP tool,
+ * reads included, refuses. A file that cannot be read for a moment only turns saving off.
  */
-function unknownStatusProblem(parsed: Record<string, unknown>): StorageProblem | undefined {
-  if (!Array.isArray(parsed.items)) {
-    return undefined;
-  }
-  for (const entry of parsed.items) {
-    if (!entry || typeof entry !== "object" || !("status" in entry) || isStatus((entry as { status: unknown }).status)) {
-      continue;
-    }
-    const { title, status } = entry as { title?: unknown; status: unknown };
-    const name = typeof title === "string" ? title : "(untitled)";
-    return invalidProblem(`the note "${name}" has an unknown status (${JSON.stringify(status)})`);
-  }
-  return undefined;
+export function isStoppedBy(problem: StorageProblem | undefined): problem is StorageProblem {
+  return problem?.kind === "newer" || problem?.kind === "invalid";
+}
+
+/** The `STORAGE_BLOCKED` refusal of `problem`, for a write or (while stopped) for any call. */
+export function storageBlocked(problem: StorageProblem): StorageError {
+  return new StorageError("STORAGE_BLOCKED", blockedSaveMessage(problem), blockedSaveAgentRefusal(problem));
 }
 
 /** The message of a save refused because of `problem`. */
@@ -323,6 +322,17 @@ export function serializeFailedMessage(err: unknown): string {
 export function revOverflowMessage(title: string): string {
   return `Not saved: the note "${title}" has reached the largest change count (rev) MindStream can store. Nothing was changed. Copy its content into a new note and delete this one.`;
 }
+
+/** The message of a save refused because the data about to be written breaks an official limit or format (`findDataFault`). */
+export function candidateRefusedMessage(detail: string): string {
+  return `Not saved: the change would break a rule of MindStream's stored notes (${detail}). Nothing was changed. Undo the last change, or report this as a MindStream bug if it keeps happening.`;
+}
+
+/** The refusal of a save whose data would break an official limit or format, worded for an automated caller (no detail). */
+export const CANDIDATE_REFUSED_AGENT_REFUSAL: AgentRefusal = {
+  message: "MindStream refused to save: the result would break a rule of its stored notes.",
+  fix: "Tell the user; do not retry the same change.",
+};
 
 /** The refusal of a save whose note `rev` cannot rise any more, worded for an automated caller. */
 export const REV_OVERFLOW_AGENT_REFUSAL: AgentRefusal = {
@@ -373,6 +383,24 @@ export function writeFailedAgentRefusal(err: unknown): AgentRefusal {
 }
 
 /**
+ * Where a JSON parse error is, as " (line L, column C)", or "" when the error does not say. The
+ * parser's own message is never shown: some of its messages quote the text around the error.
+ */
+export function jsonErrorPlace(text: string, err: unknown): string {
+  const message = err instanceof Error ? err.message : "";
+  const lineColumn = /\(line (\d+) column (\d+)\)/.exec(message);
+  if (lineColumn) {
+    return ` (line ${lineColumn[1]}, column ${lineColumn[2]})`;
+  }
+  const position = /at position (\d+)/.exec(message);
+  if (!position) {
+    return "";
+  }
+  const before = text.slice(0, Number(position[1])).split("\n");
+  return ` (line ${before.length}, column ${before[before.length - 1].length + 1})`;
+}
+
+/**
  * Parses raw backend text. No file and an empty file both mean a new project
  * (fresh default data). Anything that is not a JSON object is a problem, never
  * a reason to start over: replacing it would destroy the user's notes.
@@ -387,7 +415,7 @@ export function parseDataText(raw: string | null): { data: MindStreamData; works
   try {
     parsed = JSON.parse(text);
   } catch (err) {
-    return { problem: invalidProblem(`it is not valid JSON (${errorDetail(err)})`) };
+    return { problem: invalidProblem(`it is not valid JSON${jsonErrorPlace(text, err)}`) };
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return { problem: invalidProblem("it does not contain a MindStream data object") };
@@ -397,9 +425,10 @@ export function parseDataText(raw: string | null): { data: MindStreamData; works
   if (typeof record.version === "number" && record.version > DATA_VERSION) {
     return { problem: newerProblem(record.version) };
   }
-  const statusProblem = unknownStatusProblem(record);
-  if (statusProblem) {
-    return { problem: statusProblem };
+  // Checked as written, before `normalizeData` fills the defaults of absent fields: nothing is repaired.
+  const fault = findDataFault(record);
+  if (fault) {
+    return { problem: invalidProblem(describeDataFault(fault)) };
   }
   // Read before normalizing, which creates a missing `workspaceID` in memory.
   const workspaceIdStored = record.workspaceID !== undefined;
@@ -517,6 +546,12 @@ export class StorageService implements IStorage {
     if (stuck) {
       this.restore();
       throw new StorageError("WRITE_FAILED", revOverflowMessage(stuck.title), REV_OVERFLOW_AGENT_REFUSAL);
+    }
+    // The candidate passes the load rules first, so a bug can never write a file the next load would refuse.
+    const fault = findDataFault(data as unknown as Record<string, unknown>);
+    if (fault) {
+      this.restore();
+      throw new StorageError("WRITE_FAILED", candidateRefusedMessage(describeDataFault(fault)), CANDIDATE_REFUSED_AGENT_REFUSAL);
     }
     // Turning the data into text can fail too (a value JSON cannot hold, or a text longer
     // than the engine allows). It must refuse like a failed write: memory restored, nothing saved.

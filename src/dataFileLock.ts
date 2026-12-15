@@ -8,14 +8,21 @@
 import { DATA_VERSION } from "./models";
 import { DATA_FILE_LABEL, StorageProblem } from "./storage";
 
+export { isStoppedBy } from "./storage";
+
 /**
- * The data file lock: while the data file was written by a newer MindStream,
- * this version can neither read nor write it, so the sidebar shows only a
- * notice and every action that uses the notes is hidden and refused. Pure
- * rules (no `vscode`), so they are unit-tested directly.
+ * The data file lock (the stopped workspace): while the data file was written by
+ * a newer MindStream, or holds a value that breaks an official limit or format
+ * (`findDataFault`), this version neither shows nor writes the notes. The sidebar
+ * shows only a notice, every action that uses the notes is hidden and refused,
+ * and every MCP tool answers `STORAGE_BLOCKED`. It clears by itself once the file
+ * is fixed. Pure rules (no `vscode`), so they are unit-tested directly.
  */
 
-/** VS Code context key that is true while the data file is from a newer MindStream (drives `when` clauses). */
+/**
+ * VS Code context key that is true while the workspace is stopped (drives `when` clauses). The name
+ * predates the invalid-file stop and is kept, because the `when` clauses of `package.json` use it.
+ */
 export const DATA_FILE_LOCK_CONTEXT_KEY = "mindstream.dataFileNewer";
 
 /** The FAQ section that explains the lock. Absolute, so it opens the same page from anywhere. */
@@ -32,8 +39,24 @@ export interface DataFileLockView {
   helpUrl: string;
 }
 
-/** The notice for this storage problem, or `undefined` when the data file is not from a newer MindStream. */
+/** The FAQ section that explains the stop for a data file that is not valid. */
+export const INVALID_DATA_FILE_HELP_URL = "https://github.com/Abdulla-Aldosari/MindStream/blob/main/docs/faqs.md#mindstream-stopped-the-data-file-is-not-valid";
+
+/** The notice for this storage problem, or `undefined` when it does not stop the workspace. */
 export function dataFileLockOf(problem: StorageProblem | undefined): DataFileLockView | undefined {
+  if (problem?.kind === "invalid") {
+    return {
+      title: `MindStream is stopped: the data file ${DATA_FILE_LABEL} is not valid`,
+      // The message names the place and the rule, never the value.
+      reason: [problem.message, "This keeps your notes safe: MindStream does not show, change or repair the file until it is fixed."],
+      options: [
+        "Fix the file at the place named above, or restore it (for example from Git). MindStream reloads it by itself.",
+        "Or move the file to a safe place and start again without it: a new file is created with your first note.",
+      ],
+      helpLabel: "More details",
+      helpUrl: INVALID_DATA_FILE_HELP_URL,
+    };
+  }
   if (problem?.kind !== "newer") {
     return undefined;
   }

@@ -15,7 +15,7 @@ import {
   MindStreamTypeDef,
   MindStreamWorkPauseNote,
 } from "./models";
-import { IStorage, StorageError, blockedSaveAgentRefusal, blockedSaveMessage, isDataFilePath } from "./storage";
+import { IStorage, isDataFilePath, isStoppedBy, storageBlocked } from "./storage";
 import { ArchivedNoteError, ItemsStore, UpdateItemInput } from "./itemsStore";
 import { TypesRegistry } from "./typesRegistry";
 import { CategoriesRegistry } from "./categoriesRegistry";
@@ -24,7 +24,7 @@ import { LinkFiles, LinkTracker } from "./linkTracker";
 import { DEFAULT_PRIORITY, PRIORITIES, isPriority } from "./priority";
 import { MAX_WORK_PAUSE_TEXT } from "./workPause";
 import { buildLinkAt, isSafeRelativePath, sanitizeLink } from "./linkResolver";
-import { DomainError, noteNotFound, quoted, workPaused } from "./domainError";
+import { DomainError, IdKind, checkedId, idNotFound, quoted, workPaused } from "./domainError";
 import { isStoredRev } from "./revision";
 import { FIELD_LABEL, NOTE_FIELDS, NoteField, changedSince, cleanDescription, cleanIcon, cleanLabel, cleanStatus, cleanTasks, cleanTitle, invalid, storedValue } from "./noteInput";
 
@@ -125,7 +125,7 @@ export interface NotesServiceDeps {
  *
  * Every write, in this order:
  * 1. picks up a change made outside this instance (`reloadIfExternal`);
- * 2. refuses while work is paused (`WORK_PAUSED`) or saving is off (`STORAGE_BLOCKED`);
+ * 2. refuses while saving is off (`STORAGE_BLOCKED`), then while work is paused (`WORK_PAUSED`);
  * 3. checks ids (`NOT_FOUND`), archived notes (`NOTE_ARCHIVED`), and input
  *    (`INVALID_INPUT`, `DUPLICATE`, `LINK_INVALID`);
  * 4. refuses content that changed since the caller read it (`CONFLICT`);
@@ -155,17 +155,36 @@ export class NotesService {
     }
   }
 
+  /** Picks up a change made outside this instance, telling the listeners when it changed anything. */
+  private reload(): void {
+    if (this.deps.storage.reloadIfExternal()) {
+      this.emit();
+    }
+  }
+
+  /** Storage before Work Pause (file `13` K9): a stopped and paused workspace answers `STORAGE_BLOCKED`. */
   private beginWrite(allowWhilePaused = false): void {
     const { storage, workPause } = this.deps;
-    if (storage.reloadIfExternal()) {
-      this.emit();
+    this.reload();
+    const problem = storage.getProblem();
+    if (problem) {
+      throw storageBlocked(problem);
     }
     if (!allowWhilePaused && workPause.isPaused()) {
       throw workPaused();
     }
-    const problem = storage.getProblem();
-    if (problem) {
-      throw new StorageError("STORAGE_BLOCKED", blockedSaveMessage(problem), blockedSaveAgentRefusal(problem));
+  }
+
+  /**
+   * Refuses every call, reads included, with `STORAGE_BLOCKED` while the workspace is stopped (a data
+   * file that is newer or not valid), after picking up an outside change: once the file is fixed, the
+   * same call goes on. Every MCP tool runs it first.
+   */
+  checkNotStopped(): void {
+    this.reload();
+    const problem = this.deps.storage.getProblem();
+    if (isStoppedBy(problem)) {
+      throw storageBlocked(problem);
     }
   }
 
@@ -195,13 +214,21 @@ export class NotesService {
 
   // --- Lookups ---
 
-  /** The note with this id; refuses an unknown id with `NOT_FOUND`. */
-  getNote(id: unknown): MindStreamItem {
-    const note = typeof id === "string" ? this.deps.items.get(id) : undefined;
-    if (!note) {
-      throw noteNotFound(id);
+  /**
+   * The shared id step of every lookup (file `04` I6): the case folding of I3, then `INVALID_INPUT` for
+   * an id of the wrong form, then an exact match in the expected kind, or `NOT_FOUND`.
+   */
+  private lookup<T>(kind: IdKind, value: unknown, find: (id: string) => T | undefined): T {
+    const found = find(checkedId(kind, value));
+    if (found === undefined) {
+      throw idNotFound(kind, value);
     }
-    return note;
+    return found;
+  }
+
+  /** The note with this id; refuses an id of the wrong form with `INVALID_INPUT` and an unknown one with `NOT_FOUND`. */
+  getNote(id: unknown): MindStreamItem {
+    return this.lookup("note", id, (clean) => this.deps.items.get(clean));
   }
 
   /** The type with this id; refuses an unknown id with `NOT_FOUND`. */
@@ -215,19 +242,11 @@ export class NotesService {
   }
 
   private requireType(id: unknown): MindStreamTypeDef {
-    const type = typeof id === "string" ? this.deps.types.get(id) : undefined;
-    if (!type) {
-      throw new DomainError("NOT_FOUND", `the note's type no longer exists (id ${quoted(id)})`, "Pick an existing type, or add one from Manage Types.");
-    }
-    return type;
+    return this.lookup("type", id, (clean) => this.deps.types.get(clean));
   }
 
   private requireCategory(id: unknown): MindStreamCategoryDef {
-    const category = typeof id === "string" ? this.deps.categories.get(id) : undefined;
-    if (!category) {
-      throw new DomainError("NOT_FOUND", `the category no longer exists (id ${quoted(id)})`, "Pick an existing category.");
-    }
-    return category;
+    return this.lookup("category", id, (clean) => this.deps.categories.get(clean));
   }
 
   private assertNotArchived(note: MindStreamItem): void {

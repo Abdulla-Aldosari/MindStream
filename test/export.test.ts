@@ -13,6 +13,7 @@ import { CategoriesRegistry } from "../src/categoriesRegistry";
 import { STATUS_LABEL, buildMarkdownExport, buildWeeklyReportText, validateImportData } from "../src/export";
 import { buildWeeklyReport } from "../src/report";
 import { DATA_VERSION, GENERAL_CATEGORY_ID, MINDSTREAM_STATUSES, STATUS_LABEL as MODEL_STATUS_LABEL } from "../src/models";
+import { withCheckCharacter } from "../src/ids";
 import { InMemoryStorage } from "./helpers";
 
 describe("STATUS_LABEL", () => {
@@ -188,15 +189,17 @@ describe("buildMarkdownExport", () => {
 });
 
 describe("buildWeeklyReportText", () => {
+  const typeId = withCheckCharacter("type001");
+
   function makeItems(): ItemsStore {
     return new ItemsStore(new InMemoryStorage(createEmptyData()));
   }
 
   it("renders the summary and both lists when populated", () => {
     const items = makeItems();
-    const completed = items.create({ typeId: "t", title: "Shipped" });
+    const completed = items.create({ typeId, title: "Shipped" });
     items.changeStatus(completed.id, "completed");
-    const wip = items.create({ typeId: "t", title: "WIP" });
+    const wip = items.create({ typeId, title: "WIP" });
     items.changeStatus(wip.id, "in-progress");
 
     const report = buildWeeklyReport(items, new Date());
@@ -220,8 +223,8 @@ describe("buildWeeklyReportText", () => {
 });
 
 describe("validateImportData", () => {
-  const entry = { id: "x", label: "X" };
-  const item = { id: "i", typeId: "t", categoryId: GENERAL_CATEGORY_ID, title: "A" };
+  const entry = { id: withCheckCharacter("entry01"), label: "X" };
+  const item = { id: withCheckCharacter("n00000a"), typeId: entry.id, categoryId: GENERAL_CATEGORY_ID, title: "A", status: "pending" };
 
   it("accepts a data file, including one without notes", () => {
     assert.deepStrictEqual(validateImportData(createEmptyData()), { ok: true });
@@ -253,8 +256,9 @@ describe("validateImportData", () => {
   });
 
   it("rejects the whole file when one entry is malformed", () => {
-    const result = validateImportData({ types: [entry], categories: [entry], items: [item, { id: "j", title: "No type" }] });
+    const noType = { id: withCheckCharacter("n00000b"), categoryId: GENERAL_CATEGORY_ID, title: "No type", status: "pending" };
+    const result = validateImportData({ types: [entry], categories: [entry], items: [item, noType] });
     assert.strictEqual(result.ok, false);
-    assert.ok(!result.ok && result.reason.includes('entry 2 of "items"'));
+    assert.ok(!result.ok && result.reason.includes(`note 2 in "items" (ID "${noType.id}"), field "typeId"`), JSON.stringify(result));
   });
 });

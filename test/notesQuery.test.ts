@@ -17,7 +17,7 @@ import { ERROR_CODES, errorCodeOf } from "../src/domainError";
 import { GENERAL_CATEGORY_ID, MindStreamLink } from "../src/models";
 import { DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT, NotesQuery } from "../src/mcp/notesQuery";
 import { AGENT_RULES_VERSION } from "../src/mcp/agentRules";
-import { BLOCKED, FakeFiles, InMemoryStorage } from "./helpers";
+import { BLOCKED, FakeFiles, InMemoryStorage, UNKNOWN_ID } from "./helpers";
 
 function setup(options: { priority?: boolean } = {}) {
   const storage = new InMemoryStorage(createEmptyData());
@@ -253,11 +253,12 @@ describe("NotesQuery.getNote", () => {
     assert.strictEqual((await query.getNote(id)).note.archived, true);
   });
 
-  it("refuses an unknown id with NOT_FOUND", async () => {
+  it("refuses an unknown id with NOT_FOUND, and a malformed or non-text id with INVALID_INPUT", async () => {
     const { query } = setup();
-    await assert.rejects(query.getNote("gone"), refuses("NOT_FOUND"));
-    await assert.rejects(query.getNote(undefined), refuses("NOT_FOUND"));
-    await assert.rejects(query.getNote(42), refuses("NOT_FOUND"));
+    await assert.rejects(query.getNote(UNKNOWN_ID), refuses("NOT_FOUND"));
+    await assert.rejects(query.getNote("gone"), refuses("INVALID_INPUT"));
+    await assert.rejects(query.getNote(undefined), refuses("INVALID_INPUT"));
+    await assert.rejects(query.getNote(42), refuses("INVALID_INPUT"));
   });
 });
 

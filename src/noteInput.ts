@@ -23,9 +23,12 @@ export const MAX_NOTE_TITLE = 300;
 export const MAX_NOTE_DESCRIPTION = 50000;
 /** Longest type or category name, in characters. */
 export const MAX_LABEL = 80;
-/** Most tasks one note can hold. */
-export const MAX_TASKS = 200;
-const MAX_ICON = 60;
+/** Most tasks one note can hold (with `MAX_TASK_TITLE`, the whole list is at most 10,000 characters). */
+export const MAX_TASKS = 40;
+/** Longest type icon name, in characters. */
+export const MAX_ICON = 60;
+/** The characters of a type icon name (a codicon name). */
+export const ICON_PATTERN = /^[a-zA-Z0-9-]+$/;
 
 /** The note fields a caller can edit. The code link is never one of them. */
 export const NOTE_FIELDS = ["title", "description", "typeId", "categoryId", "priority", "tasks"] as const;
@@ -45,7 +48,8 @@ export function invalid(reason: string, fix: string): DomainError {
   return new DomainError("INVALID_INPUT", reason, fix);
 }
 
-function oneLine(text: string): string {
+/** The text as one line: line breaks and the spaces around them folded into one space, outer spaces removed. */
+export function oneLine(text: string): string {
   return text.replace(/\s*[\r\n]+\s*/g, " ").trim();
 }
 
@@ -97,12 +101,17 @@ export function cleanStatus(raw: unknown): MindStreamStatus {
   return raw;
 }
 
+/** A type or category name with every run of white space folded into one space and outer spaces removed. */
+export function foldLabel(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim();
+}
+
 /** A type or category name: one line, inner spaces folded. */
 export function cleanLabel(raw: unknown, what: "category" | "type"): string {
   if (typeof raw !== "string") {
     throw invalid(`the ${what} name must be text`, `Send the ${what} name as a string.`);
   }
-  const label = raw.replace(/\s+/g, " ").trim();
+  const label = foldLabel(raw);
   if (!label) {
     throw invalid(`the ${what} name is empty`, `Give the ${what} a name.`);
   }
@@ -114,7 +123,7 @@ export function cleanLabel(raw: unknown, what: "category" | "type"): string {
 
 /** A codicon name, the same rule the webview applies when it draws one (`iconClass`). */
 export function cleanIcon(raw: unknown): string {
-  if (typeof raw !== "string" || raw.length > MAX_ICON || !/^[a-zA-Z0-9-]+$/.test(raw)) {
+  if (typeof raw !== "string" || raw.length > MAX_ICON || !ICON_PATTERN.test(raw)) {
     throw invalid(`${quoted(raw)} is not an icon name`, 'Use a codicon name made of letters, digits and dashes, such as "bug" or "lightbulb".');
   }
   return raw;

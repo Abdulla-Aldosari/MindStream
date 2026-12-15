@@ -10,7 +10,11 @@ import { createEmptyData } from "../src/storage";
 import { CategoriesRegistry } from "../src/categoriesRegistry";
 import { ItemsStore } from "../src/itemsStore";
 import { GENERAL_CATEGORY_ID } from "../src/models";
+import { withCheckCharacter } from "../src/ids";
 import { InMemoryStorage } from "./helpers";
+
+/** A well-formed type id that no type of the data holds. */
+const TYPE_1 = withCheckCharacter("type001");
 
 function setup() {
   const storage = new InMemoryStorage(createEmptyData());
@@ -84,14 +88,14 @@ describe("CategoriesRegistry", () => {
   it("setDefaultType stores the type id and persists it", () => {
     const { storage, categories } = setup();
     const cat = categories.add("Fixes");
-    categories.setDefaultType(cat.id, "type-1");
-    assert.strictEqual(categories.get(cat.id)!.defaultTypeId, "type-1");
-    assert.strictEqual(storage.saved.at(-1)!.categories.find((c) => c.id === cat.id)!.defaultTypeId, "type-1");
+    categories.setDefaultType(cat.id, TYPE_1);
+    assert.strictEqual(categories.get(cat.id)!.defaultTypeId, TYPE_1);
+    assert.strictEqual(storage.saved.at(-1)!.categories.find((c) => c.id === cat.id)!.defaultTypeId, TYPE_1);
   });
 
   it("setDefaultType ignores unknown ids", () => {
     const { categories } = setup();
-    categories.setDefaultType("missing", "type-1");
+    categories.setDefaultType("missing", TYPE_1);
     // no throw
   });
 
@@ -109,9 +113,9 @@ describe("CategoriesRegistry", () => {
   });
 
   it("countItems counts archived items too", () => {
-    const { categories, items } = setup();
+    const { storage, categories, items } = setup();
     const cat = categories.add("C");
-    const item = items.create({ typeId: "t", title: "X", categoryId: cat.id });
+    const item = items.create({ typeId: storage.getData().types[0].id, title: "X", categoryId: cat.id });
     items.setArchived(item.id, true);
     assert.strictEqual(categories.countItems(cat.id), 1);
   });

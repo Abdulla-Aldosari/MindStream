@@ -7,6 +7,7 @@
 
 import * as assert from "assert";
 import { TestWindow, at, makeRegistryDir, refused } from "./mcpWindow";
+import { UNKNOWN_ID } from "./helpers";
 
 const titles = (w: TestWindow) => w.storage.getData().items.map((n) => n.title);
 
@@ -94,7 +95,7 @@ describe("workspace router: routing among three windows in one process", () => {
       assert.strictEqual(at(await dispatch("project_summary", { workspace: folder }), "workspace"), folder);
       assert.strictEqual(at(await dispatch("list_notes", { workspace: folder }), "workspace"), undefined);
       assert.strictEqual(at(await dispatch("list_types_and_categories", { workspace: folder }), "workspace"), undefined);
-      const refusal = refused(await dispatch("get_note", { workspace: folder, id: "gone" }), "NOT_FOUND");
+      const refusal = refused(await dispatch("get_note", { workspace: folder, id: UNKNOWN_ID }), "NOT_FOUND");
       assert.ok(!JSON.stringify(refusal).includes("/work"), JSON.stringify(refusal));
     }
     (b.ctx.view as unknown as { outcome: unknown }).outcome = { shown: false, reason: "sidebar-not-visible", message: "The sidebar is not open." };

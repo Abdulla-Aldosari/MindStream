@@ -15,7 +15,7 @@ import { DomainError } from "./domainError";
 import { buildMarkdownExport, buildWeeklyReportText, validateImportData } from "./export";
 import { filterNotes } from "./exportSelection";
 import { DONT_SHOW_AGAIN, checkNotes } from "./markdownCheck";
-import { MergeSummary, planMerge } from "./importMerge";
+import { MergePlan, MergeSummary, findDuplicateLabels, planForeignMerge, planMerge } from "./importMerge";
 import { createImportBackup, removeImportBackup } from "./importBackup";
 import { MINDSTREAM_STATUSES, MindStreamData, MindStreamItem, MindStreamStatus, STATUS_LABEL } from "./models";
 import { buildWeeklyReport } from "./report";
@@ -223,15 +223,22 @@ export async function exportJson(deps: CommandsDeps, storage: IStorage, storeWor
 }
 
 /**
- * Imports a JSON data file. `Merge` (see `planMerge`) matches types and
- * categories by name, adds what is missing, keeps the current Work Pause note,
- * and, for a note with a current id and a visible difference, keeps the one
- * changed last. It asks nothing beyond Merge or Replace. `Replace` swaps in the file's data, including its Work Pause
- * note (always imported as not paused). Everything is computed in memory and
- * written once; right before that write, a project with at least one note is
- * backed up to `importBackupDir` (a failed backup stops the import, and a
- * failed write removes the backup). Does nothing while the Work Pause lock is
- * on. While the data file cannot be saved, it explains why and changes nothing.
+ * Imports a JSON data file (file `04` I5). The file must pass every load rule
+ * (`validateImportData`) before anything is shown. `Merge` of a file with this
+ * project's `workspaceID` (see `planMerge`) matches types and categories by
+ * name, adds what is missing, keeps the current Work Pause note, and, for a
+ * note with a current id and a visible difference, keeps the one changed last.
+ * `Merge` of a file from another project, or with no `workspaceID`, only adds,
+ * with new ids (`planForeignMerge`); the dialog says so before the choice. It
+ * asks nothing beyond Merge or Replace. `Replace` swaps in the file's notes,
+ * types, categories and Work Pause note (always imported as not paused), with
+ * the file's ids, and keeps the project's own `workspaceID`. The file's `rev`
+ * counters are ignored in both modes. Everything is computed in memory and
+ * written once. After the dialog, Work Pause and the storage state are checked
+ * again on the latest data; then a project with at least one note is backed up
+ * to `importBackupDir` (a failed backup stops the import, and a failed write
+ * removes the backup). Does nothing while the Work Pause lock is on. While the
+ * data file cannot be saved, it explains why and changes nothing.
  */
 export async function importJson(deps: CommandsDeps, storage: IStorage, refresh: () => void): Promise<void> {
   if (storage.getData().workPauseNote?.paused === true) {
@@ -258,13 +265,26 @@ export async function importJson(deps: CommandsDeps, storage: IStorage, refresh:
     await deps.showErrorMessage(`MindStream: The selected file is not a MindStream data file: ${check.reason}. Nothing was changed.`);
     return;
   }
+  // Read from the file before normalizing, which creates a missing one.
+  const rawWorkspaceId = (parsed as { workspaceID?: unknown }).workspaceID;
+  const fileWorkspaceId = typeof rawWorkspaceId === "string" ? rawWorkspaceId : undefined;
   const incoming = normalizeData(parsed);
   // An import never turns the lock on: the user must not be locked out by a file.
   if (incoming.workPauseNote) {
     incoming.workPauseNote = { ...incoming.workPauseNote, paused: false };
   }
   const current = storage.getData();
-  const preview = planMerge(current, incoming).summary;
+  const plan = (target: MindStreamData): MergePlan => (fileWorkspaceId === target.workspaceID ? planMerge(target, incoming) : planForeignMerge(target, incoming));
+  const preview = plan(current).summary;
+  const foreign =
+    fileWorkspaceId === current.workspaceID
+      ? []
+      : [
+          "",
+          fileWorkspaceId === undefined
+            ? "This file has no workspaceID and will be treated as another project: Merge adds all its notes as new notes."
+            : "This file comes from another project (another workspaceID): Merge adds all its notes as new notes.",
+        ];
   const report = [
     "MindStream - Import JSON",
     "",
@@ -273,6 +293,7 @@ export async function importJson(deps: CommandsDeps, storage: IStorage, refresh:
     "",
     `Merge: ${describeMergePreview(preview)}`,
     "Replace: swaps all current data for the file's.",
+    ...foreign,
     ...(current.items.length > 0 ? ["", `Your current notes are backed up to ${deps.importBackupDir} before the import.`] : []),
   ].join("\n");
   const choice = await deps.showWarningMessage(report, { modal: true }, "Merge", "Replace");
@@ -280,18 +301,39 @@ export async function importJson(deps: CommandsDeps, storage: IStorage, refresh:
     return;
   }
 
-  // Read again: the data may have been reloaded while the dialog was open.
+  // Checked again on the latest data: the file may have changed, or work been paused, while the dialog was open.
+  if (storage.reloadIfExternal()) {
+    refresh();
+  }
+  if (storage.getData().workPauseNote?.paused === true) {
+    await deps.showErrorMessage("MindStream: Import stopped: work was paused while the dialog was open. Nothing was changed.");
+    return;
+  }
+  const latestProblem = storage.getProblem();
+  if (latestProblem) {
+    await deps.showErrorMessage(`MindStream: Import is not possible right now. ${latestProblem.message} Nothing was changed. ${latestProblem.howToFix}`);
+    return;
+  }
   const latest = storage.getData();
-  let next: MindStreamData = incoming;
+  // Replace keeps the file's ids and this project's own identity.
+  let next: MindStreamData = { ...incoming, workspaceID: latest.workspaceID };
   let summary: MergeSummary | undefined;
   if (choice === "Merge") {
-    const plan = planMerge(latest, incoming);
-    if (!mergeChangesAnything(plan.summary)) {
+    const duplicate = fileWorkspaceId === latest.workspaceID ? undefined : findDuplicateLabels(latest);
+    if (duplicate) {
+      const kinds = duplicate.kind === "type" ? "types" : "categories";
+      await deps.showErrorMessage(
+        `MindStream: Merge stopped: two ${kinds} here have the same name ("${duplicate.labels[0]}" and "${duplicate.labels[1]}"), so the file's ${kinds} cannot be matched to them. Nothing was changed. Rename one of them, then import again.`
+      );
+      return;
+    }
+    const merged = plan(latest);
+    if (!mergeChangesAnything(merged.summary)) {
       await deps.showInformationMessage("MindStream: Nothing to merge. Everything in the file is already here, so nothing was changed.");
       return;
     }
-    next = plan.data;
-    summary = plan.summary;
+    next = merged.data;
+    summary = merged.summary;
   }
 
   let backup: string | undefined;

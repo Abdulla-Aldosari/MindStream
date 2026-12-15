@@ -8,6 +8,7 @@
 import * as assert from "assert";
 import { MCP_TOOLS } from "../src/mcp/tools";
 import { TestEndpoint, dataOf, legacyRequest, legacyResult, raw, type ToolAnswer } from "./mcpEndpoint";
+import { UNKNOWN_ID } from "./helpers";
 
 /**
  * A client of the 2025 protocol, sent as raw JSON-RPC (no client library of the
@@ -50,7 +51,7 @@ describe("MCP endpoint: a client of the 2025 protocol", () => {
   });
 
   it("returns a refusal as an error result", async () => {
-    const call = legacyRequest("tools/call", { name: "get_note", arguments: { workspace: "/work/a", id: "gone" } }, 4);
+    const call = legacyRequest("tools/call", { name: "get_note", arguments: { workspace: "/work/a", id: UNKNOWN_ID } }, 4);
     const result = legacyResult((await raw(endpoint.port, endpoint.headers(), call)).text) as ToolAnswer;
     assert.strictEqual(result.isError, true);
     assert.strictEqual(dataOf(result).code, "NOT_FOUND");

@@ -16,7 +16,7 @@ import { NotesService } from "../src/notesService";
 import { DomainError, ERROR_CODES, errorCodeOf } from "../src/domainError";
 import { MAX_NOTE_TITLE } from "../src/noteInput";
 import { MAX_WORK_PAUSE_TEXT } from "../src/workPause";
-import { BLOCKED, FakeFiles, InMemoryStorage } from "./helpers";
+import { BLOCKED, FakeFiles, InMemoryStorage, UNKNOWN_ID } from "./helpers";
 import { GENERAL_CATEGORY_ID } from "../src/models";
 
 function setup(options: { priority?: boolean } = {}) {
@@ -101,20 +101,20 @@ describe("NotesService refusals change nothing", () => {
     unchanged();
   });
 
-  it("refuses unknown ids (NOT_FOUND) instead of doing nothing silently", async () => {
+  it("refuses unknown ids (NOT_FOUND) and a non-text id (INVALID_INPUT) instead of doing nothing silently", async () => {
     const { notes, snapshot } = setup();
     const unchanged = snapshot();
-    assert.throws(() => notes.updateNote("gone", { title: "X" }), code("NOT_FOUND"));
-    assert.throws(() => notes.changeStatus("gone", "completed"), code("NOT_FOUND"));
-    assert.throws(() => notes.setTaskCompleted("gone", 0, "T", true), code("NOT_FOUND"));
-    assert.throws(() => notes.deleteNote("gone"), code("NOT_FOUND"));
-    assert.throws(() => notes.addNote({ title: "X", typeId: "gone" }), code("NOT_FOUND"));
-    assert.throws(() => notes.addNote({ title: "X", typeId: null }), code("NOT_FOUND"));
-    assert.throws(() => notes.addNote({ title: "X", categoryId: "gone" }), code("NOT_FOUND"));
-    assert.throws(() => notes.renameCategory("gone", "X"), code("NOT_FOUND"));
-    assert.throws(() => notes.setCategoryDefaultType(GENERAL_CATEGORY_ID, "gone"), code("NOT_FOUND"));
-    assert.throws(() => notes.renameType("gone", "X"), code("NOT_FOUND"));
-    await assert.rejects(notes.setArchived("gone", true), code("NOT_FOUND"));
+    assert.throws(() => notes.updateNote(UNKNOWN_ID, { title: "X" }), code("NOT_FOUND"));
+    assert.throws(() => notes.changeStatus(UNKNOWN_ID, "completed"), code("NOT_FOUND"));
+    assert.throws(() => notes.setTaskCompleted(UNKNOWN_ID, 0, "T", true), code("NOT_FOUND"));
+    assert.throws(() => notes.deleteNote(UNKNOWN_ID), code("NOT_FOUND"));
+    assert.throws(() => notes.addNote({ title: "X", typeId: UNKNOWN_ID }), code("NOT_FOUND"));
+    assert.throws(() => notes.addNote({ title: "X", typeId: null }), code("INVALID_INPUT"));
+    assert.throws(() => notes.addNote({ title: "X", categoryId: UNKNOWN_ID }), code("NOT_FOUND"));
+    assert.throws(() => notes.renameCategory(UNKNOWN_ID, "X"), code("NOT_FOUND"));
+    assert.throws(() => notes.setCategoryDefaultType(GENERAL_CATEGORY_ID, UNKNOWN_ID), code("NOT_FOUND"));
+    assert.throws(() => notes.renameType(UNKNOWN_ID, "X"), code("NOT_FOUND"));
+    await assert.rejects(notes.setArchived(UNKNOWN_ID, true), code("NOT_FOUND"));
     unchanged();
   });
 

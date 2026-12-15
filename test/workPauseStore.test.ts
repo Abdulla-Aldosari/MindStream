@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
-import { StorageError, createEmptyData } from "../src/storage";
+import { StorageError, createEmptyData, parseDataText } from "../src/storage";
 import { WorkPauseStore } from "../src/workPauseStore";
 import { MAX_WORK_PAUSE_TEXT } from "../src/workPause";
 import { BLOCKED, InMemoryStorage } from "./helpers";
@@ -52,17 +52,29 @@ describe("WorkPauseStore", () => {
     assert.notStrictEqual(store.get().updatedAt, first);
   });
 
-  it("save never cuts the text: the limit is refused by NotesService, not applied here", () => {
-    const { store } = setup();
-    store.save("x".repeat(MAX_WORK_PAUSE_TEXT + 10));
-    assert.strictEqual(store.get().text.length, MAX_WORK_PAUSE_TEXT + 10);
+  it("save never cuts the text: a text at the limit is kept whole, and a longer one is refused by the save (WRITE_FAILED), saving nothing", () => {
+    const { storage, store } = setup();
+    assert.strictEqual(store.save("x".repeat(MAX_WORK_PAUSE_TEXT)), true);
+    assert.strictEqual(store.get().text.length, MAX_WORK_PAUSE_TEXT);
+    const saves = storage.saved.length;
+    const before = JSON.stringify(storage.getData());
+    assert.throws(
+      () => store.save("y".repeat(MAX_WORK_PAUSE_TEXT + 10)),
+      (e: unknown) => e instanceof StorageError && e.code === "WRITE_FAILED" && e.message.includes('field "text"')
+    );
+    assert.strictEqual(storage.saved.length, saves);
+    assert.strictEqual(JSON.stringify(storage.getData()), before);
+    assert.strictEqual(store.get().text.length, MAX_WORK_PAUSE_TEXT);
   });
 
-  it("get keeps a stored text longer than the limit whole", () => {
-    const storage = new InMemoryStorage(createEmptyData());
-    const long = "y".repeat(MAX_WORK_PAUSE_TEXT + 500);
-    storage.getData().workPauseNote = { text: long, updatedAt: "2026-11-11T10:00:00.000Z", paused: false };
-    assert.strictEqual(new WorkPauseStore(storage).get().text, long);
+  it("a data file with a Work Pause text longer than the limit does not load (invalid), and the message holds no text", () => {
+    const data = createEmptyData();
+    data.workPauseNote = { text: "y".repeat(MAX_WORK_PAUSE_TEXT + 500), updatedAt: "2026-11-11T10:00:00.000Z", paused: false };
+    const r = parseDataText(JSON.stringify(data));
+    assert.ok("problem" in r);
+    assert.strictEqual(r.problem.kind, "invalid");
+    assert.ok(r.problem.message.includes('field "text"'), r.problem.message);
+    assert.ok(!r.problem.message.includes("yy"), r.problem.message);
   });
 
   it("save(…, true) saves and pauses in one write", () => {

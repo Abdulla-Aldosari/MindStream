@@ -18,7 +18,7 @@ import { WorkPauseStore } from "../src/workPauseStore";
 import { LinkTracker } from "../src/linkTracker";
 import { NotesService } from "../src/notesService";
 import { DomainError } from "../src/domainError";
-import { BLOCKED, FakeFiles, InMemoryStorage } from "./helpers";
+import { BLOCKED, FakeFiles, InMemoryStorage, UNKNOWN_ID } from "./helpers";
 import { StorageError } from "../src/storage";
 import { GENERAL_CATEGORY_ID } from "../src/models";
 
@@ -326,7 +326,7 @@ describe("SidebarController.handleMessage", () => {
 
   it("deleteItem refuses an unknown id (NOT_FOUND) without prompting", async () => {
     const { ui, controller } = setup();
-    await assert.rejects(controller.handleMessage({ type: "deleteItem", id: "missing" }), (err: unknown) => err instanceof DomainError && err.code === "NOT_FOUND");
+    await assert.rejects(controller.handleMessage({ type: "deleteItem", id: UNKNOWN_ID }), (err: unknown) => err instanceof DomainError && err.code === "NOT_FOUND");
     assert.strictEqual(ui.confirmedNotes.length, 0);
   });
 
@@ -455,7 +455,7 @@ describe("SidebarController.handleMessage", () => {
   it("setCategoryDefaultType refuses an unknown category (NOT_FOUND) without prompting", async () => {
     const { ui, controller } = setup();
     ui.pickTypeResult = "anything";
-    await assert.rejects(controller.handleMessage({ type: "setCategoryDefaultType", id: "missing" }), (err: unknown) => err instanceof DomainError && err.code === "NOT_FOUND");
+    await assert.rejects(controller.handleMessage({ type: "setCategoryDefaultType", id: UNKNOWN_ID }), (err: unknown) => err instanceof DomainError && err.code === "NOT_FOUND");
     assert.strictEqual(ui.pickedTypes.length, 0);
   });
 
@@ -796,7 +796,8 @@ describe("SidebarController tasks", () => {
     const id = items.create({ typeId, title: "G", tasks: [{ title: "A", completed: false }] }).id;
     const saves = storage.saved.length;
     const bad = [
-      [{ type: "setTaskCompleted", index: 0, title: "A", completed: true }, "NOT_FOUND"],
+      [{ type: "setTaskCompleted", index: 0, title: "A", completed: true }, "INVALID_INPUT"],
+      [{ type: "setTaskCompleted", id: UNKNOWN_ID, index: 0, title: "A", completed: true }, "NOT_FOUND"],
       [{ type: "setTaskCompleted", id, index: 0.5, title: "A", completed: true }, "INVALID_INPUT"],
       [{ type: "setTaskCompleted", id, title: "A", completed: true }, "INVALID_INPUT"],
       [{ type: "setTaskCompleted", id, index: 0, completed: true }, "INVALID_INPUT"],
@@ -866,9 +867,9 @@ describe("SidebarController note editor save answer", () => {
 
   it("refuses a note with a missing or unknown type and answers not ok", async () => {
     const { controller, ui, items, typeId } = setup();
-    await assert.rejects(controller.handleMessage({ type: "addItem", title: "A", saveId: 1 }), /type no longer exists/);
-    await assert.rejects(controller.handleMessage({ type: "addItem", title: "A", typeId: "gone", saveId: 2 }), /type no longer exists/);
-    await assert.rejects(controller.handleMessage({ type: "addItem", title: "A", typeId, categoryId: "gone", saveId: 3 }), /category no longer exists/);
+    await assert.rejects(controller.handleMessage({ type: "addItem", title: "A", saveId: 1 }), /the type ID must be text/);
+    await assert.rejects(controller.handleMessage({ type: "addItem", title: "A", typeId: UNKNOWN_ID, saveId: 2 }), /no type has the ID/);
+    await assert.rejects(controller.handleMessage({ type: "addItem", title: "A", typeId, categoryId: UNKNOWN_ID, saveId: 3 }), /no category has the ID/);
     assert.strictEqual(items.list().length, 0);
     assert.deepStrictEqual(ui.saveAnswers, [
       { saveId: 1, ok: false },
@@ -997,8 +998,29 @@ describe("SidebarController note editor save answer", () => {
   it("refuses to move a note to an unknown type", async () => {
     const { controller, items, typeId } = setup();
     const note = items.create({ typeId, title: "Kept" });
-    await assert.rejects(controller.handleMessage({ type: "updateItem", id: note.id, title: "Kept", typeId: "gone", saveId: 1 }), /type no longer exists/);
+    await assert.rejects(controller.handleMessage({ type: "updateItem", id: note.id, title: "Kept", typeId: UNKNOWN_ID, saveId: 1 }), /no type has the ID/);
     assert.strictEqual(items.get(note.id)?.typeId, typeId);
+  });
+
+  it("a save over the task limits (40 tasks, 250 characters) is refused with the whole message the sidebar shows, and nothing changes", async () => {
+    const { controller, items, ui, typeId } = setup();
+    const note = items.create({ typeId, title: "Checklist" });
+    const tasks = Array.from({ length: 41 }, (_, i) => ({ title: `Step ${i + 1}`, completed: false }));
+    await assert.rejects(controller.handleMessage({ type: "updateItem", id: note.id, title: "Checklist", tasks, saveId: 1 }), (err: unknown) => {
+      assert.ok(err instanceof DomainError && err.code === "INVALID_INPUT");
+      assert.strictEqual(err.message, "Not saved: a note can hold at most 40 tasks. Nothing was changed. Split the work into several notes.");
+      return true;
+    });
+    const long = [{ title: "x".repeat(251), completed: false }];
+    await assert.rejects(controller.handleMessage({ type: "updateItem", id: note.id, title: "Checklist", tasks: long, saveId: 2 }), (err: unknown) => {
+      assert.strictEqual((err as Error).message, "Not saved: a task title is longer than 250 characters. Nothing was changed. Shorten the task title.");
+      return true;
+    });
+    assert.deepStrictEqual(ui.saveAnswers, [
+      { saveId: 1, ok: false },
+      { saveId: 2, ok: false },
+    ]);
+    assert.strictEqual(items.get(note.id)?.tasks, undefined);
   });
 
   it("deleteType keeps the last type and says why", async () => {
@@ -1147,7 +1169,7 @@ describe("SidebarController note editor save answer", () => {
       const { controller, ui, items, typeId } = setup();
       const empty = items.create({ title: "Empty", typeId });
       await controller.handleMessage({ type: "openNotePreview", id: empty.id });
-      await controller.handleMessage({ type: "openNotePreview", id: "missing" });
+      await controller.handleMessage({ type: "openNotePreview", id: UNKNOWN_ID });
       await controller.handleMessage({ type: "openNotePreview" });
       assert.deepStrictEqual(ui.notePreviews, []);
     });

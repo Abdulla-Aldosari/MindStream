@@ -7,9 +7,13 @@
 
 import { MindStreamData, MindStreamItem } from "../src/models";
 import { assignRevs, loadedRev, snapshotNotes } from "../src/revision";
+import { describeDataFault, findDataFault } from "../src/dataValidator";
+import { withCheckCharacter } from "../src/ids";
 import {
   IStorage,
+  CANDIDATE_REFUSED_AGENT_REFUSAL,
   REV_OVERFLOW_AGENT_REFUSAL,
+  candidateRefusedMessage,
   SERIALIZE_FAILED_AGENT_REFUSAL,
   SaveOptions,
   StorageError,
@@ -93,6 +97,12 @@ export class InMemoryStorage implements IStorage {
       this.data = JSON.parse(this.committed);
       throw new StorageError("WRITE_FAILED", revOverflowMessage(stuck.title), REV_OVERFLOW_AGENT_REFUSAL);
     }
+    // As `StorageService`: a candidate that breaks a load rule is never saved.
+    const fault = findDataFault(data as unknown as Record<string, unknown>);
+    if (fault) {
+      this.data = JSON.parse(this.committed);
+      throw new StorageError("WRITE_FAILED", candidateRefusedMessage(describeDataFault(fault)), CANDIDATE_REFUSED_AGENT_REFUSAL);
+    }
     let text: string;
     try {
       text = JSON.stringify(data);
@@ -123,3 +133,6 @@ export const BLOCKED: StorageProblem = {
   message: "The data file is not valid.",
   howToFix: "Fix the file.",
 };
+
+/** A well-formed id (alphabet, length and check character all right) that no test data holds: a lookup of it answers NOT_FOUND. */
+export const UNKNOWN_ID = withCheckCharacter("zzzzzzz");

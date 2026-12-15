@@ -230,7 +230,7 @@ export function activate(context: vscode.ExtensionContext): MindStreamExports {
   // Set before the view exists so global entry points (editor menu, keybinding)
   // already see the lock after a restart. The sidebar keeps it in sync afterwards.
   void vscode.commands.executeCommand("setContext", WORK_PAUSE_CONTEXT_KEY, workPause.isPaused());
-  // A data file from a newer MindStream: the sidebar shows only a notice and every action on the notes is hidden and refused.
+  // A data file from a newer MindStream, or one that is not valid (the workspace is stopped): the sidebar shows only a notice and every action on the notes is hidden and refused.
   const dataFileLock = () => dataFileLockOf(storage.getProblem());
   void vscode.commands.executeCommand("setContext", DATA_FILE_LOCK_CONTEXT_KEY, dataFileLock() !== undefined);
   const unlessDataFileLocked = guardWhenDataFileLocked(() => dataFileLock() !== undefined);

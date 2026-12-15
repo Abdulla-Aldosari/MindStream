@@ -39,11 +39,10 @@ export const focusCategory = defineTool({
     if (typeof categoryId !== "string" || !categoryId) {
       throw invalid("categoryId is empty or not a text", `Send a category id from list_types_and_categories, or ${JSON.stringify(ALL_CATEGORIES)}.`);
     }
-    if (categoryId !== ALL_CATEGORIES) {
-      // Refuses an unknown category with NOT_FOUND before the sidebar is asked anything.
-      notes.getCategory(categoryId);
-    }
-    const outcome = await focusQuietly(view, { categoryId });
+    // "all" is compared exactly; a category id is folded and checked (INVALID_INPUT, then NOT_FOUND)
+    // before the sidebar is asked anything, and the sidebar gets the stored spelling.
+    const shownId = categoryId === ALL_CATEGORIES ? ALL_CATEGORIES : notes.getCategory(categoryId).id;
+    const outcome = await focusQuietly(view, { categoryId: shownId });
     return { shown: outcome.shown, ...(outcome.reason ? { reason: outcome.reason } : {}), message: outcome.message };
   },
 });

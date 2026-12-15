@@ -10,20 +10,31 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { GENERAL_CATEGORY_ID, MindStreamData, MindStreamItem, MindStreamLink } from "../src/models";
-import { REV_OVERFLOW_AGENT_REFUSAL, StorageError, StorageService, createEmptyData } from "../src/storage";
+import { REV_OVERFLOW_AGENT_REFUSAL, StorageError, StorageService, createEmptyData, parseDataText } from "../src/storage";
 import { ArchivedNoteError, ItemsStore } from "../src/itemsStore";
 import { TypesRegistry } from "../src/typesRegistry";
 import { CategoriesRegistry } from "../src/categoriesRegistry";
 import { FIRST_REV, assignRevs, isStoredRev, loadedRev, reconcileRevs, sameVisibleContent, snapshotNotes } from "../src/revision";
 import { sameNoteContent } from "../src/importMerge";
+import { withCheckCharacter } from "../src/ids";
 import { BLOCKED, InMemoryStorage } from "./helpers";
 
 const MAX = Number.MAX_SAFE_INTEGER;
 
+/** Well-formed ids for the notes and the type of the fixtures. */
+const T1 = withCheckCharacter("type001");
+const A = withCheckCharacter("n00000a");
+const B = withCheckCharacter("n00000b");
+const N1 = withCheckCharacter("n0000n1");
+const N2 = withCheckCharacter("n0000n2");
+const PUSHED = withCheckCharacter("pshed01");
+const FULL = withCheckCharacter("f00000f");
+const FREE = withCheckCharacter("free000");
+
 function note(id: string, over: Partial<MindStreamItem> = {}): MindStreamItem {
   return {
     id,
-    typeId: "t1",
+    typeId: T1,
     categoryId: GENERAL_CATEGORY_ID,
     title: id,
     status: "pending",
@@ -86,14 +97,25 @@ describe("revision token (rev)", () => {
       }
     });
 
-    it("loading keeps a valid rev and gives 1 to a missing or unusable one", () => {
-      const raw = dataWith(note("a", { rev: 7 }), note("b", { rev: undefined as unknown as number }), note("c", { rev: "4" as unknown as number }), note("d", { rev: 0 }));
+    it("loading keeps a valid rev and gives 1 to a missing one", () => {
+      const raw = dataWith(note(A, { rev: 7 }), note(B));
       delete (raw.items[1] as Partial<MindStreamItem>).rev;
       const s = StorageService.fromText(JSON.stringify(raw));
+      assert.strictEqual(s.getProblem(), undefined);
       assert.deepStrictEqual(
         s.getData().items.map((it) => it.rev),
-        [7, 1, 1, 1]
+        [7, 1]
       );
+    });
+
+    it("a stored rev that is not a safe whole number of 1 or more stops the load (invalid), naming the field and not the value", () => {
+      for (const bad of ["4", 0, -3, 1.5, MAX + 1, null, true]) {
+        const r = parseDataText(JSON.stringify(dataWith(note(A, { rev: bad as unknown as number }))));
+        assert.ok("problem" in r, String(bad));
+        assert.strictEqual(r.problem.kind, "invalid", String(bad));
+        assert.ok(r.problem.message.includes(`(ID "${A}"), field "rev"`), r.problem.message);
+        assert.ok(!r.problem.message.split(A).join("").includes(JSON.stringify(bad)), r.problem.message);
+      }
     });
   });
 
@@ -216,18 +238,18 @@ describe("revision token (rev)", () => {
       items.save();
       assert.strictEqual(rev(id), 1);
       const data = storage.getData();
-      data.items.push(note("pushed1", { typeId, rev: 42 }));
+      data.items.push(note(PUSHED, { typeId, rev: 42 }));
       storage.saveData(data);
-      assert.strictEqual(rev("pushed1"), 1);
+      assert.strictEqual(rev(PUSHED), 1);
     });
 
     it("an increase past the largest safe integer refuses the write with WRITE_FAILED and saves nothing", () => {
       withDir((dir, file) => {
-        const text = writeFile(file, dataWith(note("full", { rev: MAX }), note("free")));
+        const text = writeFile(file, dataWith(note(FULL, { title: "full", rev: MAX }), note(FREE)));
         const s = StorageService.forDir(dir);
         const items = new ItemsStore(s);
         assert.throws(
-          () => items.update("full", { title: "Again" }),
+          () => items.update(FULL, { title: "Again" }),
           (e: unknown) =>
             e instanceof StorageError &&
             e.code === "WRITE_FAILED" &&
@@ -236,10 +258,10 @@ describe("revision token (rev)", () => {
             e.agentRefusal === REV_OVERFLOW_AGENT_REFUSAL
         );
         assert.strictEqual(fs.readFileSync(file, "utf8"), text);
-        assert.strictEqual(items.get("full")!.title, "full");
-        assert.strictEqual(items.get("full")!.rev, MAX);
+        assert.strictEqual(items.get(FULL)!.title, "full");
+        assert.strictEqual(items.get(FULL)!.rev, MAX);
         // Another note still saves; the full one keeps its value.
-        items.update("free", { title: "Free 2" });
+        items.update(FREE, { title: "Free 2" });
         assert.deepStrictEqual(
           readFile(file).items.map((it) => it.rev),
           [MAX, 2]
@@ -249,21 +271,21 @@ describe("revision token (rev)", () => {
   });
 
   describe("outside changes of the data file", () => {
-    /** A note `n1` at rev 5 in this window, saved to disk. */
+    /** A note `N1` at rev 5 in this window, saved to disk. */
     function atRevFive(run: (s: StorageService, items: ItemsStore, file: string) => void): void {
       withDir((dir, file) => {
-        writeFile(file, dataWith(note("n1", { link: linkAt(2) })));
+        writeFile(file, dataWith(note(N1, { link: linkAt(2) })));
         const s = StorageService.forDir(dir);
         const items = new ItemsStore(s);
         for (const title of ["b", "c", "d", "e"]) {
-          items.update("n1", { title });
+          items.update(N1, { title });
         }
-        assert.strictEqual(items.get("n1")!.rev, 5);
+        assert.strictEqual(items.get(N1)!.rev, 5);
         run(s, items, file);
       });
     }
 
-    /** Writes the file as another tool would: `change` edits the stored note `n1`. Returns the text. */
+    /** Writes the file as another tool would: `change` edits the stored note `N1`. Returns the text. */
     function editOutside(file: string, change: (n: MindStreamItem) => void): string {
       const data = readFile(file);
       change(data.items[0]);
@@ -287,9 +309,9 @@ describe("revision token (rev)", () => {
             }
           });
           assert.strictEqual(s.reloadIfExternal(), true);
-          assert.strictEqual(items.get("n1")!.rev, expected);
+          assert.strictEqual(items.get(N1)!.rev, expected);
           assert.strictEqual(s.reloadIfExternal(), false);
-          assert.strictEqual(items.get("n1")!.rev, expected);
+          assert.strictEqual(items.get(N1)!.rev, expected);
           assert.strictEqual(fs.readFileSync(file, "utf8"), text, "a reload never saves");
         });
       });
@@ -307,7 +329,7 @@ describe("revision token (rev)", () => {
           n.title = "Two";
         });
         s.reloadIfExternal();
-        assert.strictEqual(items.get("n1")!.rev, 7);
+        assert.strictEqual(items.get(N1)!.rev, 7);
         items.create({ typeId: s.getData().types[0].id, title: "Unrelated" });
         assert.strictEqual(readFile(file).items[0].rev, 7);
       });
@@ -316,11 +338,11 @@ describe("revision token (rev)", () => {
     it("a note only in the file keeps its rev, and a note gone from the file is gone", () => {
       atRevFive((s, items, file) => {
         const data = readFile(file);
-        data.items = [note("n2", { rev: 4 })];
+        data.items = [note(N2, { rev: 4 })];
         writeFile(file, data);
         s.reloadIfExternal();
-        assert.strictEqual(items.get("n1"), undefined);
-        assert.strictEqual(items.get("n2")!.rev, 4);
+        assert.strictEqual(items.get(N1), undefined);
+        assert.strictEqual(items.get(N2)!.rev, 4);
       });
     });
 
@@ -333,32 +355,32 @@ describe("revision token (rev)", () => {
         s.reloadIfExternal();
         fs.mkdirSync(`${file}.tmp`);
         assert.throws(
-          () => items.update("n1", { title: "Mine" }),
+          () => items.update(N1, { title: "Mine" }),
           (e: unknown) => e instanceof StorageError && e.code === "WRITE_FAILED"
         );
-        assert.strictEqual(items.get("n1")!.title, "Outside");
-        assert.strictEqual(items.get("n1")!.rev, 6);
+        assert.strictEqual(items.get(N1)!.title, "Outside");
+        assert.strictEqual(items.get(N1)!.rev, 6);
         fs.rmdirSync(`${file}.tmp`);
-        items.update("n1", { title: "Mine" });
+        items.update(N1, { title: "Mine" });
         assert.strictEqual(readFile(file).items[0].rev, 7);
       });
     });
 
     it("an outside link edit raises rev; link tracking in this window does not", () => {
       atRevFive((s, items, file) => {
-        items.setLink("n1", linkAt(3, "changed"));
-        assert.strictEqual(items.get("n1")!.rev, 5);
+        items.setLink(N1, linkAt(3, "changed"));
+        assert.strictEqual(items.get(N1)!.rev, 5);
         editOutside(file, (n) => {
           n.link = { ...n.link!, lineStart: 9 };
         });
         s.reloadIfExternal();
-        assert.strictEqual(items.get("n1")!.rev, 6);
+        assert.strictEqual(items.get(N1)!.rev, 6);
         // The link's state alone is not content.
         editOutside(file, (n) => {
           n.link = { ...n.link!, state: "changed" };
         });
         s.reloadIfExternal();
-        assert.strictEqual(items.get("n1")!.rev, 6);
+        assert.strictEqual(items.get(N1)!.rev, 6);
       });
     });
   });

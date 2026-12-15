@@ -9,6 +9,7 @@ import * as assert from "assert";
 import { createEmptyData } from "../src/storage";
 import { ItemsStore } from "../src/itemsStore";
 import { buildWeeklyReport, formatDate } from "../src/report";
+import { withCheckCharacter } from "../src/ids";
 import { InMemoryStorage } from "./helpers";
 
 describe("formatDate", () => {
@@ -22,6 +23,8 @@ describe("formatDate", () => {
 });
 
 describe("buildWeeklyReport", () => {
+  const typeId = withCheckCharacter("type001");
+
   function makeStore(): ItemsStore {
     return new ItemsStore(new InMemoryStorage(createEmptyData()));
   }
@@ -30,16 +33,16 @@ describe("buildWeeklyReport", () => {
     const items = makeStore();
     const now = new Date();
 
-    items.create({ typeId: "t", title: "New" });
-    const completedNow = items.create({ typeId: "t", title: "Completed" });
+    items.create({ typeId, title: "New" });
+    const completedNow = items.create({ typeId, title: "Completed" });
     items.changeStatus(completedNow.id, "completed");
-    const inProg = items.create({ typeId: "t", title: "WIP" });
+    const inProg = items.create({ typeId, title: "WIP" });
     items.changeStatus(inProg.id, "in-progress");
-    const archNow = items.create({ typeId: "t", title: "Arch" });
+    const archNow = items.create({ typeId, title: "Arch" });
     items.setArchived(archNow.id, true);
 
     // Item created long ago must be excluded from this-week counts.
-    const oldItem = items.create({ typeId: "t", title: "Old" });
+    const oldItem = items.create({ typeId, title: "Old" });
     oldItem.createdAt = "2000-01-01T00:00:00.000Z";
 
     const report = buildWeeklyReport(items, now);
@@ -55,7 +58,7 @@ describe("buildWeeklyReport", () => {
     const items = makeStore();
     const now = new Date();
 
-    const oldCompleted = items.create({ typeId: "t", title: "Old completed" });
+    const oldCompleted = items.create({ typeId, title: "Old completed" });
     items.changeStatus(oldCompleted.id, "completed");
     const stored = items.get(oldCompleted.id)!;
     stored.completedAt = "2000-01-01T00:00:00.000Z";

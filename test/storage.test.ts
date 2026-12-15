@@ -25,6 +25,12 @@ import {
 } from "../src/storage";
 import { DATA_VERSION, GENERAL_CATEGORY_ID } from "../src/models";
 import { ItemsStore } from "../src/itemsStore";
+import { withCheckCharacter } from "../src/ids";
+
+/** Well-formed ids for the notes and the type of the fixtures. */
+const T1 = withCheckCharacter("type001");
+const N1 = withCheckCharacter("n0000n1");
+const N2 = withCheckCharacter("n0000n2");
 
 describe("renameWithRetry", () => {
   const failing = (code: string, times: number) => {
@@ -291,8 +297,8 @@ describe("StorageService", () => {
       const s1 = StorageService.forDir(dir);
       const data = s1.getData();
       data.items.push({
-        id: "i1",
-        typeId: "t1",
+        id: N1,
+        typeId: T1,
         categoryId: GENERAL_CATEGORY_ID,
         title: "Hello",
         status: "pending",
@@ -348,8 +354,8 @@ describe("StorageService.reloadIfExternal", () => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const externalData = createEmptyData();
       externalData.items.push({
-        id: "ext-1",
-        typeId: "t1",
+        id: N2,
+        typeId: T1,
         categoryId: GENERAL_CATEGORY_ID,
         title: "External edit",
         status: "pending",
@@ -458,7 +464,7 @@ describe("describeStorageTransition", () => {
 });
 
 describe("parseDataText newer and unknown values", () => {
-  const note = { id: "n", typeId: "t", categoryId: GENERAL_CATEGORY_ID, title: "Broken note", archived: false, createdAt: "", updatedAt: "" };
+  const note = { id: N1, typeId: T1, categoryId: GENERAL_CATEGORY_ID, title: "Broken note", archived: false, createdAt: "", updatedAt: "" };
 
   it("refuses a file with a higher version without reading it", () => {
     const r = parseDataText(JSON.stringify({ version: DATA_VERSION + 1, types: [], categories: [], items: [] }));
@@ -474,19 +480,23 @@ describe("parseDataText newer and unknown values", () => {
     assert.ok("data" in parseDataText(JSON.stringify({})));
   });
 
-  it("refuses a note with an unknown status and names the note and the value", () => {
+  it("refuses a note with an unknown status, naming the note's place and the field but not its title or the value", () => {
     const r = parseDataText(JSON.stringify({ version: 1, items: [{ ...note, status: "done" }] }));
     assert.ok("problem" in r);
     assert.strictEqual(r.problem.kind, "invalid");
-    assert.ok(r.problem.message.includes("Broken note"));
-    assert.ok(r.problem.message.includes('"done"'));
+    assert.ok(r.problem.message.includes(`note 1 in "items" (ID "${N1}"), field "status"`), r.problem.message);
+    assert.ok(!r.problem.message.includes("Broken note"), r.problem.message);
+    assert.ok(!r.problem.message.includes("done"), r.problem.message);
   });
 
-  it("accepts every known status and a note without a status key", () => {
+  it("accepts every known status, and refuses a note without a status key (the status is required)", () => {
     for (const status of ["pending", "in-progress", "completed", "canceled"]) {
       assert.ok("data" in parseDataText(JSON.stringify({ items: [{ ...note, status }] })), status);
     }
-    assert.ok("data" in parseDataText(JSON.stringify({ items: [note] })));
+    const r = parseDataText(JSON.stringify({ items: [note] }));
+    assert.ok("problem" in r);
+    assert.strictEqual(r.problem.kind, "invalid");
+    assert.ok(r.problem.message.includes(`field "status"`), r.problem.message);
   });
 });
 
@@ -550,7 +560,7 @@ describe("StorageService protection of the data file", () => {
   function dataWithNote(title: string) {
     const data = createEmptyData();
     data.items.push({
-      id: "n1",
+      id: N1,
       typeId: data.types[0].id,
       categoryId: GENERAL_CATEGORY_ID,
       title,
@@ -602,7 +612,7 @@ describe("StorageService protection of the data file", () => {
 
       const data = s.getData();
       data.items[0].title = "Changed in place";
-      data.items.push({ ...data.items[0], id: "n2" });
+      data.items.push({ ...data.items[0], id: N2 });
       assert.throws(() => s.saveData(data), StorageError);
       assert.strictEqual(s.getData().items.length, 1);
       assert.strictEqual(s.getData().items[0].title, "Original");
@@ -646,7 +656,7 @@ describe("StorageService protection of the data file", () => {
       const data = s.getData();
       data.items[0].title = "Changed in place";
       // A BigInt makes JSON.stringify throw a TypeError.
-      data.items.push({ ...data.items[0], id: "n2", extra: 1n } as unknown as (typeof data.items)[number]);
+      data.items.push({ ...data.items[0], id: N2, extra: 1n } as unknown as (typeof data.items)[number]);
 
       assert.throws(
         () => s.saveData(data),
@@ -673,7 +683,7 @@ describe("StorageService protection of the data file", () => {
       const data = s.getData();
       const loop: Record<string, unknown> = {};
       loop.self = loop;
-      data.items.push({ ...data.items[0], id: "n2", loop } as unknown as (typeof data.items)[number]);
+      data.items.push({ ...data.items[0], id: N2, loop } as unknown as (typeof data.items)[number]);
 
       assert.throws(
         () => s.saveData(data),
@@ -804,7 +814,7 @@ describe("StorageService protection of the data file", () => {
       (raw.items as Record<string, unknown>[])[0].tags = ["a"];
       writeFile(file, JSON.stringify(raw));
       const s = StorageService.forDir(dir);
-      new ItemsStore(s).update("n1", { title: "Tagged again" });
+      new ItemsStore(s).update(N1, { title: "Tagged again" });
       const saved = JSON.parse(fs.readFileSync(file, "utf8"));
       assert.strictEqual(saved.items[0].title, "Tagged again");
       assert.deepStrictEqual(saved.items[0].tags, ["a"]);

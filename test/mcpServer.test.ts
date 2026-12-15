@@ -9,6 +9,7 @@ import * as assert from "assert";
 import { PROMPTS } from "../src/mcp/prompts";
 import { MCP_TOOLS } from "../src/mcp/tools";
 import { TestEndpoint, ToolAnswer, dataOf } from "./mcpEndpoint";
+import { UNKNOWN_ID } from "./helpers";
 
 /** True when an answer is a MindStream refusal: one JSON object with `ok: false`, a code, a message and a fix. */
 function isMindStreamRefusal(answer: ToolAnswer): boolean {
@@ -129,7 +130,7 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
   });
 
   it("puts a refusal in the text as one object: ok false, code, message, fix, and no current", async () => {
-    const answer = await endpoint.call(await endpoint.connect(), "get_note", { id: "gone" });
+    const answer = await endpoint.call(await endpoint.connect(), "get_note", { id: UNKNOWN_ID });
     assert.strictEqual(answer.isError, true);
     assert.strictEqual(answer.structuredContent, undefined);
     assert.strictEqual(answer.content?.length, 1);
@@ -154,7 +155,7 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
     ] as const) {
       assert.strictEqual(dataOf<{ workspace?: string }>(await endpoint.call(client, name, args)).workspace, undefined, name);
     }
-    const refused = dataOf<{ workspace?: string }>(await endpoint.call(client, "get_note", { id: "gone" }));
+    const refused = dataOf<{ workspace?: string }>(await endpoint.call(client, "get_note", { id: UNKNOWN_ID }));
     assert.strictEqual(refused.workspace, undefined);
   });
 
@@ -163,7 +164,7 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
     const missing = await endpoint.call(client, "get_note", {});
     assert.strictEqual(missing.isError, true);
     assert.strictEqual(isMindStreamRefusal(missing), false, JSON.stringify(missing));
-    const refused = await endpoint.call(client, "get_note", { id: "gone" });
+    const refused = await endpoint.call(client, "get_note", { id: UNKNOWN_ID });
     assert.strictEqual(refused.isError, true);
     assert.strictEqual(isMindStreamRefusal(refused), true);
   });

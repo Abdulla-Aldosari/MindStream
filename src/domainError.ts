@@ -14,6 +14,8 @@
  * two values, so an automated caller gets them apart without parsing.
  */
 
+import { ID_ALPHABET, ID_LENGTH, foldIdCase, idFault } from "./ids";
+
 export type DomainErrorCode = "WORK_PAUSED" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "DUPLICATE" | "LINK_INVALID";
 
 /** Every code a refused MindStream write can carry. */
@@ -78,9 +80,56 @@ export function refusal(reason: string, fix: string): string {
   return `Not saved: ${reason}. Nothing was changed. ${fix}`;
 }
 
-/** The refusal for a note id that does not exist (any more). Shared by the service's lookup and the read layer. */
+/** The kinds of entry a caller names by id. */
+export type IdKind = "note" | "type" | "category";
+
+/** Where a caller finds the ids of a kind. */
+const ID_SOURCE: Record<IdKind, string> = { note: "list_notes", type: "list_types_and_categories", category: "list_types_and_categories" };
+
+function invalidId(kind: IdKind, reason: string): DomainError {
+  return new DomainError("INVALID_INPUT", reason, `Copy the ID exactly from ${ID_SOURCE[kind]} or from the reply that gave it; do not retype or change it.`);
+}
+
+/**
+ * The id a caller sent, with ASCII upper case folded to lower case (file `04` I3), refused with
+ * `INVALID_INPUT` when it cannot be an id of this kind, one fault at a time in the order of I6: a
+ * character outside the alphabet, a length other than 8, a failed check character. The echo is the
+ * value as sent, cut by `quoted`. A refusal never says that an entry was deleted or mistyped.
+ */
+export function checkedId(kind: IdKind, value: unknown): string {
+  if (typeof value !== "string") {
+    throw invalidId(kind, `the ${kind} ID must be text`);
+  }
+  const id = foldIdCase(value);
+  const shown = `${quoted(value)} is not a valid ${kind} ID`;
+  switch (idFault(id)) {
+    case "alphabet": {
+      // Folding keeps every position, so the character is shown as it was sent.
+      const sent = [...value];
+      const bad = [...id].findIndex((ch) => !ID_ALPHABET.includes(ch));
+      return fail(invalidId(kind, `${shown}: it contains ${JSON.stringify(sent[bad])}; IDs use only 0–9 and the letters a–z except i, l, o and u`));
+    }
+    case "length":
+      return fail(invalidId(kind, `${shown}: IDs are ${ID_LENGTH} characters, and this has ${id.length}`));
+    case "check":
+      return fail(invalidId(kind, `${shown}: its last character does not match the first seven, so no entry can have this ID`));
+    default:
+      return id;
+  }
+}
+
+function fail(err: DomainError): never {
+  throw err;
+}
+
+/** The refusal for a well-formed id that matches nothing of its kind. It never says that the entry was deleted. */
+export function idNotFound(kind: IdKind, value: unknown): DomainError {
+  return new DomainError("NOT_FOUND", `no ${kind} has the ID ${quoted(value)}`, "Check the ID again and make sure it's the one you mean.");
+}
+
+/** The refusal for a note id that matches no note. Shared by the service's lookup and the read layer. */
 export function noteNotFound(id: unknown): DomainError {
-  return new DomainError("NOT_FOUND", `the note no longer exists (id ${quoted(id)})`, "It may have been deleted elsewhere. Refresh the list and use a current note.");
+  return idNotFound("note", id);
 }
 
 /** Refuses every write while work is paused; only the user can resume. */

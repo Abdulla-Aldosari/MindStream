@@ -15,6 +15,7 @@ import { TypesRegistry } from "../src/typesRegistry";
 import { CategoriesRegistry } from "../src/categoriesRegistry";
 import { GENERAL_CATEGORY_ID, MindStreamData } from "../src/models";
 import { DONT_SHOW_AGAIN } from "../src/markdownCheck";
+import { withCheckCharacter } from "../src/ids";
 import {
   CommandsDeps,
   EXPORT_ANYWAY,
@@ -564,10 +565,14 @@ describe("importJson", () => {
     return file;
   }
 
+  /** The id of the note in an import file, and the id of a type no project here holds. */
+  const IMPORTED_ID = withCheckCharacter("ext0001");
+  const FILE_TYPE_ID = withCheckCharacter("type00t");
+
   function incomingItem(id: string) {
     return {
       id,
-      typeId: "t",
+      typeId: FILE_TYPE_ID,
       categoryId: GENERAL_CATEGORY_ID,
       title: "Imported",
       status: "pending",
@@ -578,9 +583,11 @@ describe("importJson", () => {
     };
   }
 
-  function incomingData(id: string) {
+  /** An import file with one note; `workspaceID` is left out unless given (the project's own makes it a same-project file). */
+  function incomingData(id: string, workspaceID?: string) {
     return {
       version: 1,
+      ...(workspaceID === undefined ? {} : { workspaceID }),
       types: [],
       categories: [{ id: GENERAL_CATEGORY_ID, label: "General", isDefault: true, order: 0, createdAt: "x" }],
       items: [incomingItem(id)],
@@ -632,7 +639,7 @@ describe("importJson", () => {
     const deps = new FakeDeps();
     const storage = new InMemoryStorage(createEmptyData());
     const before = JSON.stringify(storage.getData());
-    deps.openUris = [{ fsPath: makeImportFile({ ...incomingData("imported-1"), version: 2 }) }];
+    deps.openUris = [{ fsPath: makeImportFile({ ...incomingData(IMPORTED_ID, storage.getData().workspaceID), version: 2 }) }];
     deps.warningResult = "Replace";
     let refreshed = false;
 
@@ -654,7 +661,7 @@ describe("importJson", () => {
     const typeId = storage.getData().types[0].id;
     items.create({ typeId, title: "Local", categoryId: GENERAL_CATEGORY_ID });
 
-    deps.openUris = [{ fsPath: makeImportFile(incomingData("imported-1")) }];
+    deps.openUris = [{ fsPath: makeImportFile(incomingData(IMPORTED_ID, storage.getData().workspaceID)) }];
     deps.warningResult = "Merge";
     let refreshed = false;
 
@@ -671,7 +678,7 @@ describe("importJson", () => {
     it("does nothing at all while the lock is on (no dialog, no change)", async () => {
       const deps = new FakeDeps();
       const storage = new InMemoryStorage({ ...createEmptyData(), workPauseNote: { text: "Locked", updatedAt: "", paused: true } });
-      deps.openUris = [{ fsPath: makeImportFile(incomingData("imported-1")) }];
+      deps.openUris = [{ fsPath: makeImportFile(incomingData(IMPORTED_ID, storage.getData().workspaceID)) }];
       deps.warningResult = "Replace";
       let refreshed = false;
 
@@ -687,18 +694,20 @@ describe("importJson", () => {
     it("Merge keeps the current note and ignores the imported one", async () => {
       const deps = new FakeDeps();
       const storage = new InMemoryStorage({ ...createEmptyData(), workPauseNote: { text: "Mine", updatedAt: "", paused: false } });
-      deps.openUris = [{ fsPath: makeImportFile({ ...incomingData("imported-1"), workPauseNote: note }) }];
+      deps.openUris = [{ fsPath: makeImportFile({ ...incomingData(IMPORTED_ID, storage.getData().workspaceID), workPauseNote: note }) }];
       deps.warningResult = "Merge";
 
       await importJson(deps, storage, () => {});
 
       assert.strictEqual(storage.getData().workPauseNote?.text, "Mine");
+      // The Merge ran: the file's note was added.
+      assert.strictEqual(storage.getData().items.length, 1);
     });
 
     it("Replace brings in the imported note but never as active", async () => {
       const deps = new FakeDeps();
       const storage = new InMemoryStorage(createEmptyData());
-      deps.openUris = [{ fsPath: makeImportFile({ ...incomingData("imported-1"), workPauseNote: note }) }];
+      deps.openUris = [{ fsPath: makeImportFile({ ...incomingData(IMPORTED_ID, storage.getData().workspaceID), workPauseNote: note }) }];
       deps.warningResult = "Replace";
 
       await importJson(deps, storage, () => {});
@@ -709,7 +718,7 @@ describe("importJson", () => {
     it("Replace with a file that has no note removes the current one", async () => {
       const deps = new FakeDeps();
       const storage = new InMemoryStorage({ ...createEmptyData(), workPauseNote: { text: "Old", updatedAt: "", paused: false } });
-      deps.openUris = [{ fsPath: makeImportFile(incomingData("imported-1")) }];
+      deps.openUris = [{ fsPath: makeImportFile(incomingData(IMPORTED_ID, storage.getData().workspaceID)) }];
       deps.warningResult = "Replace";
 
       await importJson(deps, storage, () => {});
@@ -725,14 +734,14 @@ describe("importJson", () => {
     const typeId = storage.getData().types[0].id;
     items.create({ typeId, title: "Local", categoryId: GENERAL_CATEGORY_ID });
 
-    deps.openUris = [{ fsPath: makeImportFile(incomingData("imported-1")) }];
+    deps.openUris = [{ fsPath: makeImportFile(incomingData(IMPORTED_ID, storage.getData().workspaceID)) }];
     deps.warningResult = "Replace";
     let refreshed = false;
 
     await importJson(deps, storage, () => (refreshed = true));
 
     assert.strictEqual(storage.getData().items.length, 1);
-    assert.strictEqual(storage.getData().items[0].id, "imported-1");
+    assert.strictEqual(storage.getData().items[0].id, IMPORTED_ID);
     assert.strictEqual(refreshed, true);
     assert.ok(deps.infos.some((m) => m.includes("Replaced")));
   });
@@ -742,7 +751,7 @@ describe("importJson", () => {
       const deps = new FakeDeps();
       const storage = new InMemoryStorage(createEmptyData());
       storage.problem = BLOCKED;
-      deps.openUris = [{ fsPath: makeImportFile(incomingData("imported-1")) }];
+      deps.openUris = [{ fsPath: makeImportFile(incomingData(IMPORTED_ID, storage.getData().workspaceID)) }];
       deps.warningResult = "Replace";
       let refreshed = false;
 
@@ -756,18 +765,49 @@ describe("importJson", () => {
       assert.strictEqual(storage.getData().items.length, 0);
     });
 
-    it("a save refused after the dialog shows the reason and leaves the data untouched", async () => {
+    it("a storage problem that appears while the dialog is open stops the import before the backup, with the reason", async () => {
       const deps = new FakeDeps();
       const storage = new InMemoryStorage(createEmptyData());
       const items = new ItemsStore(storage);
       items.create({ typeId: storage.getData().types[0].id, title: "Local", categoryId: GENERAL_CATEGORY_ID });
-      deps.openUris = [{ fsPath: makeImportFile(incomingData("imported-1")) }];
+      deps.openUris = [{ fsPath: makeImportFile(incomingData(IMPORTED_ID, storage.getData().workspaceID)) }];
       deps.warningResult = "Merge";
       // The file breaks while the Merge/Replace dialog is open.
       deps.showWarningMessage = async (message: string) => {
         deps.warningMessages.push(message);
         storage.problem = BLOCKED;
         return "Merge";
+      };
+      let refreshed = false;
+
+      await importJson(deps, storage, () => (refreshed = true));
+
+      assert.strictEqual(deps.errors.length, 1);
+      assert.ok(deps.errors[0].includes("Import is not possible right now."));
+      assert.ok(deps.errors[0].includes(BLOCKED.message));
+      assert.ok(deps.errors[0].includes("Nothing was changed."));
+      assert.strictEqual(refreshed, false);
+      assert.strictEqual(deps.infos.length, 0);
+      assert.strictEqual(storage.saved.length, 1);
+      assert.deepStrictEqual(
+        storage.getData().items.map((it) => it.title),
+        ["Local"]
+      );
+      assert.deepStrictEqual(deps.backups(), []);
+    });
+
+    it("a save refused after the dialog shows the reason and leaves the data untouched", async () => {
+      const deps = new FakeDeps();
+      const storage = new InMemoryStorage(createEmptyData());
+      const items = new ItemsStore(storage);
+      items.create({ typeId: storage.getData().types[0].id, title: "Local", categoryId: GENERAL_CATEGORY_ID });
+      deps.openUris = [{ fsPath: makeImportFile(incomingData(IMPORTED_ID, storage.getData().workspaceID)) }];
+      deps.warningResult = "Merge";
+      // The file breaks after the last check, right as the import writes.
+      const save = storage.saveData.bind(storage);
+      storage.saveData = (data, options) => {
+        storage.problem = BLOCKED;
+        save(data, options);
       };
       let refreshed = false;
 
@@ -787,16 +827,16 @@ describe("importJson", () => {
   });
 
   describe("merge by name, newest note, and backup", () => {
-    /** A project with one note, and a file from another project: same default names, other ids. */
+    /** A project with one note, and a file of the same project (same workspaceID) whose types have the same default names but other ids. */
     function setup(importedTitle = "Local") {
       const storage = new InMemoryStorage(createEmptyData());
       const items = new ItemsStore(storage);
       const local = items.create({ typeId: storage.getData().types[1].id, title: "Local", categoryId: GENERAL_CATEGORY_ID });
-      const other = createEmptyData();
+      const other = { ...createEmptyData(), workspaceID: storage.getData().workspaceID };
       const same = importedTitle === "Local";
       other.items.push(
         { ...local, typeId: other.types[1].id, title: importedTitle, updatedAt: same ? local.updatedAt : "2099-01-01T00:00:00.000Z" },
-        { ...incomingItem("imported-1"), status: "pending", typeId: other.types[2].id }
+        { ...incomingItem(IMPORTED_ID), status: "pending", typeId: other.types[2].id }
       );
       return { storage, local, file: makeImportFile(other) };
     }
@@ -814,7 +854,7 @@ describe("importJson", () => {
       const data = storage.getData();
       assert.strictEqual(data.types.length, typesBefore);
       assert.strictEqual(data.categories.length, categoriesBefore);
-      const imported = data.items.find((it) => it.id === "imported-1");
+      const imported = data.items.find((it) => it.id === IMPORTED_ID);
       assert.strictEqual(imported?.typeId, data.types[2].id);
       assert.ok(deps.warningMessages[0].includes("Merge: adds 1 note, 0 types, and 0 categories"));
     });
@@ -837,8 +877,8 @@ describe("importJson", () => {
       const deps = new FakeDeps();
       const storage = new InMemoryStorage(createEmptyData());
       const local = new ItemsStore(storage).create({ typeId: storage.getData().types[0].id, title: "Mine", categoryId: GENERAL_CATEGORY_ID });
-      const other = createEmptyData();
-      other.items.push({ ...local, typeId: other.types[0].id, title: "Old copy", updatedAt: "2000-01-01T00:00:00.000Z" }, { ...incomingItem("imported-1"), status: "pending" });
+      const other = { ...createEmptyData(), workspaceID: storage.getData().workspaceID };
+      other.items.push({ ...local, typeId: other.types[0].id, title: "Old copy", updatedAt: "2000-01-01T00:00:00.000Z" }, { ...incomingItem(IMPORTED_ID), status: "pending" });
       deps.openUris = [{ fsPath: makeImportFile(other) }];
       deps.warningResult = "Merge";
 
@@ -891,7 +931,7 @@ describe("importJson", () => {
     it("makes no backup when the project has no notes", async () => {
       const deps = new FakeDeps();
       const storage = new InMemoryStorage(createEmptyData());
-      deps.openUris = [{ fsPath: makeImportFile(incomingData("imported-1")) }];
+      deps.openUris = [{ fsPath: makeImportFile(incomingData(IMPORTED_ID, storage.getData().workspaceID)) }];
       deps.warningResult = "Merge";
 
       await importJson(deps, storage, () => {});
@@ -937,7 +977,8 @@ describe("importJson", () => {
     it("accepts an older file without a version", async () => {
       const deps = new FakeDeps();
       const storage = new InMemoryStorage(createEmptyData());
-      const old: Partial<ReturnType<typeof incomingData>> = incomingData("imported-1");
+      // A file from before `version` existed has no `workspaceID` either.
+      const old: Partial<ReturnType<typeof incomingData>> = incomingData(IMPORTED_ID);
       delete old.version;
       deps.openUris = [{ fsPath: makeImportFile(old) }];
       deps.warningResult = "Merge";
@@ -965,6 +1006,8 @@ describe("importJson", () => {
 
   describe("revision tokens (rev)", () => {
     const link = { filePath: "src/a.ts", lineStart: 2, state: "ok" as const, anchor: { text: ["return 1;"], before: "function f() {", after: "}" } };
+    /** The id of a note that only the import file holds. */
+    const NEW_ID = withCheckCharacter("new0001");
 
     /** A project with notes at known revs, and a copy of it to edit into the import file. */
     function project() {
@@ -999,13 +1042,13 @@ describe("importJson", () => {
       Object.assign(byId(updated), { title: "From the file", updatedAt: "2099-01-01T00:00:00.000Z", rev: 60 });
       Object.assign(byId(unchanged), { rev: 70 });
       Object.assign(byId(kept), { title: "Older copy", updatedAt: "2000-01-01T00:00:00.000Z", rev: 80 });
-      file.items.push({ ...byId(unchanged), id: "newnote1", title: "New", rev: 90 });
+      file.items.push({ ...byId(unchanged), id: NEW_ID, title: "New", rev: 90 });
 
       await runImport(storage, file, "Merge");
 
       assert.strictEqual(items.get(updated)!.title, "From the file");
       assert.deepStrictEqual(
-        [updated, unchanged, kept, "newnote1"].map((id) => items.get(id)!.rev),
+        [updated, unchanged, kept, NEW_ID].map((id) => items.get(id)!.rev),
         [3, 1, 3, 1]
       );
     });
@@ -1018,13 +1061,13 @@ describe("importJson", () => {
       const byId = (id: string) => file.items.find((it) => it.id === id)!;
       Object.assign(byId(linked), { link: { ...link, lineStart: 5 }, rev: 50 });
       Object.assign(byId(same), { rev: 77 });
-      file.items.push({ ...byId(same), id: "newnote1", title: "New", rev: 40 });
+      file.items.push({ ...byId(same), id: NEW_ID, title: "New", rev: 40 });
 
       await runImport(storage, file, "Replace");
 
       assert.strictEqual(items.get(linked)!.link?.lineStart, 5);
       assert.deepStrictEqual(
-        [linked, same, "newnote1"].map((id) => items.get(id)!.rev),
+        [linked, same, NEW_ID].map((id) => items.get(id)!.rev),
         [4, 2, 1]
       );
     });

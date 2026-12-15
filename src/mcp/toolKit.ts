@@ -105,6 +105,8 @@ export function defineTool(spec: ToolSpec): ToolDefinition {
     kind: spec.kind,
     async handler(args, ctx) {
       try {
+        // A stopped workspace refuses every tool, reads included, before anything else is checked.
+        ctx.notes.checkNotStopped();
         return { ok: true, data: await spec.run(checkArguments(args, allowed), ctx) };
       } catch (err) {
         return toToolError(err);

@@ -176,7 +176,7 @@ describe("the data file cannot be reached through a code link", () => {
   it("get_note returns no excerpt for a link that already points at the data file", async () => {
     const { query, items, files, typeId } = setup();
     files.files.set(DATA_FILE_LABEL, ["line one", "line two"]);
-    const link = { filePath: DATA_FILE_LABEL, lineStart: 1, anchor: { before: [], text: ["line one"], after: [] }, state: "ok" };
+    const link = { filePath: DATA_FILE_LABEL, lineStart: 1, anchor: { text: ["line one"] }, state: "ok" };
     const id = items.create({ typeId, title: "N", link: link as never }).id;
     const result = await query.getNote(id);
     assert.strictEqual(result.excerpt, null);

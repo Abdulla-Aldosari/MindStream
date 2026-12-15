@@ -12,6 +12,7 @@ import * as path from "path";
 import type { WorkspaceFolder } from "vscode";
 import { createWorkspaceStorage } from "../src/workspaceStorage";
 import { GENERAL_CATEGORY_ID } from "../src/models";
+import { withCheckCharacter } from "../src/ids";
 
 function fakeFolder(fsPath: string): WorkspaceFolder {
   return { uri: { fsPath } } as unknown as WorkspaceFolder;
@@ -31,8 +32,8 @@ describe("createWorkspaceStorage", () => {
 
       const data = storage!.getData();
       data.items.push({
-        id: "i1",
-        typeId: "t1",
+        id: withCheckCharacter("n0000n1"),
+        typeId: withCheckCharacter("type001"),
         categoryId: GENERAL_CATEGORY_ID,
         title: "Hello",
         status: "pending",

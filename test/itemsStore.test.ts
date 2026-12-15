@@ -9,7 +9,13 @@ import * as assert from "assert";
 import { StorageError, createEmptyData } from "../src/storage";
 import { ArchivedNoteError, ItemsStore } from "../src/itemsStore";
 import { GENERAL_CATEGORY_ID, MINDSTREAM_STATUSES, isStatus } from "../src/models";
+import { withCheckCharacter } from "../src/ids";
 import { BLOCKED, InMemoryStorage } from "./helpers";
+
+/** Well-formed category ids that no category of the data holds. */
+const CAT_X = withCheckCharacter("cat000x");
+const CAT_1 = withCheckCharacter("cat0001");
+const CAT_2 = withCheckCharacter("cat0002");
 
 describe("isStatus", () => {
   it("accepts every known status and rejects anything else", () => {
@@ -46,11 +52,11 @@ describe("ItemsStore", () => {
       typeId,
       title: "T",
       description: "Desc",
-      categoryId: "cat-x",
+      categoryId: CAT_X,
       status: "completed",
     });
     assert.strictEqual(item.description, "Desc");
-    assert.strictEqual(item.categoryId, "cat-x");
+    assert.strictEqual(item.categoryId, CAT_X);
     assert.strictEqual("tags" in item, false);
     assert.strictEqual(item.status, "completed");
     assert.strictEqual(item.completedAt, item.createdAt);
@@ -165,9 +171,9 @@ describe("ItemsStore", () => {
 
   it("deleteByCategory removes only that category items", () => {
     const { items, typeId } = setup();
-    items.create({ typeId, title: "A", categoryId: "c1" });
-    items.create({ typeId, title: "B", categoryId: "c2" });
-    items.deleteByCategory("c1");
+    items.create({ typeId, title: "A", categoryId: CAT_1 });
+    items.create({ typeId, title: "B", categoryId: CAT_2 });
+    items.deleteByCategory(CAT_1);
     assert.strictEqual(items.list(true).length, 1);
     assert.strictEqual(items.list(true)[0].title, "B");
   });

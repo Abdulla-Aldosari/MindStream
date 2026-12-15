@@ -9,19 +9,65 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { DATA_FILE_LOCK_CONTEXT_KEY, NEWER_DATA_FILE_HELP_URL, dataFileLockOf, guardWhenDataFileLocked, isAllowedDuringDataFileLock } from "../src/dataFileLock";
+import {
+  DATA_FILE_LOCK_CONTEXT_KEY,
+  INVALID_DATA_FILE_HELP_URL,
+  NEWER_DATA_FILE_HELP_URL,
+  dataFileLockOf,
+  guardWhenDataFileLocked,
+  isAllowedDuringDataFileLock,
+} from "../src/dataFileLock";
 import { DATA_VERSION } from "../src/models";
-import { StorageService, newerProblem, unreadableProblem } from "../src/storage";
+import { StorageService, newerProblem, parseDataText, unreadableProblem } from "../src/storage";
 import { BLOCKED } from "./helpers";
 
 const root = path.join(__dirname, "..");
 
 describe("dataFileLockOf", () => {
-  it("is set only for a data file from a newer MindStream", () => {
+  it("is set for a data file from a newer MindStream and for one that is not valid, never for one that cannot be read for a moment", () => {
     assert.ok(dataFileLockOf(newerProblem(DATA_VERSION + 1)));
+    assert.ok(dataFileLockOf(BLOCKED), "an invalid file stops the workspace (file 04 I9)");
     assert.strictEqual(dataFileLockOf(undefined), undefined);
-    assert.strictEqual(dataFileLockOf(BLOCKED), undefined, "an invalid file keeps the normal page and its warning");
     assert.strictEqual(dataFileLockOf(unreadableProblem(new Error("locked"))), undefined);
+  });
+
+  it("an invalid file: names the place and the rule from the problem, says the file is kept safe, and offers fix or move away", () => {
+    const parsed = parseDataText(
+      JSON.stringify({ version: 1, types: [], categories: [], items: [{ id: "k7m2qx0m", typeId: "k7m2qx0m", categoryId: "00000012", title: "Secret title", status: "doing" }] })
+    );
+    assert.ok("problem" in parsed);
+    const view = dataFileLockOf(parsed.problem)!;
+    assert.ok(view.title.includes("not valid"));
+    const all = [view.title, ...view.reason, ...view.options].join(" ");
+    assert.ok(all.includes('note 1 in "items" (ID "k7m2qx0m"), field "status"'), all);
+    assert.ok(!all.includes("doing") && !all.includes("Secret title"), "the notice never shows a stored value");
+    assert.ok(view.reason.join(" ").includes("safe"));
+    assert.strictEqual(view.options.length, 2);
+    assert.ok(view.options[0].includes("reloads it by itself"));
+    assert.ok(view.options[1].includes("move the file to a safe place"));
+    assert.strictEqual(view.helpUrl, INVALID_DATA_FILE_HELP_URL);
+  });
+
+  it("a real invalid file stops, stays untouched, and the stop clears by itself once the file is fixed", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mindstream-lock-test-"));
+    try {
+      const file = path.join(dir, ".vscode", "mindstream.data.json");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const note = { id: "k7m2qx0m", typeId: "k7m2qx0m", categoryId: "00000012", title: "N", status: "pending", tasks: [{ title: "x".repeat(251), completed: false }] };
+      const text = JSON.stringify({ version: 1, types: [], categories: [], items: [note] });
+      fs.writeFileSync(file, text, "utf8");
+      const storage = StorageService.forDir(dir);
+      assert.ok(dataFileLockOf(storage.getProblem()));
+      assert.throws(() => storage.saveData(storage.getData()), /STORAGE_BLOCKED|not valid/);
+      assert.strictEqual(fs.readFileSync(file, "utf8"), text);
+
+      fs.writeFileSync(file, JSON.stringify({ version: 1, types: [], categories: [], items: [{ ...note, tasks: [{ title: "x".repeat(250), completed: false }] }] }), "utf8");
+      assert.strictEqual(storage.reloadIfExternal(), true);
+      assert.strictEqual(dataFileLockOf(storage.getProblem()), undefined);
+      assert.strictEqual(storage.getData().items[0].tasks?.[0].title.length, 250);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("names the file's data version and the one this MindStream reads, and that the file is kept safe", () => {
@@ -68,22 +114,24 @@ describe("dataFileLockOf", () => {
 });
 
 describe("the FAQ section the notice links to", () => {
-  it("exists in docs/faqs.md under the anchor of the link", () => {
-    const faq = fs.readFileSync(path.join(root, "docs", "faqs.md"), "utf8");
-    const anchor = NEWER_DATA_FILE_HELP_URL.split("#")[1];
-    const anchors = faq
-      .split("\n")
-      .filter((line) => line.startsWith("#"))
-      .map((line) =>
-        line
-          .replace(/^#+\s*/, "")
-          .trim()
-          .toLowerCase()
-          .replace(/[^\w\s-]/g, "")
-          .replace(/\s/g, "-")
-      );
-    assert.ok(anchors.includes(anchor), `no heading for #${anchor}`);
-  });
+  for (const url of [NEWER_DATA_FILE_HELP_URL, INVALID_DATA_FILE_HELP_URL]) {
+    it(`exists in docs/faqs.md under the anchor of the link (${url.split("#")[1]})`, () => {
+      const faq = fs.readFileSync(path.join(root, "docs", "faqs.md"), "utf8");
+      const anchor = url.split("#")[1];
+      const anchors = faq
+        .split("\n")
+        .filter((line) => line.startsWith("#"))
+        .map((line) =>
+          line
+            .replace(/^#+\s*/, "")
+            .trim()
+            .toLowerCase()
+            .replace(/[^\w\s-]/g, "")
+            .replace(/\s/g, "-")
+        );
+      assert.ok(anchors.includes(anchor), `no heading for #${anchor}`);
+    });
+  }
 });
 
 describe("isAllowedDuringDataFileLock", () => {

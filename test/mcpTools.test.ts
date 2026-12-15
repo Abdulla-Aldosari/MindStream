@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
-import { createEmptyData } from "../src/storage";
+import { StorageProblem, blockedSaveAgentRefusal, createEmptyData } from "../src/storage";
 import { ItemsStore } from "../src/itemsStore";
 import { TypesRegistry } from "../src/typesRegistry";
 import { CategoriesRegistry } from "../src/categoriesRegistry";
@@ -18,7 +18,7 @@ import { AGENT_RULES_VERSION } from "../src/mcp/agentRules";
 import { MCP_TOOLS, findTool } from "../src/mcp/tools";
 import { MAX_UNKNOWN_NAMES, STATUS_RULE } from "../src/mcp/toolKit";
 import { ToolResult } from "../src/mcp/mcpTypes";
-import { BLOCKED, FakeFiles, FakeView, InMemoryStorage } from "./helpers";
+import { BLOCKED, FakeFiles, FakeView, InMemoryStorage, UNKNOWN_ID } from "./helpers";
 
 function setup() {
   const storage = new InMemoryStorage(createEmptyData());
@@ -257,7 +257,8 @@ describe("MCP read tools", () => {
     const result = await call("get_note", { id: note.id });
     assert.strictEqual(at(result, "note.updatedAt"), note.updatedAt);
     assert.deepStrictEqual(at(result, "note.tasks"), [{ index: 0, title: "T", completed: false }]);
-    refused(await call("get_note", { id: "gone" }), "NOT_FOUND");
+    refused(await call("get_note", { id: UNKNOWN_ID }), "NOT_FOUND");
+    refused(await call("get_note", { id: "gone" }), "INVALID_INPUT");
     refused(await call("get_note", { id: note.id, excerptLines: 99 }), "INVALID_INPUT");
   });
 
@@ -271,11 +272,11 @@ describe("MCP read tools", () => {
     assert.strictEqual(at(result, "text"), "Stopped at the router");
   });
 
-  it("every read tool still answers while work is paused and while saving is off", async () => {
+  it("every read tool still answers while work is paused and while the data file cannot be read", async () => {
     const { call, items, workPause, storage, typeId, snapshot } = setup();
     const id = items.create({ typeId, title: "A" }).id;
     workPause.save("Away", true);
-    storage.problem = BLOCKED;
+    storage.problem = { kind: "unreadable", message: "Cannot read the data file.", howToFix: "Unlock the file." };
     const unchanged = snapshot();
     const reads: [string, unknown][] = [
       ["project_summary", {}],
@@ -288,6 +289,31 @@ describe("MCP read tools", () => {
       ok(await call(name, args));
     }
     unchanged();
+  });
+
+  it("every read tool and focus_category refuse STORAGE_BLOCKED while the data file is invalid or from a newer MindStream", async () => {
+    const problems: StorageProblem[] = [BLOCKED, { kind: "newer", message: "The data file is from a newer version.", howToFix: "Update MindStream.", fileVersion: 9 }];
+    for (const problem of problems) {
+      const { call, items, categories, storage, typeId, snapshot, view } = setup();
+      const id = items.create({ typeId, title: "A" }).id;
+      const categoryId = categories.add("Plan").id;
+      storage.problem = problem;
+      const unchanged = snapshot();
+      const reads: [string, unknown][] = [
+        ["project_summary", {}],
+        ["list_notes", {}],
+        ["get_note", { id }],
+        ["list_types_and_categories", {}],
+        ["get_work_pause_note", {}],
+        ["focus_category", { categoryId }],
+      ];
+      for (const [name, args] of reads) {
+        const failure = refused(await call(name, args), "STORAGE_BLOCKED");
+        assert.deepStrictEqual({ message: failure.message, fix: failure.fix }, blockedSaveAgentRefusal(problem), `${problem.kind} ${name}`);
+      }
+      assert.strictEqual(view.requests.length, 0, "the view is not asked");
+      unchanged();
+    }
   });
 
   it("refuses an unknown argument and a non-object argument list on any tool", async () => {
@@ -429,11 +455,11 @@ describe("MCP refusals: reason and fix apart, bounded", () => {
     const id = items.create({ typeId, title: "N" }).id;
     const huge = "q".repeat(10_000);
     for (const [name, args, code] of [
-      ["get_note", { id: huge }, "NOT_FOUND"],
+      ["get_note", { id: huge }, "INVALID_INPUT"],
       ["set_note_status", { id, status: huge }, "INVALID_INPUT"],
       ["update_note", { id, priority: huge }, "INVALID_INPUT"],
       ["add_note", { title: "N", codeLocation: { filePath: `src/${huge}.ts`, lineStart: 1 } }, "LINK_INVALID"],
-      ["update_note", { id, typeId: huge }, "NOT_FOUND"],
+      ["update_note", { id, typeId: huge }, "INVALID_INPUT"],
     ] as const) {
       const failure = refused(await call(name, args), code);
       assert.ok(JSON.stringify(failure).length < 400, `${name}: ${failure.message}`);
@@ -447,9 +473,9 @@ describe("MCP refusals: reason and fix apart, bounded", () => {
     const archived = refused(await call("set_note_status", { id, status: "completed" }), "NOTE_ARCHIVED");
     assert.strictEqual(archived.message, 'The note "N" is archived, and archived notes are read-only.');
     assert.strictEqual(archived.fix, "Tell the user; unarchive with set_note_archived only if they ask.");
-    const missing = refused(await call("get_note", { id: "gone" }), "NOT_FOUND");
+    const missing = refused(await call("get_note", { id: UNKNOWN_ID }), "NOT_FOUND");
     assert.strictEqual(missing.fix, "Get current ids from list_notes or list_types_and_categories.");
-    const bad = refused(await call("set_note_status", { id: "gone2", status: "x" }), "NOT_FOUND");
+    const bad = refused(await call("set_note_status", { id: UNKNOWN_ID, status: "x" }), "NOT_FOUND");
     assert.ok(!/not saved|nothing was changed/i.test(bad.message), bad.message);
     workPause.save("Away", true);
     const paused = refused(await call("add_note", { title: "N" }), "WORK_PAUSED");
@@ -474,7 +500,8 @@ describe("MCP view tools", () => {
     const { call, view } = setup();
     assert.strictEqual(at(await call("focus_category", { categoryId: "all" }), "shown"), true);
     assert.deepStrictEqual(view.requests, [{ categoryId: "all" }]);
-    refused(await call("focus_category", { categoryId: "gone" }), "NOT_FOUND");
+    refused(await call("focus_category", { categoryId: UNKNOWN_ID }), "NOT_FOUND");
+    refused(await call("focus_category", { categoryId: "gone" }), "INVALID_INPUT");
     refused(await call("focus_category", { categoryId: "" }), "INVALID_INPUT");
     refused(await call("focus_category", {}), "INVALID_INPUT");
     refused(await call("focus_category", { categoryId: "all", noteId: "x" }), "INVALID_INPUT");
@@ -624,11 +651,11 @@ describe("MCP write tools refuse and change nothing", () => {
   it("refuses unknown ids (NOT_FOUND)", async () => {
     const { call, snapshot } = setup();
     const unchanged = snapshot();
-    refused(await call("update_note", { id: "gone", title: "X" }), "NOT_FOUND");
-    refused(await call("set_note_status", { id: "gone", status: "completed" }), "NOT_FOUND");
-    refused(await call("set_task_completed", { id: "gone", index: 0, title: "T", completed: true }), "NOT_FOUND");
-    refused(await call("set_note_archived", { id: "gone", archived: true }), "NOT_FOUND");
-    refused(await call("add_note", { title: "X", typeId: "gone" }), "NOT_FOUND");
+    refused(await call("update_note", { id: UNKNOWN_ID, title: "X" }), "NOT_FOUND");
+    refused(await call("set_note_status", { id: UNKNOWN_ID, status: "completed" }), "NOT_FOUND");
+    refused(await call("set_task_completed", { id: UNKNOWN_ID, index: 0, title: "T", completed: true }), "NOT_FOUND");
+    refused(await call("set_note_archived", { id: UNKNOWN_ID, archived: true }), "NOT_FOUND");
+    refused(await call("add_note", { title: "X", typeId: UNKNOWN_ID }), "NOT_FOUND");
     unchanged();
   });
 

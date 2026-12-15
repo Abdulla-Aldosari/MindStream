@@ -8,7 +8,7 @@
 import { MindStreamTask } from "./models";
 
 /** Longest task title a user can enter, in characters. A longer one is refused, never cut. */
-export const MAX_TASK_TITLE = 500;
+export const MAX_TASK_TITLE = 250;
 
 function cleanTasks(raw: unknown, keepExtraFields: boolean): MindStreamTask[] | undefined {
   if (!Array.isArray(raw)) {

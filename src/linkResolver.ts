@@ -10,8 +10,8 @@ import { MindStreamLink, MindStreamLinkAnchor, MindStreamLinkState } from "./mod
 
 /** Maximum number of range lines stored in an anchor. */
 export const MAX_ANCHOR_LINES = 5;
-const MAX_LINE_CHARS = 200;
-const LINK_STATES: readonly MindStreamLinkState[] = ["ok", "changed", "missing"];
+export const MAX_LINE_CHARS = 200;
+export const LINK_STATES: readonly MindStreamLinkState[] = ["ok", "changed", "missing"];
 
 export type LinkOutcome = "ok" | "moved" | "changed" | "missing";
 
