@@ -145,9 +145,13 @@ src/
                          safely (write to .tmp then rename), default data creation,
                          normalizeData() for incomplete or hand-edited data (a file
                          with no types gets the default types back; a missing
-                         workspaceID is created in memory), reloadIfExternal() to
-                         pick up out-of-process changes, isWorkspaceIdStored(), and
-                         the save guard (StorageProblem, StorageError, getProblem()).
+                         workspaceID is created in memory; a missing or unusable rev
+                         becomes 1), reloadIfExternal() to pick up out-of-process
+                         changes (it brings every note's rev in step, reconcileRevs),
+                         isWorkspaceIdStored(), and the save guard (StorageProblem,
+                         StorageError, getProblem()). saveData() sets every note's
+                         rev first (assignRevs; SaveOptions.linkChangesCount for
+                         Import JSON).
   workspaceStorage.ts     Thin helper: binds a StorageService to the open workspace
                          folder (.vscode/mindstream.data.json at the project root).
   workspaceFolder.ts      resolveWorkspaceFolder(): the one place that picks the workspace
@@ -400,7 +404,12 @@ src/
                          archived) and filterNotes(), used by the Markdown export.
   importMerge.ts          Pure merge of an imported file: planMerge() (returns new data and
                          a MergeSummary, changes neither input), labelKey(),
-                         sameNoteContent(), isNewer(). See "Import JSON".
+                         sameNoteContent() (sameVisibleContent() with the link),
+                         isNewer(). See "Import JSON".
+  revision.ts             The note revision token rev (see "Revision token"):
+                         isStoredRev(), loadedRev(), sameVisibleContent() (field by
+                         field, the link optional), snapshotNotes(), assignRevs() (at
+                         every save), reconcileRevs() (after an outside change).
   importBackup.ts         The backup written right before an import: createImportBackup(),
                          removeImportBackup(), backupFileName(). See "Import JSON".
   report.ts                buildWeeklyReport(): computes weekly created/completed/
@@ -781,6 +790,30 @@ nothing at all, and its message alone explains it.
   refusal (`NotesService.storeWorkspaceId()`): a refused save writes no export,
   and an export that fails after that save reports both outcomes ("Project
   identity saved; export failed"). No other export saves.
+- **Revision token (`rev`, `revision.ts`).** Every note stores `rev`, a safe
+  whole number of 1 or more that only MindStream sets. `saveData()` sets it on
+  every note before the text is made (`assignRevs()`), from the notes as last
+  saved or loaded (`committedNotes`, a copy that in-place edits cannot reach):
+  a new id gets 1; a note whose title, description, type, category, status,
+  priority, archived flag, or ordered tasks differ gets the saved `rev` + 1;
+  any other note keeps the saved `rev`, whatever value the caller left on it.
+  So every save path counts the same way (`ItemsStore`, `TypesRegistry.reassign`,
+  imports), a write that changes nothing visible does not move it, and link
+  tracking (`setLink`, `mapLinks`, the deferred save) never does: only Import
+  JSON passes `{ linkChangesCount: true }`, so there a different linked file
+  or line counts. A `rev` that would pass `Number.MAX_SAFE_INTEGER` refuses the
+  whole save with `WRITE_FAILED` (`revOverflowMessage()`,
+  `REV_OVERFLOW_AGENT_REFUSAL`), memory restored. `InMemoryStorage` (tests)
+  counts the same way.
+- **Loading and outside changes.** `normalizeData()` keeps a valid `rev` and
+  gives 1 to a missing or unusable one. After an outside change of the file,
+  `reloadIfExternal()` compares each note with the one in memory, field by
+  field and with the link (`reconcileRevs()`): a note only in the file keeps
+  its `rev`; with other content the file's `rev` is kept when it is higher,
+  otherwise the note gets the window's `rev` + 1; with the same content the
+  greater of the two is kept. `lastKnownText` stays the raw text; the
+  reconciled data becomes `committedText`, so a failed save restores the
+  reconciled values. A reload never saves; the next save writes them.
 - `validateImportData()` refuses a file with `version > DATA_VERSION` before any
   dialog. An older file (or one without `version`) is accepted and goes through
   `normalizeData()`, like a data file being loaded.
@@ -907,6 +940,10 @@ Everything is computed in memory; the data file is written once, at the end.
   every user edit (fields, status, archive, a task, a type reassignment) and
   not on a link state update, so it marks the last change by the user. Merge
   never removes a note, and the current Work Pause note is kept.
+- **Revision tokens.** Both modes ignore the `rev` values of the file: the
+  save (`{ linkChangesCount: true }`) gives a new id 1, a note whose visible
+  content (its link included) changed its current `rev` + 1, and keeps the
+  current `rev` of any other note.
 - **Backup.** Right before `saveData()`, for Merge and Replace, when the current
   data has at least one note: `createImportBackup()` copies the data file byte
   for byte (or writes the data in memory when there is no file yet) to
@@ -1108,13 +1145,17 @@ Two kinds of writes:
   and the form stays open with what was typed. While the form is open, every
   `state` runs `checkOpenNoteChanged()`, which shows `#f-changed-notice` as
   soon as the stored note differs (or is gone), before Save.
-- An automated caller passes `expectedUpdatedAt` (the note's `updatedAt` when
-  it read it). Replacing the description or the tasks without a base is refused
-  (`INVALID_INPUT`), so a stale copy can never overwrite. `CONFLICT` carries
-  only the note's `id`: the caller reads the note again and redoes its change.
-  `appendDescription` adds a paragraph and needs no base.
-- `setTaskCompleted` refuses (`CONFLICT`) when the task at `index` no longer
-  has the expected title.
+- An automated caller passes `expectedRev` (the note's `rev` when it read it;
+  `get_note`, `list_notes` and every write receipt show it). Replacing the
+  description or the tasks without a base is refused (`INVALID_INPUT`), so a
+  stale copy can never overwrite; an `expectedRev` that is not a whole number
+  of 1 or more is `INVALID_INPUT` too. `CONFLICT` carries only the note's `id`
+  and its current `rev` ("The note changed since your rev 3 (now 4)."): the
+  caller reads the note again and redoes its change. `appendDescription` adds a
+  paragraph and needs no base. `updatedAt` is still stored and set as before,
+  but it is never a write token.
+- `setTaskCompleted` refuses (`CONFLICT`, with `id` and `rev`) when the task at
+  `index` no longer has the expected title.
 - The Work Pause panel sends the text it started editing as `base`; once a
   note exists, a save without a base is refused. The panel keeps the draft
   until the host answers `workPauseSaveResult { ok }`.
