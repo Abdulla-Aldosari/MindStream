@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import * as vscode from "vscode";
-import { LinkTracker, LinkFiles } from "./linkTracker";
+import { LinkFileCauses, LinkFileRead, LinkTracker, LinkFiles, linesOf, readFault } from "./linkTracker";
 import { buildLink, LineEdit, MULTI_LINE_SELECTION_CONTEXT_KEY, selectedLineRange, toRelativePath } from "./linkResolver";
 import { MindStreamLink } from "./models";
 import { debounce } from "./util";
@@ -24,21 +24,29 @@ function splitLines(text: string): string[] {
   return text.split(/\r?\n/);
 }
 
-/** Reads workspace files for the tracker, preferring the (possibly unsaved) open document. */
-export function createLinkFiles(root: vscode.Uri): LinkFiles {
+/**
+ * Reads workspace files for the tracker, preferring the (possibly unsaved) open document.
+ * `readLines` gives `null` for any failure, as always; `readWithCause` keeps whether the file is
+ * missing or unreadable, from the real read error (`readFault`).
+ */
+export function createLinkFiles(root: vscode.Uri): LinkFiles & LinkFileCauses {
+  const readWithCause = async (relPath: string): Promise<LinkFileRead> => {
+    const uri = vscode.Uri.joinPath(root, ...relPath.split("/"));
+    const open = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
+    if (open) {
+      return { lines: splitLines(open.getText()) };
+    }
+    try {
+      const bytes = await vscode.workspace.fs.readFile(uri);
+      return { lines: splitLines(Buffer.from(bytes).toString("utf8")) };
+    } catch (err) {
+      return { fault: readFault(err) };
+    }
+  };
   return {
+    readWithCause,
     async readLines(relPath) {
-      const uri = vscode.Uri.joinPath(root, ...relPath.split("/"));
-      const open = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
-      if (open) {
-        return splitLines(open.getText());
-      }
-      try {
-        const bytes = await vscode.workspace.fs.readFile(uri);
-        return splitLines(Buffer.from(bytes).toString("utf8"));
-      } catch {
-        return null;
-      }
+      return linesOf(await readWithCause(relPath));
     },
   };
 }

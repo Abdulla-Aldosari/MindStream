@@ -11,7 +11,7 @@ import { ItemsStore } from "../itemsStore";
 import { TypesRegistry } from "../typesRegistry";
 import { CategoriesRegistry } from "../categoriesRegistry";
 import { WorkPauseStore } from "../workPauseStore";
-import { LinkFiles, LinkTracker } from "../linkTracker";
+import { LinkFileCauses, LinkFiles, LinkTracker } from "../linkTracker";
 import { PRIORITIES } from "../priority";
 import { ERROR_CODES, checkedId, noteNotFound } from "../domainError";
 import { invalid } from "../noteInput";
@@ -159,8 +159,8 @@ export interface NotesQueryDeps {
   workPause: WorkPauseStore;
   /** Re-finds a note's code when its details are read. */
   links: LinkTracker;
-  /** Reads workspace files for the code excerpt. */
-  files: LinkFiles;
+  /** Reads workspace files for the code excerpt, keeping why a read failed (`get_note_link`). */
+  files: LinkFiles & LinkFileCauses;
   /** True unless the `mindstream.priority.style` setting is "off". */
   priorityEnabled: () => boolean;
 }
@@ -510,17 +510,21 @@ export class NotesQuery {
       return { id };
     }
     const base: NoteLinkView = { id, linkState: link.state, link: locationOf(link) };
-    if (link.state === "missing") {
-      return bounded({ ...base, excerptError: "fileMissing" });
-    }
-    const lines = await files.readLines(link.filePath);
+    // The cause comes from the real read error (file `11` § 0.4): a file that does not exist is
+    // `fileMissing`, one that exists but cannot be read is `fileUnreadable`. The re-find above still
+    // stores `missing` for both, as before the reform (DEC-31).
+    const read = await files.readWithCause(link.filePath);
     if (!items.get(id)) {
       throw noteNotFound(rawId);
     }
-    if (!lines) {
-      return bounded({ ...base, excerptError: "fileUnreadable" });
+    if ("fault" in read) {
+      return bounded({ ...base, excerptError: read.fault === "missing" ? "fileMissing" : "fileUnreadable" });
     }
-    const excerpt = buildExcerpt(lines, link, context, (candidate) => fitsReply({ ...base, excerpt: candidate }, replyBytes));
+    // The re-find found no file, but it is back now: report what the re-find stored.
+    if (link.state === "missing") {
+      return bounded({ ...base, excerptError: "fileMissing" });
+    }
+    const excerpt = buildExcerpt(read.lines, link, context, (candidate) => fitsReply({ ...base, excerpt: candidate }, replyBytes));
     return bounded(excerpt ? { ...base, excerpt } : { ...base, excerptError: "linesGone" });
   }
 

@@ -11,7 +11,7 @@ import { ItemsStore } from "../src/itemsStore";
 import { TypesRegistry } from "../src/typesRegistry";
 import { CategoriesRegistry } from "../src/categoriesRegistry";
 import { WorkPauseStore } from "../src/workPauseStore";
-import { LinkTracker } from "../src/linkTracker";
+import { LinkTracker, linesOf, readFault } from "../src/linkTracker";
 import { buildLinkAt } from "../src/linkResolver";
 import { NotesService } from "../src/notesService";
 import { MindStreamLink } from "../src/models";
@@ -443,6 +443,111 @@ describe("get_note_link (file 05 N5, N7)", () => {
     const linked = ok(await call("get_note_link", { id, excerptLines: 0 }));
     assert.strictEqual((linked.link as { lineStart: number }).lineStart, 3);
     assert.strictEqual(items.get(id)!.link!.lineStart, 3);
+  });
+});
+
+describe("get_note_link: a missing file and an unreadable file (file 11 § 0.4, DEC-31)", () => {
+  it("reports a file that does not exist as fileMissing, and the re-find stores missing", async () => {
+    const { call, items, typeId, files, linkAt } = setup();
+    files.files.set("a.ts", ["one", "two"]);
+    const id = items.create({ typeId, title: "N", link: linkAt("a.ts", 1) }).id;
+    files.files.delete("a.ts");
+    const data = ok(await call("get_note_link", { id }));
+    assert.strictEqual(data.excerptError, "fileMissing");
+    assert.strictEqual(data.linkState, "missing");
+    assert.strictEqual("excerpt" in data, false);
+    assert.strictEqual(items.get(id)!.link!.state, "missing");
+  });
+
+  it("reports a file that exists but cannot be read as fileUnreadable; the stored state is still missing, as before the reform", async () => {
+    const { call, items, typeId, files, linkAt } = setup();
+    files.files.set("a.ts", ["one", "two"]);
+    const id = items.create({ typeId, title: "N", link: linkAt("a.ts", 1) }).id;
+    const rev = items.get(id)!.rev;
+    files.unreadable.add("a.ts");
+    const data = ok(await call("get_note_link", { id }));
+    assert.strictEqual(data.excerptError, "fileUnreadable");
+    assert.strictEqual(data.linkState, "missing");
+    assert.strictEqual(items.get(id)!.link!.state, "missing");
+    assert.strictEqual(items.get(id)!.rev, rev);
+  });
+
+  it("the rare case: the re-find reads the file, then the excerpt read fails, with its own cause", async () => {
+    for (const [fault, expected] of [
+      ["unreadable", "fileUnreadable"],
+      ["missing", "fileMissing"],
+    ] as const) {
+      const { call, items, typeId, files, linkAt } = setup();
+      files.files.set("a.ts", ["one", "two"]);
+      const id = items.create({ typeId, title: "N", link: linkAt("a.ts", 1) }).id;
+      const read = files.readWithCause.bind(files);
+      let calls = 0;
+      files.readWithCause = async (relPath: string) => {
+        calls += 1;
+        const result = await read(relPath);
+        // After the re-find's read, the file goes away or gets locked.
+        if (fault === "unreadable") {
+          files.unreadable.add(relPath);
+        } else {
+          files.files.delete(relPath);
+        }
+        return result;
+      };
+      const data = ok(await call("get_note_link", { id }));
+      assert.strictEqual(calls, 2, "the re-find read, then the excerpt read");
+      assert.strictEqual(data.excerptError, expected, fault);
+      assert.strictEqual(data.linkState, "ok", "the re-find found the code");
+      assert.strictEqual(items.get(id)!.link!.state, "ok");
+    }
+  });
+});
+
+describe("readFault and the other callers of LinkFiles (unchanged by DEC-31)", () => {
+  it("takes the cause from the real error: FileNotFound is missing, anything else unreadable", () => {
+    assert.strictEqual(readFault({ code: "FileNotFound" }), "missing");
+    for (const err of [{ code: "NoPermissions" }, { code: "Unavailable" }, { code: "EBUSY" }, new Error("locked"), "text", undefined, null]) {
+      assert.strictEqual(readFault(err), "unreadable", String(err));
+    }
+  });
+
+  it("readLines still gives null for a missing and for an unreadable file", async () => {
+    assert.strictEqual(linesOf({ fault: "missing" }), null);
+    assert.strictEqual(linesOf({ fault: "unreadable" }), null);
+    assert.deepStrictEqual(linesOf({ lines: ["a"] }), ["a"]);
+    const files = new FakeFiles();
+    files.files.set("a.ts", ["a"]);
+    files.unreadable.add("a.ts");
+    assert.strictEqual(await files.readLines("a.ts"), null);
+    assert.strictEqual(await files.readLines("gone.ts"), null);
+  });
+
+  it("the link tracker marks an unreadable file missing exactly as a missing one", async () => {
+    const states: string[] = [];
+    for (const lose of ["delete", "lock"] as const) {
+      const { items, typeId, files, linkAt } = setup();
+      files.files.set("a.ts", ["one", "two"]);
+      const id = items.create({ typeId, title: "N", link: linkAt("a.ts", 2) }).id;
+      if (lose === "delete") {
+        files.files.delete("a.ts");
+      } else {
+        files.unreadable.add("a.ts");
+      }
+      const tracker = new LinkTracker(items, files);
+      await tracker.resolveItem(id);
+      states.push(JSON.stringify(items.get(id)!.link));
+    }
+    assert.strictEqual(states[0], states[1]);
+    assert.ok(states[0].includes('"state":"missing"'));
+  });
+
+  it("add_note refuses a link to an unreadable file with the same LINK_INVALID as a missing one", async () => {
+    const { call, files } = setup();
+    files.files.set("locked.ts", ["one"]);
+    files.unreadable.add("locked.ts");
+    const locked = refused(await call("add_note", { title: "N", codeLocation: { filePath: "locked.ts", lineStart: 1 } }), "LINK_INVALID");
+    const gone = refused(await call("add_note", { title: "N", codeLocation: { filePath: "gone.ts", lineStart: 1 } }), "LINK_INVALID");
+    assert.strictEqual(locked.message.replace("locked.ts", "X"), gone.message.replace("gone.ts", "X"));
+    assert.strictEqual(locked.fix, gone.fix);
   });
 });
 

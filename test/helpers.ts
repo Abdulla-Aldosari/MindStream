@@ -23,7 +23,7 @@ import {
   revOverflowMessage,
   serializeFailedMessage,
 } from "../src/storage";
-import { LinkFiles } from "../src/linkTracker";
+import { LinkFileCauses, LinkFileRead, LinkFiles, linesOf, readFault } from "../src/linkTracker";
 import { ViewFocusOutcome, ViewFocusRequest, ViewPort } from "../src/mcp/viewPort";
 
 /** A sidebar for tool tests: records every request and answers with `outcome`. */
@@ -40,13 +40,25 @@ export class FakeView implements ViewPort {
   }
 }
 
-/** Workspace files for link tests: relative path to lines; records every read. */
-export class FakeFiles implements LinkFiles {
+/**
+ * Workspace files for link tests: relative path to lines; records every read. A path in `unreadable`
+ * exists but cannot be read (its read fails with a permission error); any other path not in `files`
+ * does not exist (`FileNotFound`). Both reads go through `readFault` and `linesOf`, as in VS Code.
+ */
+export class FakeFiles implements LinkFiles, LinkFileCauses {
   files = new Map<string, string[]>();
+  unreadable = new Set<string>();
   reads: string[] = [];
-  async readLines(relPath: string): Promise<string[] | null> {
+  async readWithCause(relPath: string): Promise<LinkFileRead> {
     this.reads.push(relPath);
-    return this.files.get(relPath) ?? null;
+    if (this.unreadable.has(relPath)) {
+      return { fault: readFault({ code: "NoPermissions" }) };
+    }
+    const lines = this.files.get(relPath);
+    return lines ? { lines } : { fault: readFault({ code: "FileNotFound" }) };
+  }
+  async readLines(relPath: string): Promise<string[] | null> {
+    return linesOf(await this.readWithCause(relPath));
   }
 }
 

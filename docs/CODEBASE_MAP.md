@@ -2700,8 +2700,11 @@ fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
     the re-find the note is looked up again (`NOT_FOUND` if gone). With a link: `linkState`,
     `link`, and `excerpt {lines: [{line, text, cut?: true}], linesLeftOut?}` (lines capped at
     200 and 2,000 units, then cut to the budget, cut lines marked, left-out lines counted
-    apart) or `excerptError` (`fileMissing`: the re-find found no file; `fileUnreadable`: the
-    file could not be read for the excerpt; `dataFile`; `linesGone`). Without a link:
+    apart) or `excerptError` (`fileMissing`: the file does not exist; `fileUnreadable`: it
+    exists but cannot be read; the cause comes from the real read error, `readFault()` in
+    `linkTracker.ts`, through `LinkFileCauses.readWithCause`; `dataFile`; `linesGone`). The
+    re-find still stores `missing` for both, as before the reform, and every other caller of
+    `LinkFiles.readLines` still gets `null` for both. Without a link:
     `{id}` only. A path that cannot fit even with no lines is `REPLY_TOO_LARGE {replyBytes, id}`.
   - `get_work_pause_note {page = 1}`: `{page, pages, nextPage, text, updatedAt, paused}`,
     stateless (no object): cut again on every request by the same cutter, with `paused`

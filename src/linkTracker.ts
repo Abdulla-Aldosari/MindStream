@@ -15,6 +15,34 @@ export interface LinkFiles {
   readLines(relPath: string): Promise<string[] | null>;
 }
 
+/** What one read of a linked file found: its lines, or why there are none. */
+export type LinkFileRead = { lines: string[] } | { fault: LinkFileFault };
+
+/** `missing`: the file does not exist. `unreadable`: it exists but could not be read (locked, no permission, any other error). */
+export type LinkFileFault = "missing" | "unreadable";
+
+/**
+ * A read that keeps the cause of a failure, for the one caller that reports it (`get_note_link`,
+ * file `11` § 0.4). Every other caller uses `LinkFiles.readLines`, which still gives `null` for both.
+ */
+export interface LinkFileCauses {
+  readWithCause(relPath: string): Promise<LinkFileRead>;
+}
+
+/**
+ * The cause of a failed read, taken from the error itself: VS Code's `FileSystemError` code
+ * `FileNotFound` is a missing file; any other error is an unreadable one.
+ */
+export function readFault(err: unknown): LinkFileFault {
+  const code = typeof err === "object" && err !== null ? (err as { code?: unknown }).code : undefined;
+  return code === "FileNotFound" ? "missing" : "unreadable";
+}
+
+/** The lines of a read, or `null` for either fault: what `LinkFiles.readLines` has always returned. */
+export function linesOf(read: LinkFileRead): string[] | null {
+  return "lines" in read ? read.lines : null;
+}
+
 function sameLink(a: MindStreamLink, b: MindStreamLink): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
