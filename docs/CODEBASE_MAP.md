@@ -213,11 +213,12 @@ src/
   noteInput.ts             Pure input checks and limits for NotesService (cleanTitle,
                          cleanTasks, cleanTaskList, cleanLabel, cleanIcon, MAX_*), and the
                          field comparison used by conflict checks (sameFieldValue, changedSince).
-  domainError.ts           DomainError and the stable refusal codes (ERROR_CODES,
-                         errorCodeOf(), refusal(), noteNotFound(), writeReceiptTooLarge(),
-                         WORK_PAUSED_MESSAGE).
+  domainError.ts           DomainError and the stable refusal codes (ERROR_CODES, with
+                         LIST_EXPIRED of the list reads; errorCodeOf(), refusal(),
+                         noteNotFound(), writeReceiptTooLarge(), WORK_PAUSED_MESSAGE).
   mcp/noteView.ts          Pure shaping of notes for an agent, never the link's anchor text:
-                         toNoteSummary() (list entries), noteSummaryShape() and
+                         noteSummaryShape() (the get_note Summary; a list entry is the
+                         same shape without the fields `fixed` holds) and
                          noteFullShape() (the two shapes of get_note), noteMetadata()
                          (facts, null when unset), buildExcerpt() (linked lines plus
                          context, capped and cut to the budget, cut lines marked, the rest
@@ -227,13 +228,21 @@ src/
                          longestFit(), and DescriptionPages (the page objects of one window:
                          boundaries only, keyed by note id, rev and replyBytes, at most 50,
                          least recently used dropped, no timer). No vscode, no MCP SDK.
-  mcp/notesQuery.ts        NotesQuery: everything an agent reads. listNotes(filter) (validated,
-                         INVALID_INPUT on any bad field, ordered by priority then latest
-                         change, paged), getNote() (Full or Summary by the measured reply),
+  mcp/listSnapshots.ts     The list snapshots of one window (ListSnapshots: a picture taken
+                         at page 1, kept only when a list needs more than one page, keyed
+                         by an opaque token, at most 50, least recently used dropped, ended
+                         300 s after its last page or 1,800 s after page 1), the replaceable
+                         clock (systemClock()), expiresInOf(), rowsThatFit() (whole rows
+                         under a budget), listPageMax(), listExpired(). No vscode.
+  mcp/sweep.ts             Sweep: the one disposable timer of a window (every 60 s) that runs
+                         every registered task (today: freeing expired list snapshots).
+  mcp/notesQuery.ts        NotesQuery: everything an agent reads. listNotes(input, replyBytes)
+                         and listTypesAndCategories(input, replyBytes) (paged snapshots,
+                         below), getNote() (Full or Summary by the measured reply),
                          getNoteDescription() and getNoteTasks() (paged, guarded by
                          expectedRev), getNoteMetadata(), getNoteLink() (the only read that
-                         re-finds a link), listTypesAndCategories(), getWorkPauseNote() (in
-                         pages), projectSummary(). Holds the window's DescriptionPages.
+                         re-finds a link), getWorkPauseNote() (in pages), projectSummary().
+                         Holds the window's DescriptionPages and ListSnapshots.
                          Reads never refuse while work is paused or saving is off.
   mcp/mcpTypes.ts         Shared types of the tool layer: ToolContext (with the window's
                          registered `folder`), ToolDefinition (its
@@ -2505,13 +2514,15 @@ port and its own token, so the two never meet.
   whose `replyBudget` is `met` becomes `REPLY_TOO_LARGE` for a read (fields `replyBytes` and
   an optional validated `id`; fix "This tool cannot deliver this value within the reply
   budget.") and a bug for a write; a tool whose budget is still `pending` passes unchanged.
-  Nothing is cut. Every tool is `pending` until the stage that pages or bounds its replies
-  sets `met` (`test/replyBudget.test.ts` lists the met tools).
+  Nothing is cut. A tool is `pending` until the stage that pages or bounds its replies
+  sets `met` (`test/replyBudget.test.ts` lists the met tools); all 18 registered tools are
+  `met`.
 - **`limits`**: `project_summary` returns `limits.replyBytes`, the budget of the client that
-  made the request, on forwarded calls too, and `limits.descriptionChars` (`MAX_NOTE_DESCRIPTION`,
-  UTF-16 units). Its description says that `...Chars` limits count UTF-16 code units (an emoji
-  counts 2) and `replyBytes` counts UTF-8 bytes. `listPageMax`, `uploadPartChars` and
-  `uploadPartsMax` come with their own stages.
+  made the request, on forwarded calls too, `limits.listPageMax` (the highest `limit` of
+  `list_notes` for that budget, `listPageMax()`), and `limits.descriptionChars`
+  (`MAX_NOTE_DESCRIPTION`, UTF-16 units). Its description says that `...Chars` limits count
+  UTF-16 code units (an emoji counts 2) and `replyBytes` counts UTF-8 bytes. `uploadPartChars`
+  and `uploadPartsMax` come with their own stage.
 
 ### Security (`httpGuard.ts`)
 
@@ -2712,6 +2723,58 @@ fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
     A2): a budget change in the middle of a read can move the cut without changing `pages`.
   - The `review_stale_links` prompt calls `get_note_link` and `get_note` (then
     `get_note_description` for a Summary).
+- **Lists** (file `06` L1 to L6, X1 to X5, file `11` F2, F3; `listSnapshots.ts`). Both list
+  tools are `met` in the final check.
+  - `list_notes {filters..., limit, token, offset}`: page 1 (no token) reloads, checks the
+    filter, and takes a picture: the matching notes, sorted by priority then latest change,
+    as entries in their final form (new plain objects: `id`, `rev`, `title`, `status`,
+    `typeId`, `categoryId`, `descriptionLength`, and when set `priority`, `archived: true`,
+    `taskCounts`, `linkState` as stored; no dates, description, tasks or link path), with the
+    labels of the types and categories they use. `typeId`, `categoryId` and a single
+    `status` sent in the filter are echoed once in `fixed` and left out of each entry. When
+    the whole list fits one page (and `limit`), the reply has `token: null` and nothing is
+    kept; otherwise a snapshot is kept and the page carries `token` and `expiresIn`.
+    A later page sends only `token`, `offset` (each `nextOffset`) and optionally `limit`.
+    A page takes whole entries from `offset` while the reply, measured with its real paging
+    fields, token, `expiresIn`, `fixed` and the `types`/`categories` maps of that page,
+    fits the request's budget (`rowsThatFit()`); an entry that cannot fit alone is the
+    `REPLY_TOO_LARGE` guard. Reply: `notes`, `total`, `returned`, `offset`, `nextOffset`,
+    `token`, `expiresIn` (only with a token), `fixed` (only when sent), `types`,
+    `categories`. `limit` is 1 to `listPageMax` of the request's budget (default
+    `listPageMax`): the count of the smallest possible entries that fit one page (79 at
+    6,000 bytes, 245 at 18,000, 551 at 40,000, 884 at 64,000).
+  - Order of checks (L1): stopped storage (`STORAGE_BLOCKED`, continuations too; the
+    snapshot is kept), the input (`INVALID_INPUT`: a malformed token, a filter field with a
+    token, `offset` above 0 without a token, `limit` out of range, any bad filter value),
+    a well-formed `typeId` or `categoryId` that does not exist (`NOT_FOUND`, X1; an existing
+    one with no note is an empty list), the token and its time in one step (`LIST_EXPIRED`,
+    "This list is no longer available.", fix "Call list_notes again with your original
+    filter and no token or offset."; an expired snapshot is deleted at once), `offset` above
+    `total` (`INVALID_INPUT`), then the page; only a returned page sets `lastAccessedAt`. A
+    token of the other list tool is `LIST_EXPIRED`.
+  - Life of a snapshot (X2): no edit, delete, new note, label rename, link tracking or
+    budget change touches it (a deleted note stays in it, and `get_note` answers
+    `NOT_FOUND`). It ends 300 s after its last returned page or 1,800 s after page 1,
+    whichever is first, at a window reload, or as the least recently used of more than 50
+    (counted apart from the description page objects). Any page can be read again until
+    then; `offset == total` is an empty last page. `expiresIn` is whole seconds, the smaller
+    of 300 and what is left of 1,800, rounded down. Every read checks expiry itself on the
+    clock; the clock (`systemClock()`) counts the larger of the process's monotonic time and
+    the wall-clock time since it started, and never goes back, so a snapshot never outlives
+    a computer's sleep (DEC-32). One sweep per window (`Sweep` in `extension.ts`, every 60 s)
+    only frees expired snapshots.
+  - `list_types_and_categories {token, offset}` (X3): the same snapshots, timers and checks,
+    no filter and no `limit`. One sequence of whole rows: the types in registry order, then
+    the categories. Rows: types `{id, label, noteCount, icon?}`, categories
+    `{id, label, noteCount, isDefault?: true, defaultTypeId?}` (`noteCount` includes
+    archived notes). Reply: `types`, `categories`, then the paging fields, `token`,
+    `expiresIn`. Its `LIST_EXPIRED` fix is "Call list_types_and_categories again with no
+    token or offset."
+  - `LIST_RULE` (X5), in the `list_notes` description and the rules snippet: "A list is a
+    picture taken at page 1 and ends at most 30 minutes later. Collect the ids first; before
+    you report or act on a note, call get_note (a deleted note gives NOT_FOUND)." The
+    `review_stale_links` prompt follows the pages with the token and says "Read all the
+    pages first, then ask the user and work note by note."
 - Three prompts (`prompts.ts`) and the rules snippet (`agentRules.ts`).
 
 ### Showing a category to an agent's user
@@ -2870,6 +2933,10 @@ page. `media/mcpConnect.js` and `media/mcpConnect.css` draw it.
 - `test/viewFocus.test.ts`: the rules of `ViewFocus`, `PendingAnswers`, `parseFocusAnswer`,
   and the page's source (checks before changes, no closing of what the user has open).
   `FakeView` (`test/helpers.ts`) stands in for the sidebar in the tool tests.
+- `test/listSnapshots.test.ts`: the snapshot store at the exact clock edges, the 51st
+  snapshot, the sweep, `listPageMax`, whole-list walks while notes change, two budgets on
+  one list, the order of checks, `fixed` and the maps, the largest entry within 6,000
+  bytes, and paged types and categories.
 - `e2e/mcp-focus.spec.ts`: `focus_category` and `revealInSidebar` in a real sidebar, an open
   note form left untouched, a collapsed group opened, and work paused.
 - `e2e/mcp*.spec.ts`: a real window with an agent connected through what the connect
