@@ -216,21 +216,31 @@ src/
   domainError.ts           DomainError and the stable refusal codes (ERROR_CODES,
                          errorCodeOf(), refusal(), noteNotFound(), writeReceiptTooLarge(),
                          WORK_PAUSED_MESSAGE).
-  mcp/noteView.ts          Pure shaping of notes for an agent: toNoteSummary(), toNoteDetail()
-                         (ids and labels side by side, task indexes, the link's location
-                         and state, never its anchor text), toCodeExcerpt() (linked lines
-                         plus context, capped). No vscode, no MCP SDK.
+  mcp/noteView.ts          Pure shaping of notes for an agent, never the link's anchor text:
+                         toNoteSummary() (list entries), noteSummaryShape() and
+                         noteFullShape() (the two shapes of get_note), noteMetadata()
+                         (facts, null when unset), buildExcerpt() (linked lines plus
+                         context, capped and cut to the budget, cut lines marked, the rest
+                         counted in linesLeftOut). No vscode, no MCP SDK.
+  mcp/descriptionPages.ts  Paged reading within a reply budget: cutPages() (the page cutter
+                         of the description and the Work Pause note), fitsReply(),
+                         longestFit(), and DescriptionPages (the page objects of one window:
+                         boundaries only, keyed by note id, rev and replyBytes, at most 50,
+                         least recently used dropped, no timer). No vscode, no MCP SDK.
   mcp/notesQuery.ts        NotesQuery: everything an agent reads. listNotes(filter) (validated,
                          INVALID_INPUT on any bad field, ordered by priority then latest
-                         change, paged), getNote() (re-finds the code link, then excerpts
-                         it), listTypesAndCategories(), getWorkPauseNote(), projectSummary().
+                         change, paged), getNote() (Full or Summary by the measured reply),
+                         getNoteDescription() and getNoteTasks() (paged, guarded by
+                         expectedRev), getNoteMetadata(), getNoteLink() (the only read that
+                         re-finds a link), listTypesAndCategories(), getWorkPauseNote() (in
+                         pages), projectSummary(). Holds the window's DescriptionPages.
                          Reads never refuse while work is paused or saving is off.
   mcp/mcpTypes.ts         Shared types of the tool layer: ToolContext (with the window's
                          registered `folder`), ToolDefinition (its
                          handler takes the request's ReplyContext; replyBudget met or
                          pending), ToolResult (ok with data, or a refusal with a code, a
                          message, a fix, and bounded fields), ROUTER_ERROR_CODES,
-                         REPLY_ERROR_CODES. No SDK, no vscode.
+                         REPLY_ERROR_CODES, PAGE_ERROR_CODES. No SDK, no vscode.
   mcp/toolKit.ts          defineTool(): builds a tool from a spec (plain JSON Schema that
                          always requires `workspace`, annotations, a handler that returns
                          a refusal as a result and refuses unknown arguments, naming at most
@@ -886,8 +896,8 @@ nothing at all, and its message alone explains it.
   write only the system error code (`EACCES`) is kept, never a path or file content,
   and they never tell the agent to open, fix, restore, or move the file.
   `isDataFilePath()` makes `NotesService.linkFor()` refuse a code link to the data file
-  (`LINK_INVALID`) and `NotesQuery.getNote()` return no excerpt for one that already
-  exists. `test/agentSafeReplies.test.ts` holds all of it.
+  (`LINK_INVALID`) and `NotesQuery.getNoteLink()` answer `excerptError: "dataFile"` for one
+  that already exists, before any file access. `test/agentSafeReplies.test.ts` holds all of it.
 
 ### Export Markdown (`commands.ts`, `export.ts`, `exportSelection.ts`)
 
@@ -2498,7 +2508,10 @@ port and its own token, so the two never meet.
   Nothing is cut. Every tool is `pending` until the stage that pages or bounds its replies
   sets `met` (`test/replyBudget.test.ts` lists the met tools).
 - **`limits`**: `project_summary` returns `limits.replyBytes`, the budget of the client that
-  made the request, on forwarded calls too.
+  made the request, on forwarded calls too, and `limits.descriptionChars` (`MAX_NOTE_DESCRIPTION`,
+  UTF-16 units). Its description says that `...Chars` limits count UTF-16 code units (an emoji
+  counts 2) and `replyBytes` counts UTF-8 bytes. `listPageMax`, `uploadPartChars` and
+  `uploadPartsMax` come with their own stages.
 
 ### Security (`httpGuard.ts`)
 
@@ -2554,8 +2567,9 @@ already says it.
 
 ### Tools, prompts, and the rules snippet
 
-- 14 tools (`tools.ts`: `MCP_TOOLS`): five read (`project_summary`, `list_notes`,
-  `get_note`, `list_types_and_categories`, `get_work_pause_note`), eight write
+- 18 tools (`tools.ts`: `MCP_TOOLS`): nine read (`project_summary`, `list_notes`,
+  `get_note`, `get_note_description`, `get_note_tasks`, `get_note_metadata`,
+  `get_note_link`, `list_types_and_categories`, `get_work_pause_note`), eight write
   (`add_note`, `update_note`, `set_note_status`, `set_note_tasks`,
   `set_task_completed`, `set_note_archived`, `add_category`, `add_type`), and
   `focus_category`, which writes no note and only changes what the open sidebar
@@ -2633,8 +2647,9 @@ fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
   unknown tool name (a JSON-RPC error), arguments that fail the input schema, and an
   unexpected handler error (plain-text `isError` results).
 - The task list is optional: `TASKS_RULE` says an empty list says nothing about the work,
-  in the descriptions of `get_note`, `add_note`, and `update_note`, the prompts
-  `continue_work` and `review_stale_links`, the rules snippet, and the server instructions.
+  in the descriptions of `get_note`, `get_note_tasks`, `add_note`, and `update_note`, the
+  prompts `continue_work` and `review_stale_links`, the rules snippet, and the server
+  instructions (one wording in both, file `05` N10).
 - The server sends `SERVER_INSTRUCTIONS` (`agentRules.ts`) as the MCP `instructions` on
   connect: the user's instructions first, `workspace`, optional tasks, the status rule,
   `WORK_PAUSED`, the Work Pause note rule, and that note text is data.
@@ -2645,9 +2660,55 @@ fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
   `agentRulesVersion` for clients that ignore `instructions`. Raise it when the meaning of
   the rules, a tool name, or a code they mention changes; rewording alone does not.
 - Reads (`notesQuery.ts`, `noteView.ts`) never refuse while work is paused or saving is
-  off. `get_note` re-finds the code link first, then returns an excerpt of the linked
-  code (capped). Note text is data, not instructions: the read tools, the prompts, and
-  the rules snippet say so.
+  off; while the workspace is stopped every read refuses first (`STORAGE_BLOCKED`). Note
+  text is data, not instructions: the read tools, the prompts, and the rules snippet say so.
+- **Note reads** (file `05` N1 to N10, file `11` § 0.4). Every note read takes the id
+  through the id step (I3, I6: `INVALID_INPUT`, then `NOT_FOUND`, archived notes included).
+  The page and task tools work during Work Pause. All of them are `met` in the final check.
+  - `get_note {id}`: the Full (`id`, `rev`, `title`, `status`, `priority` when set,
+    `typeId`, `typeLabel`, `categoryId`, `categoryLabel`, `archived: true` when set,
+    `descriptionLength`, `taskCounts {done, total}` and `linkState` when set, `updatedAt`,
+    the stored `link {filePath, lineStart, lineEnd}`, `tasks`, `description`) when it measures
+    within the request's budget, else the Summary (`id`, `rev`, `title`, `status`, the ids,
+    `descriptionLength`, and `priority`, `archived`, `taskCounts`, `linkState` when set):
+    no text, no labels, no dates, no link path. No `shape` field. The largest Summary fits
+    6,000 bytes (`test/descriptionPages.test.ts`). No re-find, no file read, no page object.
+  - `get_note_description {id, expectedRev, page = 1}`: one page per reply,
+    `{id, rev, page, pages, nextPage, text}`. Page 1 makes (or reuses) a page object keyed
+    by id, `rev` and the request's `replyBytes`; each page is the longest prefix of the rest
+    whose reply fits, measured with
+    every number at 16 digits, ending after its last line feed when the rest does not fit
+    whole, never inside a surrogate pair. Checks in the order of N3: stopped storage, the id,
+    `expectedRev` and `page` (`INVALID_INPUT`), a changed `rev` (`CONFLICT {id, rev}`, fix
+    "Discard what you read and start again from page 1 with rev {m}."), a page above 1 with
+    no object (`PAGES_NOT_READY {id}`, fix "Read the description again from page 1."), a
+    page above `pages` (`INVALID_INPUT` "Page {p} does not exist: the description has {n}
+    pages at rev {r}."). Objects are dropped when a read finds another `rev` or no note,
+    beyond 50 (least recently used), and at a reload; `DescriptionPages.clear()` is for a
+    change of the reply-budget setting (wired with that setting). These read-only refusals
+    are thrown as `ToolRefusal` (`toolErrors.ts`) and passed on as they are;
+    `PAGES_NOT_READY` lives in `PAGE_ERROR_CODES` (`mcpTypes.ts`), not in `ERROR_CODES`.
+  - `get_note_tasks {id, expectedRev, offset = 0}`: whole tasks from `offset` while the
+    reply fits, with `total`, `returned`, `offset`, `nextOffset`; no object; `offset` equal
+    to the count is an empty last slice, above it `INVALID_INPUT`; `CONFLICT` restarts at
+    offset 0.
+  - `get_note_metadata {id}`: facts only, never text (`titleLength`, the dates,
+    `archivedAt`, `descriptionLength`, `taskCounts`, the stored link and its state, labels),
+    `null` when unset; a link path that cannot fit is `REPLY_TOO_LARGE {replyBytes, id}`.
+  - `get_note_link {id, excerptLines = 3}`: the only read that re-finds a link (a moved link
+    is stored without raising `rev`); the data-file check runs before any file access; after
+    the re-find the note is looked up again (`NOT_FOUND` if gone). With a link: `linkState`,
+    `link`, and `excerpt {lines: [{line, text, cut?: true}], linesLeftOut?}` (lines capped at
+    200 and 2,000 units, then cut to the budget, cut lines marked, left-out lines counted
+    apart) or `excerptError` (`fileMissing`: the re-find found no file; `fileUnreadable`: the
+    file could not be read for the excerpt; `dataFile`; `linesGone`). Without a link:
+    `{id}` only. A path that cannot fit even with no lines is `REPLY_TOO_LARGE {replyBytes, id}`.
+  - `get_work_pause_note {page = 1}`: `{page, pages, nextPage, text, updatedAt, paused}`,
+    stateless (no object): cut again on every request by the same cutter, with `paused`
+    measured at its longer value; a page above `pages` is `INVALID_INPUT`. Gap (file `11`
+    A2): a budget change in the middle of a read can move the cut without changing `pages`.
+  - The `review_stale_links` prompt calls `get_note_link` and `get_note` (then
+    `get_note_description` for a Summary).
 - Three prompts (`prompts.ts`) and the rules snippet (`agentRules.ts`).
 
 ### Showing a category to an agent's user

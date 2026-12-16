@@ -219,6 +219,10 @@ always reach the note and resume.
 No. An agent can read the Work Pause note when you ask it to, but it can never
 write it, pause, or resume. Only you resume work.
 
+While work is paused an agent can still read your notes: a whole note, a long
+description or Work Pause note page by page, a note's tasks, its dates, and the
+code it is linked to. Every change it asks for is refused.
+
 ## Import and export
 
 ### What is the difference between Merge and Replace?
