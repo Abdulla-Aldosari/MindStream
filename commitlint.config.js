@@ -50,8 +50,18 @@ const baseScopes = [
   ],
   [
     "notes",
-    "note CRUD, statuses, archiving, deletion, the user-defined note types and categories registries, and NotesService: the single write entry point with input checks, refusal codes, and conflict rules",
-    ["src/itemsStore.ts", "src/typesRegistry.ts", "src/categoriesRegistry.ts", "src/tasks.ts", "src/notesService.ts", "src/noteInput.ts", "src/domainError.ts"],
+    "note CRUD, statuses, archiving, deletion, the user-defined note types and categories registries, and NotesService: the single write entry point with input checks, refusal codes, and conflict rules, and the open multi-part description uploads with their input checks",
+    [
+      "src/itemsStore.ts",
+      "src/typesRegistry.ts",
+      "src/categoriesRegistry.ts",
+      "src/tasks.ts",
+      "src/notesService.ts",
+      "src/noteInput.ts",
+      "src/domainError.ts",
+      "src/uploadStore.ts",
+      "src/descriptionInput.ts",
+    ],
   ],
   [
     "links",
@@ -60,8 +70,8 @@ const baseScopes = [
   ],
   [
     "models",
-    "core data types, status enum, shared constants, id/timestamp helpers, and the note revision token (rev) rules",
-    ["src/models.ts", "src/util.ts", "src/ids.ts", "src/revision.ts"],
+    "core data types, status enum, shared constants, id/timestamp helpers, the shared expiry clock, and the note revision token (rev) rules",
+    ["src/models.ts", "src/util.ts", "src/ids.ts", "src/revision.ts", "src/clock.ts"],
   ],
   [
     "export",
