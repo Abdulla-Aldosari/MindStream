@@ -211,10 +211,11 @@ src/
                          (sidebar, command, automated caller). Work Pause lock, save guard,
                          input checks, NOT_FOUND, CONFLICT, onDidChange. See "NotesService".
   noteInput.ts             Pure input checks and limits for NotesService (cleanTitle,
-                         cleanTasks, cleanLabel, cleanIcon, MAX_*), and the field comparison
-                         used by conflict checks (sameFieldValue, changedSince).
+                         cleanTasks, cleanTaskList, cleanLabel, cleanIcon, MAX_*), and the
+                         field comparison used by conflict checks (sameFieldValue, changedSince).
   domainError.ts           DomainError and the stable refusal codes (ERROR_CODES,
-                         errorCodeOf(), refusal(), noteNotFound(), WORK_PAUSED_MESSAGE).
+                         errorCodeOf(), refusal(), noteNotFound(), writeReceiptTooLarge(),
+                         WORK_PAUSED_MESSAGE).
   mcp/noteView.ts          Pure shaping of notes for an agent: toNoteSummary(), toNoteDetail()
                          (ids and labels side by side, task indexes, the link's location
                          and state, never its anchor text), toCodeExcerpt() (linked lines
@@ -224,7 +225,8 @@ src/
                          change, paged), getNote() (re-finds the code link, then excerpts
                          it), listTypesAndCategories(), getWorkPauseNote(), projectSummary().
                          Reads never refuse while work is paused or saving is off.
-  mcp/mcpTypes.ts         Shared types of the tool layer: ToolContext, ToolDefinition (its
+  mcp/mcpTypes.ts         Shared types of the tool layer: ToolContext (with the window's
+                         registered `folder`), ToolDefinition (its
                          handler takes the request's ReplyContext; replyBudget met or
                          pending), ToolResult (ok with data, or a refusal with a code, a
                          message, a fix, and bounded fields), ROUTER_ERROR_CODES,
@@ -237,7 +239,7 @@ src/
   mcp/toolErrors.ts       toToolError(): a refusal becomes { code, message, fix, fields? }
                          from the values kept where it was raised (AGENT_FIX for the codes
                          with a fixed step). Any other error is rethrown (a bug).
-  mcp/readTools.ts,       The 13 tools, each one call to NotesQuery (reads), NotesService
+  mcp/readTools.ts,       The 14 tools, each one call to NotesQuery (reads), NotesService
   mcp/writeTools.ts,     (writes), or ViewPort (what the open sidebar shows); they add no
   mcp/noteStateTools.ts, rule of their own.
   mcp/catalogTools.ts,
@@ -246,6 +248,10 @@ src/
                          tools, prompts, and rules share (WRITE_RULE, STATUS_RULE,
                          USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE, TASKS_RULE, DATA_RULE);
                          viewTools.ts holds VIEW_RULE.
+  mcp/writeReceipt.ts     The small receipts of the write tools (noteReceipt, changedList,
+                         RECEIPT_FIELDS) and the receipt check before any change:
+                         LARGEST_RECEIPTS, largestReceiptBytes(), receiptCheck() raising
+                         WRITE_RECEIPT_TOO_LARGE. No SDK, no vscode.
   mcp/viewPort.ts         ViewPort / ViewFocus: the one place the rules for changing what the
                          open sidebar shows live (see "Showing a category to an agent's user").
                          parseFocusAnswer() checks the page's answer. No vscode.
@@ -1115,9 +1121,10 @@ any automated caller get the same answer.
 | Read, export, report, import/merge              | allowed                                   |
 
 - `NotesService` checks it after the note is found (an unknown id is
-  `NOT_FOUND`) and before any other check, so `changeStatus` to the same status
-  is refused too: an automated caller never mistakes a refusal for success.
-  `ItemsStore` keeps the same check for direct callers.
+  `NOT_FOUND`), the input and the version the caller read (`CONFLICT`), and
+  before the receipt check and the no-change comparison, so `changeStatus` to
+  the same status is refused too: an automated caller never mistakes a refusal
+  for success. `ItemsStore` keeps the same check for direct callers.
 - `ArchivedNoteError` (`code` `NOTE_ARCHIVED`) has a complete message: `Not
 saved: the note "<title>" is archived, and archived notes are read-only.
 Nothing was changed. Unarchive it first, then try again.`
@@ -1175,16 +1182,26 @@ Every write, in order:
    other than 8, or a failed check character (three fixed texts, the input
    echoed by `quoted()`), then `NOT_FOUND` ("No note has the ID …", never a
    silent no-op, never "deleted"). `NotesQuery.getNote()`, the `list_notes`
-   id filters and `focus_category` use the same step. Then archived notes
-   (`NOTE_ARCHIVED`), and input (`INVALID_INPUT`, `DUPLICATE`,
-   `LINK_INVALID`), with the limits in `noteInput.ts` (title 300, description
-   50000, names 80, 40 tasks of 250). Input over a limit is refused, never cut.
-   Nothing else cuts text either: `WorkPauseStore.save()`, `normalizeWorkPauseNote()`,
-   and the task cleaners keep what they are given, and loading the data file
-   never cuts a title, a description, a task, or the Work Pause note.
-4. Refuses content changed since the caller read it (`CONFLICT`, see below).
-5. Writes once (a value that would not change anything writes nothing), then
-   emits `onDidChange`.
+   id filters and `focus_category` use the same step. Then the input
+   (`INVALID_INPUT`, `LINK_INVALID`), with the limits in `noteInput.ts` (title
+   300, description 50000, names 80, 40 tasks of 250). Input over a limit is
+   refused, never cut. Nothing else cuts text either: `WorkPauseStore.save()`,
+   `normalizeWorkPauseNote()`, and the task cleaners keep what they are given,
+   and loading the data file never cuts a title, a description, a task, or the
+   Work Pause note.
+4. Refuses content changed since the caller read it (`CONFLICT`, see below; the
+   task check of `setTaskCompleted` sits here too), then an archived note
+   (`NOTE_ARCHIVED`), then a duplicate name (`DUPLICATE`): the order of file
+   `11` § 0.7.
+5. For an automated caller only: `WriteOptions.checkReceipt` refuses a write
+   whose largest receipt could not be delivered (`WRITE_RECEIPT_TOO_LARGE`,
+   `mcp/writeReceipt.ts`), before the no-change comparison and the save.
+6. Writes once (a value that would not change anything writes nothing), copies
+   what a receipt reports (`captureNote()`: `id`, `title`, `rev`, `status`,
+   `archived`, `taskCounts`) in the same synchronous step, then emits
+   `onDidChange`. Nothing is awaited between the gate and that copy (file `09`
+   Q1): `setArchived()` copies before it awaits the re-found link, and
+   `addNote()` callers await `linkFor()` before the gate.
 
 Rules:
 
@@ -1206,6 +1223,17 @@ true })` and `deleteWorkPauseNote(base)`, used by the sidebar's note panel,
   is written and a sent one is refused.
 - `setArchived(id, false)` re-resolves the note's code link
   (`LinkTracker.resolveItem`), which is not re-checked while archived.
+  `setArchived` never refuses with `NOTE_ARCHIVED`; archiving an archived note
+  (or unarchiving an active one) writes nothing.
+- `setTasks(id, tasks, expectedRev)` replaces the whole task list or nothing
+  (`set_note_tasks`): `cleanTaskList()` refuses the whole list for more than 40
+  tasks or for any malformed entry (not exactly `{ title, completed }`, a title
+  that is empty or longer than 250 after folding line breaks and trimming,
+  `completed` not a boolean), naming its 0-based index and nothing it sent.
+  `expectedRev` is required and checked before the no-change comparison, so a
+  stale `rev` is `CONFLICT` even for the same list; a list equal to the stored
+  one writes nothing and keeps the `rev`. The sidebar's lenient `cleanTasks()`
+  (drops blank entries) is unchanged.
 - `linkFor({ filePath, lineStart, lineEnd })` builds a link from the file's
   current content (`LinkFiles`, an open editor's unsaved text included) and
   refuses a path outside the workspace (`isSafeRelativePath`), a missing file,
@@ -1241,7 +1269,9 @@ Two kinds of writes:
   paragraph and needs no base. `updatedAt` is still stored and set as before,
   but it is never a write token.
 - `setTaskCompleted` refuses (`CONFLICT`, with `id` and `rev`) when the task at
-  `index` no longer has the expected title.
+  `index` no longer has the expected title (compared exactly). Its reason is the
+  fixed "the task list changed" (an agent reads "The task list changed."); the
+  sidebar keeps the fuller message that names the note and the task.
 - The Work Pause panel sends the text it started editing as `base`; once a
   note exists, a save without a base is refused. The panel keeps the draft
   until the host answers `workPauseSaveResult { ok }`.
@@ -2524,14 +2554,47 @@ already says it.
 
 ### Tools, prompts, and the rules snippet
 
-- 13 tools (`tools.ts`: `MCP_TOOLS`): five read (`project_summary`, `list_notes`,
-  `get_note`, `list_types_and_categories`, `get_work_pause_note`), seven write
-  (`add_note`, `update_note`, `set_note_status`, `set_task_completed`,
-  `set_note_archived`, `add_category`, `add_type`), and `focus_category`, which
-  writes no note and only changes what the open sidebar shows (next section). Every input schema is plain JSON
+- 14 tools (`tools.ts`: `MCP_TOOLS`): five read (`project_summary`, `list_notes`,
+  `get_note`, `list_types_and_categories`, `get_work_pause_note`), eight write
+  (`add_note`, `update_note`, `set_note_status`, `set_note_tasks`,
+  `set_task_completed`, `set_note_archived`, `add_category`, `add_type`), and
+  `focus_category`, which writes no note and only changes what the open sidebar
+  shows (next section). Every input schema is plain JSON
   Schema (`toolKit.ts`) with a required `workspace`; an argument the tool does not take
   is refused, and so is an unknown tool name. No tool deletes, pauses or resumes work,
   writes the Work Pause note, edits a code link, imports, exports, or changes settings.
+- **Write receipts** (`writeReceipt.ts`, file `07` W3): a write answers with a small
+  receipt and never repeats content (no description, no task title, no value before or
+  after; the service's `FieldChange` list stays inside the service). A note write gives
+  `id`, the stored `title`, `rev` after the write, then: `update_note` `changed`;
+  `set_note_status` `changed`, `status`, `previous`; `set_note_archived` `changed`,
+  `archived`, `previous`; `set_task_completed` and `set_note_tasks` `changed`,
+  `taskCounts {done, total}`; `add_note` nothing more (`rev` is 1). `changed` lists the
+  fields actually written (`RECEIPT_FIELDS` order); a call that changes nothing gives
+  `changed: []` and the same `rev`. `add_category` gives `id`, `label`; `add_type` also
+  `icon` when set. `focus_category` gives `shown`, and with `shown: false` its `reason`
+  and the fixed sentence of that reason as `message`. The router adds `workspace` to
+  every one.
+- **The receipt check** (file `02` B10, file `07` W10): every field of a receipt is
+  bounded, so each write tool has one largest receipt (`LARGEST_RECEIPTS`: a 300-unit
+  title of the costliest character, `\u0001`, 7 bytes once serialized twice; the
+  largest `rev`; every `changed` name the tool can list). `largestReceiptBytes()` adds
+  the window's registered folder (`ToolContext.folder`, the same text the router adds
+  as `workspace`, so a forwarded call is measured in the window that runs it) and
+  measures with `replyBytesOf()`. When it is over the request's budget, the write is
+  refused with `WRITE_RECEIPT_TOO_LARGE` ("This write cannot be confirmed within the
+  reply budget of this client." / "Tell the user.") before any change and before any
+  sidebar request; `NotesService` runs the check (`WriteOptions.checkReceipt`) after
+  the write's other refusals. Largest receipts with an empty folder: 2,231 to 2,312
+  bytes for the note writes, 666 `add_category`, 740 `add_type`, 266 `focus_category`.
+  The write tools are `met` in the final check.
+- **Tasks**: `add_note` and `update_note` no longer take `tasks`;
+  `set_note_tasks {id, expectedRev, tasks}` replaces the whole list (`NotesService.setTasks`).
+  `update_note` keeps `description` (with `expectedRev`) and `appendDescription` until
+  the description tools replace them. The `add_note` description says that tasks are
+  written afterwards with `set_note_tasks` on the receipt's `id` and `rev`, and that
+  after an unknown result the agent looks for the note (`list_notes` by title and
+  category, then `get_note`) and never repeats the call blindly (file `07` W6).
 - The Work Pause note is the user's own note for a long absence (section 10).
   `WORK_PAUSE_NOTE_RULE` says so in `get_work_pause_note`, the rules snippet, and the
   server instructions: an agent reads it only when the user asks, it is not a record of
@@ -2556,8 +2619,8 @@ fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
   changed."); `fix` is one next step. Both are kept apart where the refusal is raised
   (`DomainError.reason` and `fix`, `ArchivedNoteError`, `StorageError.agentRefusal`,
   the router refusals, `versionMismatch()`); the sidebar still shows the joined
-  `DomainError.message`. `fields` are bounded values of the code (`CONFLICT`: `id`;
-  `DUPLICATE`: `id`, `label`), never a whole note. A caller's value repeated in a
+  `DomainError.message`. `fields` are bounded values of the code (`CONFLICT`: `id`,
+  `rev`; `DUPLICATE`: `id`, `label`), never a whole note. A caller's value repeated in a
   refusal goes through `quoted()` (`domainError.ts`): quoted, escaped, and cut at 40
   units with "…". Anything that is not a refusal is a bug and is rethrown.
 - Every result (`toCallToolResult`) is one text block whose text is exactly one JSON
