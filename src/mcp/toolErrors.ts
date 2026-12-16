@@ -23,6 +23,18 @@ const AGENT_FIX: Partial<Record<MindStreamErrorCode, string>> = {
   NOTE_ARCHIVED: "Tell the user; unarchive with set_note_archived only if they ask.",
 };
 
+/**
+ * A refusal that only the MCP layer gives, already worded for an agent (a read's `CONFLICT`,
+ * `PAGES_NOT_READY`, `REPLY_TOO_LARGE` with the note's id): a tool throws it and the caller gets
+ * the failure as it is.
+ */
+export class ToolRefusal extends Error {
+  constructor(readonly failure: ToolFailure) {
+    super(failure.message);
+    this.name = "ToolRefusal";
+  }
+}
+
 /** A refusal's reason ("the note ... is archived") as the sentence a caller reads. */
 export function asSentence(reason: string): string {
   const text = reason.trim();
@@ -37,6 +49,9 @@ export function asSentence(reason: string): string {
  * Any other error is rethrown, so a bug is never reported as a refusal.
  */
 export function toToolError(err: unknown): ToolFailure {
+  if (err instanceof ToolRefusal) {
+    return err.failure;
+  }
   const code = errorCodeOf(err);
   if (!code) {
     throw err;

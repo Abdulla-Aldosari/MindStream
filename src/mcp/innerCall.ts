@@ -8,7 +8,7 @@
 import * as http from "http";
 import { ERROR_CODES } from "../domainError";
 import { invalid } from "../noteInput";
-import { REPLY_ERROR_CODES, ROUTER_ERROR_CODES, ToolFailure, ToolResult } from "./mcpTypes";
+import { PAGE_ERROR_CODES, REPLY_ERROR_CODES, ROUTER_ERROR_CODES, ToolFailure, ToolResult } from "./mcpTypes";
 import { ReplyContext } from "./replyBudget";
 
 /** Largest `/call` body the inner server reads. It is not behind the SDK, so it bounds the body itself. */
@@ -90,7 +90,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const KNOWN_CODES: readonly string[] = [...ERROR_CODES, ...ROUTER_ERROR_CODES, ...REPLY_ERROR_CODES];
+const KNOWN_CODES: readonly string[] = [...ERROR_CODES, ...ROUTER_ERROR_CODES, ...REPLY_ERROR_CODES, ...PAGE_ERROR_CODES];
 
 /**
  * True when a forwarded answer is a result the router may pass on: a boolean

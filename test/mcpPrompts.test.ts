@@ -19,7 +19,7 @@ import {
 import { PROMPTS, findPrompt } from "../src/mcp/prompts";
 import { unwrapRules } from "../src/mcp/wrapRules";
 import { MCP_TOOLS } from "../src/mcp/tools";
-import { DATA_FILE_RULE, SHOW_IN_SIDEBAR_RULE, STATUS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "../src/mcp/toolKit";
+import { DATA_FILE_RULE, SHOW_IN_SIDEBAR_RULE, STATUS_RULE, TASKS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "../src/mcp/toolKit";
 
 /** The rules as one text with no line breaks inside a paragraph: a phrase is checked whole, wherever the copied text breaks its lines. */
 const RULES_TEXT = AGENT_RULES_SOURCE;
@@ -74,6 +74,14 @@ describe("MCP prompts", () => {
     for (const name of ["continue_work", "review_stale_links"]) {
       assert.ok(findPrompt(name)!.build({}).includes(STATUS_RULE), name);
     }
+  });
+
+  it("review_stale_links re-finds each link with get_note_link and reads the note with get_note", () => {
+    const text = findPrompt("review_stale_links")!.build({});
+    assert.ok(text.includes("`get_note_link`"));
+    assert.ok(text.includes("`get_note`"));
+    assert.ok(text.includes("`get_note_description`"));
+    assert.ok(!text.includes("call `get_note` and read its description and the excerpt"));
   });
 
   it("builds non-empty text for every prompt", () => {
@@ -185,18 +193,19 @@ describe("the agent rules snippet", () => {
     }
   });
 
-  it("stays short: five rules under the heading", () => {
+  it("stays short: six rules under the heading", () => {
     const items = RULES_TEXT.split("\n").filter((line) => line.startsWith("- "));
-    assert.strictEqual(items.length, 5);
+    assert.strictEqual(items.length, 6);
     assert.ok(RULES_TEXT.length < 1800, String(RULES_TEXT.length));
   });
 
-  it("carries the user-first, suggest-first, notes-are-records, data-file, and reconnect rules", () => {
+  it("carries the user-first, suggest-first, notes-are-records, empty-task-list, data-file, and reconnect rules", () => {
     for (const phrase of [
       "the user's own rules come first, except the rule on the data file",
       "suggest a note; call `add_note` only after the user agrees",
       "read them only when the work is about notes",
       "Completed, canceled, and archived notes are history",
+      TASKS_RULE,
       DATA_FILE_RULE,
       "401/Unauthorized",
       "MindStream: Connect an AI agent (MCP)",

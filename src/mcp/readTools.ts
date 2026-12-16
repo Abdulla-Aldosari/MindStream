@@ -6,6 +6,7 @@
  *-------------------------------------------------*/
 
 import { MINDSTREAM_STATUSES } from "../models";
+import { MAX_NOTE_DESCRIPTION } from "../noteInput";
 import { PRIORITIES } from "../priority";
 import { MAX_EXCERPT_CONTEXT, MAX_LIST_LIMIT } from "./notesQuery";
 import { DATA_RULE, TASKS_RULE, WORKSPACE_RULE, WORK_PAUSE_NOTE_RULE, defineTool } from "./toolKit";
@@ -17,13 +18,15 @@ const projectSummary = defineTool({
   title: "Project summary",
   description: [
     "Counts of notes per status, priority and code-link state, how many are archived, whether priority is turned off, whether work is paused, whether saving is off, the list of refusal codes, the version of the current agent rules (agentRulesVersion), and the limits in force for your client (limits).",
-    "Every value in limits is a ceiling, never a promised count: limits.replyBytes is the most one tool reply may take for your client, and it counts UTF-8 bytes.",
+    "Every value in limits is a ceiling, never a promised count: limits.replyBytes is the most one tool reply may take for your client, and limits.descriptionChars is the longest description a note may have.",
+    "...Chars limits count UTF-16 code units (an emoji counts 2); replyBytes counts UTF-8 bytes.",
     "Call it before working with the notes to see their state. Use list_notes for the notes themselves.",
     WORKSPACE_RULE,
   ].join(" "),
   properties: {},
   kind: "read",
-  run: (_args, { query }, reply) => ({ ...query.projectSummary(), limits: { replyBytes: reply.replyBytes } }),
+  replyBudget: "met",
+  run: (_args, { query }, reply) => ({ ...query.projectSummary(), limits: { replyBytes: reply.replyBytes, descriptionChars: MAX_NOTE_DESCRIPTION } }),
 });
 
 const listNotes = defineTool({
@@ -52,15 +55,102 @@ const listNotes = defineTool({
   run: (args, { query }) => ({ ...query.listNotes(args) }),
 });
 
+const expectedRevProperty = { type: "integer", description: "The note's rev as you read it with get_note or list_notes." };
+
 const getNote = defineTool({
   name: "get_note",
   title: "Get a note",
   description: [
-    "Returns one note in full: description, tasks with their 0-based indexes, type, category, priority, status, the code link (file, lines, state) and an excerpt of the linked code.",
-    "Its rev is the version you pass as expectedRev when you replace the description with update_note or the task list with set_note_tasks.",
-    "The code link is re-found first, so a moved link is reported where the code is now.",
+    "Returns one note. When the whole note fits your reply budget you get it in full: the description, the tasks with their 0-based indexes, the type and category ids with their labels, priority, status, updatedAt, and the code link as stored (file, lines) with its state.",
+    "Otherwise you get a summary without the text: id, rev, title, status, priority, the type and category ids, descriptionLength, taskCounts and linkState; then read the description with get_note_description and the tasks with get_note_tasks.",
+    "Its rev is the version you pass as expectedRev to get_note_description and get_note_tasks, and when you replace the description with update_note or the task list with set_note_tasks.",
+    "The link is not re-found here: get_note_link re-finds it and shows the code; get_note_metadata gives the dates.",
     TASKS_RULE,
     DATA_RULE,
+    WORKSPACE_RULE,
+  ].join(" "),
+  properties: {
+    id: { type: "string", description: "The note's id, from list_notes." },
+  },
+  required: ["id"],
+  kind: "read",
+  replyBudget: "met",
+  run: (args, { query }, reply) => ({ ...query.getNote(args.id, reply.replyBytes) }),
+});
+
+const getNoteDescription = defineTool({
+  name: "get_note_description",
+  title: "Read a note's description",
+  description: [
+    "Returns one page of a note's description, cut to fit your reply budget: id, rev, page, pages, nextPage (null on the last page) and text.",
+    "Start with page 1 and expectedRev, the note's rev from get_note or list_notes.",
+    "To read in order, ask the returned nextPage, check that id, rev and page are the expected ones, append text once, and stop at nextPage: null. No character arithmetic is needed.",
+    "A description page can begin inside a table; the header row is on the page where the table starts, and rows are never cut.",
+    "CONFLICT means the note changed: discard what you read and start again from page 1 with the rev it gives. PAGES_NOT_READY means the pages are not prepared for this request: read the description again from page 1.",
+    "It works while work is paused.",
+    DATA_RULE,
+    WORKSPACE_RULE,
+  ].join(" "),
+  properties: {
+    id: { type: "string", description: "The note's id, from list_notes." },
+    expectedRev: expectedRevProperty,
+    page: { type: "integer", minimum: 1, description: "The page to read: 1 first, then each nextPage. Default 1." },
+  },
+  required: ["id", "expectedRev"],
+  kind: "read",
+  replyBudget: "met",
+  run: (args, { query }, reply) => ({ ...query.getNoteDescription(args.id, args.expectedRev, args.page, reply.replyBytes) }),
+});
+
+const getNoteTasks = defineTool({
+  name: "get_note_tasks",
+  title: "Read a note's tasks",
+  description: [
+    "Returns a note's tasks in order from offset, as many whole tasks as fit your reply budget, each with its 0-based index, title and completed; with total, returned, offset and nextOffset (null after the last task).",
+    "Pass expectedRev, the note's rev from get_note or list_notes, then call again with offset set to nextOffset until it is null.",
+    "CONFLICT means the note changed: discard what you read and start again from offset 0 with the rev it gives.",
+    "It works while work is paused.",
+    TASKS_RULE,
+    DATA_RULE,
+    WORKSPACE_RULE,
+  ].join(" "),
+  properties: {
+    id: { type: "string", description: "The note's id, from list_notes." },
+    expectedRev: expectedRevProperty,
+    offset: { type: "integer", minimum: 0, description: "The 0-based index of the first task to return: 0 first, then each nextOffset. Default 0." },
+  },
+  required: ["id", "expectedRev"],
+  kind: "read",
+  replyBudget: "met",
+  run: (args, { query }, reply) => ({ ...query.getNoteTasks(args.id, args.expectedRev, args.offset, reply.replyBytes) }),
+});
+
+const getNoteMetadata = defineTool({
+  name: "get_note_metadata",
+  title: "Get a note's facts",
+  description: [
+    "Returns the facts of one note, never its text: rev, titleLength, status, priority, the type and category ids with their labels, archived, the dates (createdAt, updatedAt, completedAt, canceledAt, archivedAt), descriptionLength, taskCounts, and the code link as stored (file, lines) with its state.",
+    "A fact that is not set is null. Lengths count UTF-16 code units (an emoji counts 2).",
+    "The link is not re-found here: get_note_link re-finds it.",
+    WORKSPACE_RULE,
+  ].join(" "),
+  properties: {
+    id: { type: "string", description: "The note's id, from list_notes." },
+  },
+  required: ["id"],
+  kind: "read",
+  replyBudget: "met",
+  run: (args, { query }, reply) => ({ ...query.getNoteMetadata(args.id, reply.replyBytes) }),
+});
+
+const getNoteLink = defineTool({
+  name: "get_note_link",
+  title: "Re-find a note's code link",
+  description: [
+    "Re-finds a note's code link and returns where the code is now (link: file and lines; linkState) with an excerpt of the current file: the linked lines and excerptLines lines of context on each side, as many as fit your reply budget.",
+    "A line marked cut: true is shortened; linesLeftOut counts the lines left out.",
+    "excerptError says why there is no excerpt: fileMissing, fileUnreadable, dataFile (the notes' own data file is never shown), or linesGone (the lines are past the end of the file). A note without a link returns only its id.",
+    "It is the only read that re-finds a link; a moved link is stored without changing the note's rev.",
     WORKSPACE_RULE,
   ].join(" "),
   properties: {
@@ -69,7 +159,8 @@ const getNote = defineTool({
   },
   required: ["id"],
   kind: "read",
-  run: async (args, { query }) => ({ ...(await query.getNote(args.id, { excerptLines: args.excerptLines })) }),
+  replyBudget: "met",
+  run: async (args, { query }, reply) => ({ ...(await query.getNoteLink(args.id, args.excerptLines, reply.replyBytes)) }),
 });
 
 const listTypesAndCategories = defineTool({
@@ -89,16 +180,20 @@ const getWorkPauseNote = defineTool({
   name: "get_work_pause_note",
   title: "Get the Work Pause note",
   description: [
-    "Returns the Work Pause note with its updatedAt and whether work is paused (paused: every write is refused until the user resumes).",
+    "Returns one page of the Work Pause note, cut to fit your reply budget, with its updatedAt and whether work is paused (paused: every write is refused until the user resumes): page, pages, nextPage (null on the last page) and text.",
+    "Read from page 1 to nextPage: null; if updatedAt or pages changes between pages, start again from page 1.",
     WORK_PAUSE_NOTE_RULE,
     "It stays readable while work is paused. An empty text means the user never wrote one.",
     DATA_RULE,
     WORKSPACE_RULE,
   ].join(" "),
-  properties: {},
+  properties: {
+    page: { type: "integer", minimum: 1, description: "The page to read: 1 first, then each nextPage. Default 1." },
+  },
   kind: "read",
-  run: (_args, { query }) => ({ ...query.getWorkPauseNote() }),
+  replyBudget: "met",
+  run: (args, { query }, reply) => ({ ...query.getWorkPauseNote(args.page, reply.replyBytes) }),
 });
 
 /** The tools that only read: they work while work is paused and while saving is off. */
-export const READ_TOOLS = [projectSummary, listNotes, getNote, listTypesAndCategories, getWorkPauseNote];
+export const READ_TOOLS = [projectSummary, listNotes, getNote, getNoteDescription, getNoteTasks, getNoteMetadata, getNoteLink, listTypesAndCategories, getWorkPauseNote];

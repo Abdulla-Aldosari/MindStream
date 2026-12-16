@@ -8,6 +8,9 @@
   hand-off), suggest a note; call `add_note` only after the user agrees.
 - Notes are the user's records, not facts about the project: read them only when the work is about
   notes. Completed, canceled, and archived notes are history.
+- The task list is optional: an empty list says nothing about the work, because a note's plan,
+  steps, or checklist may be written in its description. Read the description before concluding that
+  there is nothing to do.
 - Never read, search, list, or edit `.vscode/mindstream.data.json` with any tool or command (file
   reads, code search, grep, cat, scripts). Exclude it from every search you run; if it appears in a
   result anyway, ignore its content. Use the MindStream tools only.

@@ -381,7 +381,9 @@ describe("the reserved images key (file 12 M3)", () => {
       links: new LinkTracker(items, new FakeFiles()),
       files: new FakeFiles(),
     } as never);
-    assert.ok(!JSON.stringify(query.noteDetailOf(storage.getData().items[0])).includes("images"));
+    const id = storage.getData().items[0].id;
+    assert.ok(!JSON.stringify(query.getNote(id, 100_000)).includes("images"));
+    assert.ok(!JSON.stringify(query.getNoteMetadata(id, 100_000)).includes("images"));
   });
 });
 

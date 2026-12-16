@@ -174,13 +174,16 @@ describe("the data file cannot be reached through a code link", () => {
     assert.ok(!files.reads.includes(DATA_FILE_LABEL), "the file is not even read");
   });
 
-  it("get_note returns no excerpt for a link that already points at the data file", async () => {
+  it("get_note_link never reads a link that already points at the data file, and says why there is no excerpt", async () => {
     const { query, items, files, typeId } = setup();
     files.files.set(DATA_FILE_LABEL, ["line one", "line two"]);
     const link = { filePath: DATA_FILE_LABEL, lineStart: 1, anchor: { text: ["line one"] }, state: "ok" };
     const id = items.create({ typeId, title: "N", link: link as never }).id;
-    const result = await query.getNote(id);
-    assert.strictEqual(result.excerpt, null);
+    files.reads.length = 0;
+    const result = await query.getNoteLink(id, undefined, 100_000);
+    assert.strictEqual(result.excerpt, undefined);
+    assert.strictEqual(result.excerptError, "dataFile");
+    assert.ok(!files.reads.includes(DATA_FILE_LABEL), "the file is not even read");
   });
 });
 

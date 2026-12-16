@@ -16,6 +16,7 @@ import { buildLinkAt } from "../src/linkResolver";
 import { ERROR_CODES, errorCodeOf } from "../src/domainError";
 import { GENERAL_CATEGORY_ID, MindStreamLink } from "../src/models";
 import { DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT, NotesQuery } from "../src/mcp/notesQuery";
+import { NoteFullShape } from "../src/mcp/noteView";
 import { AGENT_RULES_VERSION } from "../src/mcp/agentRules";
 import { BLOCKED, FakeFiles, InMemoryStorage, UNKNOWN_ID } from "./helpers";
 
@@ -180,19 +181,72 @@ describe("NotesQuery.listNotes order, paging, and input", () => {
     assert.strictEqual(query.listNotes({}).total, 1);
   });
 });
+/** A budget no note of these tests reaches: `getNote` returns the Full. */
+const WIDE = 100_000;
+
 describe("NotesQuery.getNote", () => {
-  it("returns the note in full with its tasks and the linked code with context", async () => {
+  it("returns the note in full with its tasks and the stored link, without reading the file", () => {
     const { query, items, files, typeId, linkAt } = setup();
     files.files.set("a.ts", ["l1", "l2", "l3", "l4", "l5", "l6", "l7"]);
     const note = items.create({ typeId, title: "N", description: "Body", tasks: [{ title: "T", completed: false }], link: linkAt("a.ts", 4, 5) });
-    const result = await query.getNote(note.id, { excerptLines: 1 });
-    assert.strictEqual(result.note.description, "Body");
-    assert.deepStrictEqual(result.note.tasks, [{ index: 0, title: "T", completed: false }]);
-    assert.strictEqual(result.note.updatedAt, note.updatedAt);
+    files.reads.length = 0;
+    const result = query.getNote(note.id, WIDE) as NoteFullShape;
+    assert.strictEqual(result.description, "Body");
+    assert.deepStrictEqual(result.tasks, [{ index: 0, title: "T", completed: false }]);
+    assert.strictEqual(result.updatedAt, note.updatedAt);
+    assert.deepStrictEqual(result.link, { filePath: "a.ts", lineStart: 4, lineEnd: 5 });
+    assert.strictEqual(result.linkState, "ok");
+    assert.deepStrictEqual(result.taskCounts, { done: 0, total: 1 });
+    assert.deepStrictEqual(files.reads, []);
+  });
+
+  it("does not re-find moved code: the link is shown as stored", () => {
+    const { query, items, files, storage, typeId, linkAt } = setup();
+    files.files.set("a.ts", ["x", "target", "y"]);
+    const id = items.create({ typeId, title: "N", link: linkAt("a.ts", 2) }).id;
+    files.files.set("a.ts", ["new1", "new2", "x", "target", "y"]);
+    const saves = storage.saved.length;
+    assert.strictEqual((query.getNote(id, WIDE) as NoteFullShape).link!.lineStart, 2);
+    assert.strictEqual(storage.saved.length, saves);
+  });
+
+  it("leaves out the link and the counts of a note without them, and gives an empty description and task list", () => {
+    const { query, items, typeId } = setup();
+    const result = query.getNote(items.create({ typeId, title: "N" }).id, WIDE) as NoteFullShape;
+    assert.strictEqual("link" in result, false);
+    assert.strictEqual("linkState" in result, false);
+    assert.strictEqual("taskCounts" in result, false);
+    assert.strictEqual(result.description, "");
+    assert.deepStrictEqual(result.tasks, []);
+  });
+
+  it("reads an archived note", () => {
+    const { query, items, typeId } = setup();
+    const id = items.create({ typeId, title: "N" }).id;
+    items.setArchived(id, true);
+    assert.strictEqual(query.getNote(id, WIDE).archived, true);
+  });
+
+  it("refuses an unknown id with NOT_FOUND, and a malformed or non-text id with INVALID_INPUT", () => {
+    const { query } = setup();
+    assert.throws(() => query.getNote(UNKNOWN_ID, WIDE), refuses("NOT_FOUND"));
+    assert.throws(() => query.getNote("gone", WIDE), refuses("INVALID_INPUT"));
+    assert.throws(() => query.getNote(undefined, WIDE), refuses("INVALID_INPUT"));
+    assert.throws(() => query.getNote(42, WIDE), refuses("INVALID_INPUT"));
+  });
+});
+
+describe("NotesQuery.getNoteLink", () => {
+  it("returns the linked code with context", async () => {
+    const { query, items, files, typeId, linkAt } = setup();
+    files.files.set("a.ts", ["l1", "l2", "l3", "l4", "l5", "l6", "l7"]);
+    const note = items.create({ typeId, title: "N", link: linkAt("a.ts", 4, 5) });
+    const result = await query.getNoteLink(note.id, 1, WIDE);
     assert.deepStrictEqual(
       result.excerpt!.lines.map((l) => l.line),
       [3, 4, 5, 6]
     );
+    assert.strictEqual(result.excerpt!.linesLeftOut, undefined);
   });
 
   it("uses 3 lines of context by default and refuses an excerptLines out of range", async () => {
@@ -202,35 +256,36 @@ describe("NotesQuery.getNote", () => {
       Array.from({ length: 30 }, (_, i) => `l${i + 1}`)
     );
     const id = items.create({ typeId, title: "N", link: linkAt("a.ts", 15) }).id;
-    assert.strictEqual((await query.getNote(id)).excerpt!.lines.length, 7);
-    assert.strictEqual((await query.getNote(id, { excerptLines: 0 })).excerpt!.lines.length, 1);
-    assert.strictEqual((await query.getNote(id, { excerptLines: 20 })).excerpt!.lines.length, 30 - 0);
-    await assert.rejects(query.getNote(id, { excerptLines: 21 }), refuses("INVALID_INPUT"));
-    await assert.rejects(query.getNote(id, { excerptLines: -1 }), refuses("INVALID_INPUT"));
-    await assert.rejects(query.getNote(id, { excerptLines: "3" }), refuses("INVALID_INPUT"));
+    assert.strictEqual((await query.getNoteLink(id, undefined, WIDE)).excerpt!.lines.length, 7);
+    assert.strictEqual((await query.getNoteLink(id, 0, WIDE)).excerpt!.lines.length, 1);
+    assert.strictEqual((await query.getNoteLink(id, 20, WIDE)).excerpt!.lines.length, 30);
+    await assert.rejects(query.getNoteLink(id, 21, WIDE), refuses("INVALID_INPUT"));
+    await assert.rejects(query.getNoteLink(id, -1, WIDE), refuses("INVALID_INPUT"));
+    await assert.rejects(query.getNoteLink(id, "3", WIDE), refuses("INVALID_INPUT"));
   });
 
-  it("has no excerpt for a note without a link", async () => {
+  it("returns only the id of a note without a link", async () => {
     const { query, items, typeId } = setup();
-    const result = await query.getNote(items.create({ typeId, title: "N" }).id);
-    assert.strictEqual(result.excerpt, null);
-    assert.strictEqual(result.note.link, null);
+    const id = items.create({ typeId, title: "N" }).id;
+    assert.deepStrictEqual(await query.getNoteLink(id, undefined, WIDE), { id });
   });
 
-  it("re-finds moved code, stores the new place, and excerpts it", async () => {
+  it("re-finds moved code, stores the new place without raising rev, and excerpts it", async () => {
     const { query, items, files, storage, typeId, linkAt } = setup();
     files.files.set("a.ts", ["x", "target", "y"]);
     const id = items.create({ typeId, title: "N", link: linkAt("a.ts", 2) }).id;
+    const rev = items.get(id)!.rev;
     files.files.set("a.ts", ["new1", "new2", "x", "target", "y"]);
-    const result = await query.getNote(id, { excerptLines: 0 });
-    assert.strictEqual(result.note.link!.lineStart, 4);
-    assert.strictEqual(result.note.link!.state, "ok");
+    const result = await query.getNoteLink(id, 0, WIDE);
+    assert.strictEqual(result.link!.lineStart, 4);
+    assert.strictEqual(result.linkState, "ok");
     assert.strictEqual(result.excerpt!.lines[0].text, "target");
     assert.strictEqual(items.get(id)!.link!.lineStart, 4);
+    assert.strictEqual(items.get(id)!.rev, rev);
     assert.ok(storage.saved.length > 0);
   });
 
-  it("reports a link whose code changed, and a missing file without an excerpt", async () => {
+  it("reports a link whose code changed, and a missing file as fileMissing", async () => {
     const { query, items, files, typeId, linkAt } = setup();
     files.files.set("a.ts", ["x", "target", "y"]);
     files.files.set("b.ts", ["only"]);
@@ -238,27 +293,19 @@ describe("NotesQuery.getNote", () => {
     const missing = items.create({ typeId, title: "M", link: linkAt("b.ts", 1) }).id;
     files.files.set("a.ts", ["completely", "different", "file"]);
     files.files.delete("b.ts");
-    const c = await query.getNote(changed);
-    assert.strictEqual(c.note.link!.state, "changed");
+    const c = await query.getNoteLink(changed, undefined, WIDE);
+    assert.strictEqual(c.linkState, "changed");
     assert.ok(c.excerpt);
-    const m = await query.getNote(missing);
-    assert.strictEqual(m.note.link!.state, "missing");
-    assert.strictEqual(m.excerpt, null);
+    const m = await query.getNoteLink(missing, undefined, WIDE);
+    assert.strictEqual(m.linkState, "missing");
+    assert.strictEqual(m.excerptError, "fileMissing");
+    assert.strictEqual(m.excerpt, undefined);
   });
 
-  it("reads an archived note", async () => {
-    const { query, items, typeId } = setup();
-    const id = items.create({ typeId, title: "N" }).id;
-    items.setArchived(id, true);
-    assert.strictEqual((await query.getNote(id)).note.archived, true);
-  });
-
-  it("refuses an unknown id with NOT_FOUND, and a malformed or non-text id with INVALID_INPUT", async () => {
+  it("refuses an unknown id with NOT_FOUND, and a malformed id with INVALID_INPUT", async () => {
     const { query } = setup();
-    await assert.rejects(query.getNote(UNKNOWN_ID), refuses("NOT_FOUND"));
-    await assert.rejects(query.getNote("gone"), refuses("INVALID_INPUT"));
-    await assert.rejects(query.getNote(undefined), refuses("INVALID_INPUT"));
-    await assert.rejects(query.getNote(42), refuses("INVALID_INPUT"));
+    await assert.rejects(query.getNoteLink(UNKNOWN_ID, undefined, WIDE), refuses("NOT_FOUND"));
+    await assert.rejects(query.getNoteLink("gone", undefined, WIDE), refuses("INVALID_INPUT"));
   });
 });
 
@@ -282,15 +329,15 @@ describe("NotesQuery types, categories, work pause note, and summary", () => {
     assert.strictEqual(general.noteCount, 1);
   });
 
-  it("reads a never-saved Work Pause note as empty and not paused", () => {
+  it("reads a never-saved Work Pause note as one empty page, not paused", () => {
     const { query } = setup();
-    assert.deepStrictEqual(query.getWorkPauseNote(), { text: "", updatedAt: "", paused: false });
+    assert.deepStrictEqual(query.getWorkPauseNote(undefined, WIDE), { page: 1, pages: 1, nextPage: null, text: "", updatedAt: "", paused: false });
   });
 
   it("reads the Work Pause note text, version, and paused state", () => {
     const { query, workPause } = setup();
     workPause.save("Stopped at the router", true);
-    const note = query.getWorkPauseNote();
+    const note = query.getWorkPauseNote(undefined, WIDE);
     assert.strictEqual(note.text, "Stopped at the router");
     assert.strictEqual(note.paused, true);
     assert.strictEqual(note.updatedAt, workPause.get().updatedAt);
@@ -333,8 +380,12 @@ describe("NotesQuery reads keep working when writes are refused", () => {
     const id = items.create({ typeId, title: "A" }).id;
     workPause.save("Away", true);
     assert.strictEqual(query.listNotes().total, 1);
-    assert.strictEqual((await query.getNote(id)).note.title, "A");
-    assert.strictEqual(query.getWorkPauseNote().paused, true);
+    assert.strictEqual(query.getNote(id, WIDE).title, "A");
+    assert.strictEqual(query.getNoteDescription(id, items.get(id)!.rev, 1, WIDE).page, 1);
+    assert.strictEqual(query.getNoteTasks(id, items.get(id)!.rev, 0, WIDE).total, 0);
+    assert.strictEqual(query.getNoteMetadata(id, WIDE).id, id);
+    assert.deepStrictEqual(await query.getNoteLink(id, undefined, WIDE), { id });
+    assert.strictEqual(query.getWorkPauseNote(undefined, WIDE).paused, true);
     assert.strictEqual(query.listTypesAndCategories().types.length > 0, true);
     assert.strictEqual(query.projectSummary().workPaused, true);
   });
@@ -346,8 +397,8 @@ describe("NotesQuery reads keep working when writes are refused", () => {
     const before = JSON.stringify(storage.getData());
     const saves = storage.saved.length;
     assert.strictEqual(query.listNotes().total, 1);
-    assert.strictEqual((await query.getNote(id)).note.title, "A");
-    assert.strictEqual(query.getWorkPauseNote().text, "");
+    assert.strictEqual(query.getNote(id, WIDE).title, "A");
+    assert.strictEqual(query.getWorkPauseNote(undefined, WIDE).text, "");
     assert.ok(query.projectSummary().storageProblem?.includes("the stored notes are not valid."));
     assert.ok(!query.projectSummary().storageProblem?.includes("data file"));
     assert.strictEqual(JSON.stringify(storage.getData()), before);

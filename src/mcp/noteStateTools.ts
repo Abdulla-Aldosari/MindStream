@@ -36,7 +36,7 @@ export const setTaskCompleted = defineTool({
   name: "set_task_completed",
   title: "Tick or untick a task",
   description: [
-    "Checks or unchecks one task of a note. index is the task's 0-based position and title its current title, exactly as stored (from get_note): if the list changed meanwhile you get CONFLICT: read the note again with get_note. It takes no expectedRev.",
+    "Checks or unchecks one task of a note. index is the task's 0-based position and title its current title, exactly as stored (from get_note or get_note_tasks): if the list changed meanwhile you get CONFLICT: read the tasks again. It takes no expectedRev.",
     "It never changes the note's status. Archived notes are read-only (NOTE_ARCHIVED).",
     WRITE_RULE,
     WORKSPACE_RULE,

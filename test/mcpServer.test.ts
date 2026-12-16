@@ -60,7 +60,7 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
     const added = await endpoint.call(client, "add_note", { title: "N", description: "First" });
     const id = dataOf<{ id: string }>(added).id;
     const read = await endpoint.call(client, "get_note", { id });
-    assert.strictEqual(dataOf<{ note: { description: string } }>(read).note.description, "First");
+    assert.strictEqual(dataOf<{ description: string }>(read).description, "First");
     await endpoint.call(client, "update_note", { id, appendDescription: "Second" });
     assert.strictEqual(endpoint.win.items.get(id)!.description, "First\n\nSecond");
   });
@@ -124,9 +124,9 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
     assert.notStrictEqual(read.isError, true);
     const text = read.content?.[0]?.text ?? "";
     assert.ok(text.startsWith('{"ok":true,') && text.endsWith("}"), text.slice(0, 40));
-    const value = dataOf<{ ok: boolean; note: { description: string } }>(read);
+    const value = dataOf<{ ok: boolean; description: string }>(read);
     assert.strictEqual(text, JSON.stringify(value), "nothing before or after the object");
-    assert.strictEqual(value.note.description, "Phase 1, then phase 2");
+    assert.strictEqual(value.description, "Phase 1, then phase 2");
   });
 
   it("puts a refusal in the text as one object: ok false, code, message, fix, and no current", async () => {

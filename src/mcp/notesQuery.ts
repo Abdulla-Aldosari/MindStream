@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { MINDSTREAM_STATUSES, MindStreamItem, MindStreamLink, MindStreamLinkState, MindStreamPriority, MindStreamStatus, MindStreamWorkPauseNote } from "../models";
+import { MINDSTREAM_STATUSES, MindStreamItem, MindStreamLinkState, MindStreamPriority, MindStreamStatus, MindStreamWorkPauseNote } from "../models";
 import { IStorage, agentRefusalText, blockedSaveAgentRefusal, isDataFilePath } from "../storage";
 import { ItemsStore } from "../itemsStore";
 import { TypesRegistry } from "../typesRegistry";
@@ -16,7 +16,25 @@ import { PRIORITIES } from "../priority";
 import { ERROR_CODES, checkedId, noteNotFound } from "../domainError";
 import { invalid } from "../noteInput";
 import { AGENT_RULES_VERSION } from "./agentRules";
-import { CodeExcerpt, NoteDetail, NoteSummary, toCodeExcerpt, toNoteDetail, toNoteSummary } from "./noteView";
+import { DescriptionPages, PAGE_NUMBER_STAND_IN, cutPages, fitsReply, pageBounds } from "./descriptionPages";
+import {
+  CodeExcerpt,
+  ExcerptError,
+  LinkLocation,
+  NoteFullShape,
+  NoteMetadata,
+  NoteSummary,
+  NoteSummaryShape,
+  NoteTaskView,
+  buildExcerpt,
+  locationOf,
+  noteFullShape,
+  noteMetadata,
+  noteSummaryShape,
+  toNoteSummary,
+} from "./noteView";
+import { replyTooLarge } from "./replyBudget";
+import { ToolRefusal } from "./toolErrors";
 
 /** Notes returned when a caller gives no `limit`. */
 export const DEFAULT_LIST_LIMIT = 50;
@@ -56,10 +74,36 @@ export interface NoteListResult {
   limit: number;
 }
 
-export interface NoteWithExcerpt {
-  note: NoteDetail;
-  /** The linked lines with context; `null` when the note has no link, its file is missing, or the lines are gone. */
-  excerpt: CodeExcerpt | null;
+/** One page of a note's description (file `05` N2). */
+export interface DescriptionPage {
+  id: string;
+  rev: number;
+  page: number;
+  pages: number;
+  /** `page + 1`, or `null` on the last page. */
+  nextPage: number | null;
+  text: string;
+}
+
+/** One slice of a note's tasks (file `05` N5), with the counts of file `01` E3. */
+export interface TaskSlice {
+  id: string;
+  rev: number;
+  tasks: NoteTaskView[];
+  total: number;
+  returned: number;
+  offset: number;
+  /** Where the next slice starts, or `null` after the last task. */
+  nextOffset: number | null;
+}
+
+/** `get_note_link` (file `05` N7): only `id` when the note has no link. */
+export interface NoteLinkView {
+  id: string;
+  linkState?: MindStreamLinkState;
+  link?: LinkLocation;
+  excerpt?: CodeExcerpt;
+  excerptError?: ExcerptError;
 }
 
 export interface TypeOverview {
@@ -79,7 +123,11 @@ export interface CategoryOverview {
   noteCount: number;
 }
 
+/** One page of the Work Pause note (file `11` A2): stateless, no page object. */
 export interface WorkPauseView {
+  page: number;
+  pages: number;
+  nextPage: number | null;
   text: string;
   updatedAt: string;
   paused: boolean;
@@ -160,6 +208,45 @@ function cleanInteger(raw: unknown, field: string, min: number, max: number): nu
   return raw as number;
 }
 
+/** A whole number that is a safe integer and at least `min`, else `INVALID_INPUT` (file `05` N3 step 3). */
+function cleanSafeInteger(raw: unknown, field: string, min: number, fix: string): number {
+  if (!Number.isSafeInteger(raw) || (raw as number) < min) {
+    throw invalid(`${field} must be a whole number of ${min} or more`, fix);
+  }
+  return raw as number;
+}
+
+/** The `expectedRev` of a guarded read: required, a safe integer. */
+function cleanExpectedRev(raw: unknown): number {
+  if (!Number.isSafeInteger(raw)) {
+    throw invalid("expectedRev must be a whole number", "Pass the note's rev as you read it with get_note or list_notes.");
+  }
+  return raw as number;
+}
+
+/** The `CONFLICT` of a guarded read: the current `rev` and no note content (file `05` N3). Task slices restart at offset 0. */
+function readConflict(id: string, expectedRev: number, rev: number, restart: "page" | "offset"): ToolRefusal {
+  const from = restart === "page" ? "page 1" : "offset 0";
+  return new ToolRefusal({
+    ok: false,
+    code: "CONFLICT",
+    message: `The note changed since your rev ${expectedRev} (now ${rev}).`,
+    fix: `Discard what you read and start again from ${from} with rev ${rev}.`,
+    fields: { id, rev },
+  });
+}
+
+/** A page above 1 asked when no page object exists for its key (file `05` N3). */
+function pagesNotReady(id: string): ToolRefusal {
+  return new ToolRefusal({
+    ok: false,
+    code: "PAGES_NOT_READY",
+    message: `The pages of the note "${id}" are not prepared for this request.`,
+    fix: "Read the description again from page 1.",
+    fields: { id },
+  });
+}
+
 function cleanArchived(raw: unknown): ArchivedMode {
   if (typeof raw !== "string" || !(ARCHIVED_MODES as readonly string[]).includes(raw)) {
     throw invalid(`"${String(raw)}" is not a valid value of archived`, `Use one of: ${ARCHIVED_MODES.join(", ")}.`);
@@ -229,15 +316,29 @@ function priorityRank(priority: MindStreamPriority | undefined): number {
  * every tool refuses first (`NotesService.checkNotStopped`).
  */
 export class NotesQuery {
+  /** The description page objects of this window (file `05` N2, N8). */
+  readonly pages = new DescriptionPages();
+
   constructor(private readonly deps: NotesQueryDeps) {}
 
   private refresh(): void {
     this.deps.storage.reloadIfExternal();
   }
 
-  /** A stored note as an agent sees it. Does not re-find the link or read the file (`getNote` does). */
-  noteDetailOf(note: MindStreamItem): NoteDetail {
-    return toNoteDetail(note, this.deps.types, this.deps.categories);
+  /**
+   * The note a read names, after the id step of file `04` I6 (the form, `INVALID_INPUT`; then an exact
+   * lookup that includes archived notes, `NOT_FOUND`). The page objects of a note made at another
+   * `rev`, or of a note that is gone, are dropped here (file `05` N8).
+   */
+  private readNote(rawId: unknown): MindStreamItem {
+    this.refresh();
+    const id = checkedId("note", rawId);
+    const note = this.deps.items.get(id);
+    this.pages.dropStale(id, note?.rev);
+    if (!note) {
+      throw noteNotFound(rawId);
+    }
+    return note;
   }
 
   /** Notes matching the filter, most important first (priority, then the latest change). */
@@ -290,31 +391,137 @@ export class NotesQuery {
   }
 
   /**
-   * One note in full, with its code link re-found first (a moved link is
-   * stored silently, as when the user opens it) and an excerpt of the linked
-   * code. An id of the wrong form is refused with `INVALID_INPUT`, an unknown one with `NOT_FOUND`.
+   * One note (file `05` N1): the Full when it fits the request's reply budget, measured as it is
+   * sent, else the Summary. Shows the stored link: no re-find, no file read, no page object.
    */
-  async getNote(id: unknown, options: { excerptLines?: unknown } = {}): Promise<NoteWithExcerpt> {
-    const context = options.excerptLines === undefined ? DEFAULT_EXCERPT_CONTEXT : cleanInteger(options.excerptLines, "excerptLines", 0, MAX_EXCERPT_CONTEXT);
-    this.refresh();
-    const { items, types, categories, links, files } = this.deps;
-    // The id step of file `04` I6: the form first (`INVALID_INPUT`), then the match (`NOT_FOUND`).
-    const found = items.get(checkedId("note", id));
-    if (!found) {
-      throw noteNotFound(id);
+  getNote(rawId: unknown, replyBytes: number): NoteFullShape | NoteSummaryShape {
+    const note = this.readNote(rawId);
+    const full = noteFullShape(note, this.deps.types, this.deps.categories);
+    return fitsReply({ ...full }, replyBytes) ? full : noteSummaryShape(note);
+  }
+
+  /**
+   * One page of a note's description (file `05` N2, N3). The checks run in the order of N3: the id,
+   * `expectedRev` and `page`, the `rev` (`CONFLICT`), the page object (only page 1 makes one,
+   * else `PAGES_NOT_READY`), then a page above `pages`. Each page is cut for the budget of the
+   * request that made the object, with every number counted at 16 digits.
+   */
+  getNoteDescription(rawId: unknown, rawExpectedRev: unknown, rawPage: unknown, replyBytes: number): DescriptionPage {
+    const note = this.readNote(rawId);
+    const expectedRev = cleanExpectedRev(rawExpectedRev);
+    const page = rawPage === undefined ? 1 : cleanSafeInteger(rawPage, "page", 1, "Ask page 1 first, then each nextPage.");
+    if (expectedRev !== note.rev) {
+      throw readConflict(note.id, expectedRev, note.rev, "page");
     }
-    if (found.link) {
-      await links.resolveItem(found.id);
+    const text = note.description ?? "";
+    let object = this.pages.find(note.id, note.rev, replyBytes);
+    if (!object) {
+      if (page > 1) {
+        throw pagesNotReady(note.id);
+      }
+      const n = PAGE_NUMBER_STAND_IN;
+      const ends = cutPages(text, replyBytes, (pageText) => fitsReply({ id: note.id, rev: n, page: n, pages: n, nextPage: n, text: pageText }, replyBytes));
+      object = { id: note.id, rev: note.rev, replyBytes, ends };
+      this.pages.add(object);
     }
-    const note = items.get(found.id) ?? found;
-    const link: MindStreamLink | undefined = note.link;
-    let excerpt: CodeExcerpt | null = null;
-    // The notes' own storage is never shown as code, even through a link made before this rule existed.
-    if (link && link.state !== "missing" && !isDataFilePath(link.filePath)) {
-      const lines = await files.readLines(link.filePath);
-      excerpt = lines ? toCodeExcerpt(lines, link, context) : null;
+    const pages = object.ends.length;
+    if (page > pages) {
+      throw invalid(`page ${page} does not exist: the description has ${pages} pages at rev ${note.rev}`, `Ask a page from 1 to ${pages}.`);
     }
-    return { note: toNoteDetail(note, types, categories, link), excerpt };
+    const { start, end } = pageBounds(object, page);
+    return { id: note.id, rev: note.rev, page, pages, nextPage: page < pages ? page + 1 : null, text: text.slice(start, end) };
+  }
+
+  /**
+   * Whole tasks in order from `offset` while the reply fits the budget (file `05` N5). No page object:
+   * a task's position does not move when the budget changes. `offset` equal to the count is an empty
+   * last slice; above it is `INVALID_INPUT`.
+   */
+  getNoteTasks(rawId: unknown, rawExpectedRev: unknown, rawOffset: unknown, replyBytes: number): TaskSlice {
+    const note = this.readNote(rawId);
+    const expectedRev = cleanExpectedRev(rawExpectedRev);
+    const offset = rawOffset === undefined ? 0 : cleanSafeInteger(rawOffset, "offset", 0, "Start at offset 0, then send each nextOffset.");
+    if (expectedRev !== note.rev) {
+      throw readConflict(note.id, expectedRev, note.rev, "offset");
+    }
+    const all: NoteTaskView[] = (note.tasks ?? []).map((t, index) => ({ index, title: t.title, completed: t.completed === true }));
+    const total = all.length;
+    if (offset > total) {
+      throw invalid(`offset ${offset} is above the ${total} tasks of the note`, `Send an offset from 0 to ${total}.`);
+    }
+    const slice = (count: number): TaskSlice => ({
+      id: note.id,
+      rev: note.rev,
+      tasks: all.slice(offset, offset + count),
+      total,
+      returned: count,
+      offset,
+      nextOffset: offset + count < total ? offset + count : null,
+    });
+    let count = 0;
+    while (offset + count < total && fitsReply({ ...slice(count + 1) }, replyBytes)) {
+      count += 1;
+    }
+    // Every task is bounded (40 x 250), so one always fits; if not, the reply's final check refuses it rather than skip the task.
+    return slice(count === 0 && offset < total ? 1 : count);
+  }
+
+  /** The facts of a note, never its text (file `05` N6). A link path that cannot fit the reply is `REPLY_TOO_LARGE` with the id. */
+  getNoteMetadata(rawId: unknown, replyBytes: number): NoteMetadata {
+    const note = this.readNote(rawId);
+    const metadata = noteMetadata(note, this.deps.types, this.deps.categories);
+    if (!fitsReply({ ...metadata }, replyBytes)) {
+      throw new ToolRefusal(replyTooLarge(replyBytes, note.id));
+    }
+    return metadata;
+  }
+
+  /**
+   * The only note read that re-finds the link (file `05` N7): a re-find can store a moved link
+   * without raising `rev` (file `03` R3). The data-file check runs before any file access; after the
+   * re-find the note is looked up again (`NOT_FOUND` if it is gone). The excerpt is bounded (N5); a
+   * link path that cannot fit even with no lines is `REPLY_TOO_LARGE` with the id.
+   */
+  async getNoteLink(rawId: unknown, rawExcerptLines: unknown, replyBytes: number): Promise<NoteLinkView> {
+    const found = this.readNote(rawId);
+    const context = rawExcerptLines === undefined ? DEFAULT_EXCERPT_CONTEXT : cleanInteger(rawExcerptLines, "excerptLines", 0, MAX_EXCERPT_CONTEXT);
+    const { items, links, files } = this.deps;
+    const id = found.id;
+    const bounded = (view: NoteLinkView): NoteLinkView => {
+      if (!fitsReply({ ...view }, replyBytes)) {
+        throw new ToolRefusal(replyTooLarge(replyBytes, id));
+      }
+      return view;
+    };
+    if (!found.link) {
+      return { id };
+    }
+    // The notes' own storage is never read or shown as code, even through a link made before this rule existed.
+    if (isDataFilePath(found.link.filePath)) {
+      return bounded({ id, linkState: found.link.state, link: locationOf(found.link), excerptError: "dataFile" });
+    }
+    await links.resolveItem(id);
+    const note = items.get(id);
+    if (!note) {
+      throw noteNotFound(rawId);
+    }
+    const link = note.link;
+    if (!link) {
+      return { id };
+    }
+    const base: NoteLinkView = { id, linkState: link.state, link: locationOf(link) };
+    if (link.state === "missing") {
+      return bounded({ ...base, excerptError: "fileMissing" });
+    }
+    const lines = await files.readLines(link.filePath);
+    if (!items.get(id)) {
+      throw noteNotFound(rawId);
+    }
+    if (!lines) {
+      return bounded({ ...base, excerptError: "fileUnreadable" });
+    }
+    const excerpt = buildExcerpt(lines, link, context, (candidate) => fitsReply({ ...base, excerpt: candidate }, replyBytes));
+    return bounded(excerpt ? { ...base, excerpt } : { ...base, excerptError: "linesGone" });
   }
 
   listTypesAndCategories(): { types: TypeOverview[]; categories: CategoryOverview[] } {
@@ -332,11 +539,23 @@ export class NotesQuery {
     };
   }
 
-  /** The user's own Work Pause note; readable while work is paused. A never-saved note reads as empty. */
-  getWorkPauseNote(): WorkPauseView {
+  /**
+   * One page of the user's own Work Pause note (file `11` A2); readable while work is paused. A
+   * never-saved note reads as empty. Stateless: the pages are cut again on every request, by the rule
+   * of the description pages, with the numbers counted at 16 digits and `paused` at its longer value.
+   */
+  getWorkPauseNote(rawPage: unknown, replyBytes: number): WorkPauseView {
+    const page = rawPage === undefined ? 1 : cleanSafeInteger(rawPage, "page", 1, "Ask page 1 first, then each nextPage.");
     this.refresh();
     const note: MindStreamWorkPauseNote = this.deps.workPause.get();
-    return { text: note.text, updatedAt: note.updatedAt, paused: note.paused };
+    const n = PAGE_NUMBER_STAND_IN;
+    const ends = cutPages(note.text, replyBytes, (pageText) => fitsReply({ page: n, pages: n, nextPage: n, text: pageText, updatedAt: note.updatedAt, paused: false }, replyBytes));
+    const pages = ends.length;
+    if (page > pages) {
+      throw invalid(`page ${page} does not exist: the Work Pause note has ${pages} pages`, `Ask a page from 1 to ${pages}.`);
+    }
+    const start = page === 1 ? 0 : ends[page - 2];
+    return { page, pages, nextPage: page < pages ? page + 1 : null, text: note.text.slice(start, ends[page - 1]), updatedAt: note.updatedAt, paused: note.paused };
   }
 
   projectSummary(): ProjectSummary {

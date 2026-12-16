@@ -72,7 +72,7 @@ function at(result: ToolResult, path: string): unknown {
 }
 
 describe("MCP tool definitions", () => {
-  it("lists the 14 tools, with unique names", () => {
+  it("lists the 18 tools, with unique names", () => {
     const names = MCP_TOOLS.map((t) => t.name);
     assert.deepStrictEqual(names.slice().sort(), [
       "add_category",
@@ -80,6 +80,10 @@ describe("MCP tool definitions", () => {
       "add_type",
       "focus_category",
       "get_note",
+      "get_note_description",
+      "get_note_link",
+      "get_note_metadata",
+      "get_note_tasks",
       "get_work_pause_note",
       "list_notes",
       "list_types_and_categories",
@@ -104,9 +108,19 @@ describe("MCP tool definitions", () => {
     }
   });
 
-  it("marks exactly the five read tools as read-only", () => {
+  it("marks exactly the nine read tools as read-only", () => {
     const readOnly = MCP_TOOLS.filter((t) => t.annotations.readOnlyHint).map((t) => t.name);
-    assert.deepStrictEqual(readOnly.sort(), ["get_note", "get_work_pause_note", "list_notes", "list_types_and_categories", "project_summary"]);
+    assert.deepStrictEqual(readOnly.sort(), [
+      "get_note",
+      "get_note_description",
+      "get_note_link",
+      "get_note_metadata",
+      "get_note_tasks",
+      "get_work_pause_note",
+      "list_notes",
+      "list_types_and_categories",
+      "project_summary",
+    ]);
     for (const tool of MCP_TOOLS.filter((t) => t.annotations.readOnlyHint)) {
       assert.strictEqual(tool.annotations.destructiveHint, false);
     }
@@ -258,11 +272,13 @@ describe("MCP read tools", () => {
     const { call, items, typeId } = setup();
     const note = items.create({ typeId, title: "N", tasks: [{ title: "T", completed: false }] });
     const result = await call("get_note", { id: note.id });
-    assert.strictEqual(at(result, "note.updatedAt"), note.updatedAt);
-    assert.deepStrictEqual(at(result, "note.tasks"), [{ index: 0, title: "T", completed: false }]);
+    assert.strictEqual(at(result, "updatedAt"), note.updatedAt);
+    assert.strictEqual(at(result, "rev"), note.rev);
+    assert.deepStrictEqual(at(result, "tasks"), [{ index: 0, title: "T", completed: false }]);
     refused(await call("get_note", { id: UNKNOWN_ID }), "NOT_FOUND");
     refused(await call("get_note", { id: "gone" }), "INVALID_INPUT");
-    refused(await call("get_note", { id: note.id, excerptLines: 99 }), "INVALID_INPUT");
+    // The excerpt left get_note for get_note_link: the old argument is unknown now.
+    refused(await call("get_note", { id: note.id, excerptLines: 3 }), "INVALID_INPUT");
   });
 
   it("list_types_and_categories and get_work_pause_note answer", async () => {
@@ -744,7 +760,7 @@ describe("MCP write tools refuse and change nothing", () => {
     const { call, items, typeId } = setup();
     const note = items.create({ typeId, title: "N", description: "Original" });
     const read = await call("get_note", { id: note.id });
-    const readRev = at(read, "note.rev");
+    const readRev = at(read, "rev");
     assert.strictEqual(readRev, 1);
     // 10:02: the user edits the note while the agent is still thinking.
     items.update(note.id, { description: "User wrote this" });
@@ -757,8 +773,8 @@ describe("MCP write tools refuse and change nothing", () => {
     assert.strictEqual(items.get(note.id)!.description, "User wrote this");
     // The agent reads the note again and redoes its change on it, with the new version.
     const again = await call("get_note", { id: note.id });
-    assert.strictEqual(at(again, "note.description"), "User wrote this");
-    const retry = await call("update_note", { id: note.id, description: "User wrote this\n\nAgent addition", expectedRev: at(again, "note.rev") });
+    assert.strictEqual(at(again, "description"), "User wrote this");
+    const retry = await call("update_note", { id: note.id, description: "User wrote this\n\nAgent addition", expectedRev: at(again, "rev") });
     assert.deepStrictEqual(ok(retry).data, { id: note.id, title: "N", rev: 3, changed: ["description"] });
     assert.strictEqual(items.get(note.id)!.description, "User wrote this\n\nAgent addition");
   });

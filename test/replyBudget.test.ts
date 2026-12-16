@@ -212,7 +212,24 @@ describe("reply budget: the measure and the final check", () => {
 
 describe("reply budget: coverage of the tools", () => {
   /** The tools whose every reply fits the request's budget. Stages 6 to 8 add theirs; Stage 11 requires every tool. */
-  const MET: string[] = ["add_note", "update_note", "set_note_status", "set_note_tasks", "set_task_completed", "set_note_archived", "add_category", "add_type", "focus_category"];
+  const MET: string[] = [
+    "project_summary",
+    "get_note",
+    "get_note_description",
+    "get_note_tasks",
+    "get_note_metadata",
+    "get_note_link",
+    "get_work_pause_note",
+    "add_note",
+    "update_note",
+    "set_note_status",
+    "set_note_tasks",
+    "set_task_completed",
+    "set_note_archived",
+    "add_category",
+    "add_type",
+    "focus_category",
+  ];
 
   it("lists every tool as met or pending, and exactly the expected ones as met", () => {
     for (const tool of MCP_TOOLS) {
@@ -297,10 +314,13 @@ describe("reply budget: over HTTP", () => {
   });
 
   it("passes an oversized reply of a tool whose budget is still pending unchanged", async () => {
-    const note = endpoint.win.items.create({ typeId: endpoint.win.typeId, title: "Long", description: "d".repeat(20000) });
-    const answer = await endpoint.call(await endpoint.connect(), "get_note", { id: note.id });
+    for (let i = 0; i < 40; i++) {
+      endpoint.win.items.create({ typeId: endpoint.win.typeId, title: "d".repeat(300) });
+    }
+    const answer = await endpoint.call(await endpoint.connect(), "list_notes", {});
     assert.strictEqual(answer.isError, undefined);
-    assert.strictEqual(dataOf<{ note: { description: string } }>(answer).note.description.length, 20000);
+    assert.strictEqual(dataOf<{ notes: unknown[] }>(answer).notes.length, 40);
+    assert.ok(Buffer.byteLength(JSON.stringify(answer), "utf8") > 6000);
   });
 });
 
@@ -345,6 +365,6 @@ describe("reply budget: the forwarded call", () => {
     const context: ReplyContext = { profile: "kilo", replyBytes: 40000 };
     const result = await answerOf({ protocol: PROTOCOL_VERSION, name: "project_summary", args: {}, context });
     assert.ok(result.ok);
-    assert.deepStrictEqual((result.data as { limits: unknown }).limits, { replyBytes: 40000 });
+    assert.deepStrictEqual((result.data as { limits: unknown }).limits, { replyBytes: 40000, descriptionChars: 50000 });
   });
 });

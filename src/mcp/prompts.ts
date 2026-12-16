@@ -87,7 +87,7 @@ export const PROMPTS: readonly PromptDefinition[] = [
         "Review the MindStream notes whose linked code is no longer where it was.",
         WORKSPACE_LINE,
         '1. Call `list_notes` with `linkState: ["changed", "missing"]`.',
-        "2. For each note, call `get_note` and read its description and the excerpt of the linked code. Look at the code yourself to judge whether the problem is already fixed, still valid, or no longer applies.",
+        "2. For each note, call `get_note_link` to re-find its link and see the excerpt of the code as it is now, and `get_note` to read the note (when it returns a summary, read the description with `get_note_description`). Look at the code yourself to judge whether the problem is already fixed, still valid, or no longer applies.",
         TASKS_RULE,
         "3. Propose, for each note, one action: keep it, move it to another status with `set_note_status`, or close it as completed or canceled. Wait for the user's answer before you change anything.",
         STATUS_RULE,

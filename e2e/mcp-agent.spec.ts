@@ -32,7 +32,23 @@ test("while work is paused an agent's write is refused and changes nothing, read
     const read = await agent.call("get_work_pause_note");
     expect(read.isError).not.toBe(true);
     expect(dataOf<{ text: string }>(read).text).toContain("Stopped before the release build.");
-    expect((await agent.call("list_notes")).isError).not.toBe(true);
+    expect(dataOf<{ page: number; nextPage: number | null }>(read)).toMatchObject({ page: 1, nextPage: null });
+    const listed = await agent.call("list_notes");
+    expect(listed.isError).not.toBe(true);
+    // Every note read works while work is paused.
+    const { id, rev } = dataOf<{ notes: { id: string; rev: number }[] }>(listed).notes[0];
+    for (const [name, args] of [
+      ["get_note", { id }],
+      ["get_note_description", { id, expectedRev: rev }],
+      ["get_note_tasks", { id, expectedRev: rev }],
+      ["get_note_metadata", { id }],
+      ["get_note_link", { id }],
+    ] as const) {
+      const answer = await agent.call(name, args);
+      expect(answer.isError, name).not.toBe(true);
+      expect(dataOf<{ id: string }>(answer).id, name).toBe(id);
+    }
+    expect(JSON.stringify(readData(session))).toBe(before);
 
     // Same steps as the Work Pause spec: while locked the commands are hidden, and the palette round trip moves focus out of the webview so the More menu opens with its items.
     await expect(sidebar.locator("body")).toHaveClass(/work-pause-locked/);

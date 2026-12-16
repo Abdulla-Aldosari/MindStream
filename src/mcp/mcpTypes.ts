@@ -40,8 +40,11 @@ export const ROUTER_ERROR_CODES = ["WORKSPACE_NOT_OPEN", "WORKSPACE_NOT_RESPONDI
 /** The codes of the reply budget: a read whose value cannot fit its own reply. */
 export const REPLY_ERROR_CODES = ["REPLY_TOO_LARGE"] as const;
 
-/** The refusals of `NotesService`, plus those that only the MCP layer (the router, the inner server, the reply budget) can give. */
-export type McpErrorCode = MindStreamErrorCode | (typeof ROUTER_ERROR_CODES)[number] | (typeof REPLY_ERROR_CODES)[number];
+/** The codes of the paged reads: a page above 1 asked when no page object exists for its key (file `05` N3). */
+export const PAGE_ERROR_CODES = ["PAGES_NOT_READY"] as const;
+
+/** The refusals of `NotesService`, plus those that only the MCP layer (the router, the inner server, the reply budget, the paged reads) can give. */
+export type McpErrorCode = MindStreamErrorCode | (typeof ROUTER_ERROR_CODES)[number] | (typeof REPLY_ERROR_CODES)[number] | (typeof PAGE_ERROR_CODES)[number];
 
 /**
  * No confirmed success. With every code except `WORKSPACE_NOT_RESPONDING` it is
@@ -55,7 +58,7 @@ export interface ToolFailure {
   message: string;
   /** One next step, with every restriction it needs. */
   fix: string;
-  /** Bounded extra values of the code (`CONFLICT`: `id`, `rev`; `DUPLICATE`: `id`, `label`; `REPLY_TOO_LARGE`: `replyBytes`, `id`), sent at the top level beside `code`. */
+  /** Bounded extra values of the code (`CONFLICT`: `id`, `rev`; `DUPLICATE`: `id`, `label`; `REPLY_TOO_LARGE`: `replyBytes`, `id`; `PAGES_NOT_READY`: `id`), sent at the top level beside `code`. */
   fields?: RefusalFields;
 }
 
