@@ -15,7 +15,8 @@ import { LinkTracker } from "../src/linkTracker";
 import { DomainError } from "../src/domainError";
 import { NotesService } from "../src/notesService";
 import { NotesQuery } from "../src/mcp/notesQuery";
-import { MCP_TOOLS, findTool } from "../src/mcp/tools";
+import { MCP_TOOLS } from "../src/mcp/tools";
+import { DESCRIPTION_TOOLS } from "../src/mcp/descriptionTools";
 import { ToolResult } from "../src/mcp/mcpTypes";
 import { MIN_REPLY_BYTES, ReplyContext, contextOf, replyBytesOf } from "../src/mcp/replyBudget";
 import { VIEW_FOCUS_REASONS, VIEW_NOT_SHOWN_MESSAGES } from "../src/mcp/viewPort";
@@ -25,7 +26,9 @@ import { FakeFiles, FakeView, InMemoryStorage, TEST_FOLDER } from "./helpers";
 import { TestWindow, makeRegistryDir, refused } from "./mcpWindow";
 
 /** The write tools of this stage: every one answers with a small receipt. */
-const WRITE_TOOLS = MCP_TOOLS.filter((tool) => tool.kind === "write").map((tool) => tool.name);
+/** The registered tools and the description tools built before their registration (Stage 9). */
+const ALL_TOOLS = [...MCP_TOOLS, ...DESCRIPTION_TOOLS];
+const WRITE_TOOLS = ALL_TOOLS.filter((tool) => tool.kind === "write").map((tool) => tool.name);
 
 /** Titles of 300 UTF-16 units that JSON escapes, or that take several UTF-8 bytes. */
 const TITLES: Record<string, string> = {
@@ -49,7 +52,8 @@ function setup(folder = TEST_FOLDER) {
   const view = new FakeView();
   const ctx = { notes: new NotesService(deps), query: new NotesQuery(deps), view, folder };
   const typeId = types.list()[0].id;
-  const call = (name: string, args: unknown, reply: ReplyContext = contextOf("safe")): Promise<ToolResult> => findTool(name)!.handler(args, ctx, reply);
+  const call = (name: string, args: unknown, reply: ReplyContext = contextOf("safe")): Promise<ToolResult> =>
+    ALL_TOOLS.find((tool) => tool.name === name)!.handler(args, ctx, reply);
   const snapshot = () => {
     const before = JSON.stringify(storage.getData());
     const saves = storage.saved.length;
@@ -163,6 +167,10 @@ describe("Stage 6: a receipt that cannot fit is refused before any change (B10, 
         add_category: { label: "New" },
         add_type: { label: "New" },
         focus_category: { categoryId: categories.list()[0].id },
+        new_note_description: { id: note.id, part: 1, parts: 1, text: "New" },
+        replace_note_description: { id: note.id, part: 1, parts: 2, text: "Part", expectedRev: note.rev },
+        append_note_description: { id: note.id, part: 1, parts: 1, text: "More" },
+        edit_note_description: { id: items.create({ typeId, title: "D", description: "Old text" }).id, expectedRev: 1, edits: [{ find: "Old", replace: "New" }] },
       };
       const unchanged = snapshot();
       const failure = refused(await call(tool, argsOf[tool]), "WRITE_RECEIPT_TOO_LARGE");

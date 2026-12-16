@@ -284,10 +284,11 @@ export function activate(context: vscode.ExtensionContext): MindStreamExports {
   });
   context.subscriptions.push(mcpPanel);
   const query = new NotesQuery({ storage, items, types, categories, workPause, links: linkTracker, files: linkFiles, priorityEnabled: notesPriorityEnabled });
-  // One sweep per window frees expired list snapshots even when no call comes; a read checks expiry itself.
+  // One sweep per window frees expired list snapshots and description uploads even when no call comes; every call checks expiry itself.
   const sweep = new Sweep((err) => outputChannel.appendLine(`[mcp] sweep failed: ${err instanceof Error ? err.message : String(err)}`));
   context.subscriptions.push(
     sweep.add(() => query.lists.sweep()),
+    sweep.add(() => notes.uploads.sweep()),
     sweep.start()
   );
   mcp = new McpController({

@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import { randomBytes } from "crypto";
-import { performance } from "perf_hooks";
+import { Clock, systemClock } from "../clock";
 import { MINDSTREAM_STATUSES } from "../models";
 import { invalid } from "../noteInput";
 import { fitsReply } from "./descriptionPages";
@@ -30,25 +30,9 @@ export const LIST_MAX_AGE_MS = 1_800_000;
 /** Most snapshots one window keeps, counted apart from the description page objects (file `13` K8). */
 export const MAX_LIST_SNAPSHOTS = 50;
 
-/** Milliseconds from an arbitrary start; never goes back. */
-export type Clock = () => number;
-
-/**
- * The clock of the snapshot times: the larger of the time the process's monotonic
- * clock counted and the time the wall clock moved since the clock was made, and
- * never less than an earlier reading. A monotonic clock that stops while the
- * computer sleeps, or a wall clock set back, can therefore not keep a snapshot
- * alive longer; a wall clock set forward only ends snapshots sooner (DEC-32).
- */
-export function systemClock(): Clock {
-  const monotonicStart = performance.now();
-  const wallStart = Date.now();
-  let last = 0;
-  return () => {
-    last = Math.max(last, performance.now() - monotonicStart, Date.now() - wallStart);
-    return last;
-  };
-}
+// The clock of the snapshot times is shared with the open description uploads.
+export type { Clock };
+export { systemClock };
 
 /** Characters of a token: base64url of 9 random bytes. */
 export const LIST_TOKEN_LENGTH = 12;

@@ -16,9 +16,24 @@
 
 import { ID_ALPHABET, ID_LENGTH, foldIdCase, idFault } from "./ids";
 
-export type DomainErrorCode = "WORK_PAUSED" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "DUPLICATE" | "LINK_INVALID" | "WRITE_RECEIPT_TOO_LARGE";
+export type DomainErrorCode =
+  | "WORK_PAUSED"
+  | "NOT_FOUND"
+  | "INVALID_INPUT"
+  | "CONFLICT"
+  | "DUPLICATE"
+  | "LINK_INVALID"
+  | "WRITE_RECEIPT_TOO_LARGE"
+  | "DESCRIPTION_EXISTS"
+  | "NO_MATCH"
+  | "AMBIGUOUS_MATCH"
+  | "NOTE_BUSY"
+  | "UPLOAD_UNKNOWN";
 
-/** Every code a refused MindStream write can carry, and `LIST_EXPIRED` of the list reads (file `06` X4). */
+/**
+ * Every code a refused MindStream write can carry, and `LIST_EXPIRED` of the list reads (file `06` X4).
+ * The description codes of file `08` X2 and file `13` K10 are listed from the stage that builds them.
+ */
 export const ERROR_CODES = [
   "WORK_PAUSED",
   "STORAGE_BLOCKED",
@@ -31,6 +46,11 @@ export const ERROR_CODES = [
   "NOTE_ARCHIVED",
   "WRITE_RECEIPT_TOO_LARGE",
   "LIST_EXPIRED",
+  "DESCRIPTION_EXISTS",
+  "NO_MATCH",
+  "AMBIGUOUS_MATCH",
+  "NOTE_BUSY",
+  "UPLOAD_UNKNOWN",
 ] as const;
 
 export type MindStreamErrorCode = (typeof ERROR_CODES)[number];
@@ -154,6 +174,47 @@ export function noteNotFound(id: unknown): DomainError {
  */
 export function writeReceiptTooLarge(): DomainError {
   return new DomainError("WRITE_RECEIPT_TOO_LARGE", "this write cannot be confirmed within the reply budget of this client", "Tell the user.");
+}
+
+/**
+ * Another multi-part write of the note's description is open (file `08` U-9). The texts are those of
+ * file `13` K10; the refusal carries the note's `id` only, never the `uploadId`.
+ */
+export function noteBusy(noteId: string): DomainError {
+  return new DomainError(
+    "NOTE_BUSY",
+    "another write of this note's description is open",
+    "Continue your open upload with its uploadId; restart with part 1 only to replace it. Otherwise wait.",
+    { fields: { id: noteId } }
+  );
+}
+
+/** No open upload of the note has this `uploadId`: it was saved, expired, dropped, or lost at a reload (file `08` U-8, file `13` K10). */
+export function uploadUnknown(noteId: string): DomainError {
+  return new DomainError("UPLOAD_UNKNOWN", "no open write matches this uploadId", "Read the note before restarting; if you cannot establish what was saved, tell the user.", {
+    fields: { id: noteId },
+  });
+}
+
+/** `new_note_description` on a note whose stored description is not empty (file `08` T1). */
+export function descriptionExists(noteId: string, rev: number): DomainError {
+  return new DomainError("DESCRIPTION_EXISTS", "the note already has a description", "Use replace_note_description or edit_note_description.", {
+    fields: { id: noteId, rev },
+  });
+}
+
+/** The `find` of edit number `edit` (1-based) does not occur in the stored description (file `08` T3). Nothing the caller sent is repeated. */
+export function noMatch(edit: number): DomainError {
+  return new DomainError("NO_MATCH", `the passage of edit ${edit} does not occur in the description`, "Read the description again and copy the passage exactly.", {
+    fields: { edit },
+  });
+}
+
+/** The `find` of edit number `edit` (1-based) occurs `count` times, overlapping ones counted (file `08` T3). */
+export function ambiguousMatch(edit: number, count: number): DomainError {
+  return new DomainError("AMBIGUOUS_MATCH", `the passage of edit ${edit} occurs ${count} times in the description`, "Send a longer passage that occurs once.", {
+    fields: { edit, count },
+  });
 }
 
 /** Refuses every write while work is paused; only the user can resume. */

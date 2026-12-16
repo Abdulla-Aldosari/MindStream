@@ -8,8 +8,9 @@
 import { writeReceiptTooLarge } from "../domainError";
 import { ID_LENGTH } from "../ids";
 import { MINDSTREAM_STATUSES } from "../models";
-import { MAX_ICON, MAX_LABEL, MAX_NOTE_TITLE, MAX_TASKS } from "../noteInput";
+import { MAX_ICON, MAX_LABEL, MAX_NOTE_DESCRIPTION, MAX_NOTE_TITLE, MAX_TASKS } from "../noteInput";
 import { CapturedNote } from "../notesService";
+import { MAX_UPLOAD_PARTS, UPLOAD_ID_LENGTH } from "../uploadStore";
 import { ToolData } from "./mcpTypes";
 import { ReplyContext, replyBytesOf } from "./replyBudget";
 import { VIEW_FOCUS_REASONS, VIEW_NOT_SHOWN_MESSAGES } from "./viewPort";
@@ -59,6 +60,24 @@ const LONGEST_ICON = "-".repeat(MAX_ICON);
 const LONGEST_STATUS = MINDSTREAM_STATUSES.reduce((a, b) => (b.length > a.length ? b : a));
 const LARGEST_NOTE = { id: LONGEST_ID, title: LONGEST_TITLE, rev: Number.MAX_SAFE_INTEGER };
 const LARGEST_TASK_COUNTS = { done: MAX_TASKS, total: MAX_TASKS };
+/** The receipt of a saved description (file `08` X1); `edit_note_description` sends it without `saved`. */
+const LARGEST_DESCRIPTION_SAVE = { ...LARGEST_NOTE, changed: ["description"], descriptionLength: MAX_NOTE_DESCRIPTION };
+/**
+ * The reply of a part that is not the last (file `08` X1): no `rev`; `missing` is longest right after
+ * part 1 of the most parts (part 1 is always held, so 2 to `MAX_UPLOAD_PARTS`). An `uploadId` uses
+ * base64url characters: one byte each.
+ */
+const LARGEST_PART_REPLY = {
+  id: LONGEST_ID,
+  title: LONGEST_TITLE,
+  uploadId: "-".repeat(UPLOAD_ID_LENGTH),
+  saved: false,
+  parts: MAX_UPLOAD_PARTS,
+  missing: Array.from({ length: MAX_UPLOAD_PARTS - 1 }, (_, i) => i + 2),
+  receivedLength: MAX_NOTE_DESCRIPTION,
+};
+/** Both replies of a multipart description tool: the receipt check of every part takes the larger (file `08` X1). */
+const DESCRIPTION_UPLOAD_REPLIES = [{ ...LARGEST_DESCRIPTION_SAVE, saved: true }, LARGEST_PART_REPLY];
 
 /**
  * The largest success data of each write tool, before the router adds
@@ -73,6 +92,10 @@ export const LARGEST_RECEIPTS: Readonly<Record<string, readonly ToolData[]>> = {
   set_note_archived: [{ ...LARGEST_NOTE, changed: ["archived"], archived: false, previous: false }],
   set_task_completed: [{ ...LARGEST_NOTE, changed: ["tasks"], taskCounts: LARGEST_TASK_COUNTS }],
   set_note_tasks: [{ ...LARGEST_NOTE, changed: ["tasks"], taskCounts: LARGEST_TASK_COUNTS }],
+  new_note_description: DESCRIPTION_UPLOAD_REPLIES,
+  replace_note_description: DESCRIPTION_UPLOAD_REPLIES,
+  append_note_description: DESCRIPTION_UPLOAD_REPLIES,
+  edit_note_description: [LARGEST_DESCRIPTION_SAVE],
   add_category: [{ id: LONGEST_ID, label: LONGEST_LABEL }],
   add_type: [{ id: LONGEST_ID, label: LONGEST_LABEL, icon: LONGEST_ICON }],
   focus_category: [{ shown: true }, ...VIEW_FOCUS_REASONS.map((reason) => ({ shown: false, reason, message: VIEW_NOT_SHOWN_MESSAGES[reason] }))],

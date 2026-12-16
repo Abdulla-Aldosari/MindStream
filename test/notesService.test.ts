@@ -131,14 +131,19 @@ describe("NotesService refusals change nothing", () => {
 
   it("every refusal code is listed in ERROR_CODES", () => {
     assert.deepStrictEqual([...ERROR_CODES].sort(), [
+      "AMBIGUOUS_MATCH",
       "CONFLICT",
+      "DESCRIPTION_EXISTS",
       "DUPLICATE",
       "INVALID_INPUT",
       "LINK_INVALID",
       "LIST_EXPIRED",
       "NOTE_ARCHIVED",
+      "NOTE_BUSY",
       "NOT_FOUND",
+      "NO_MATCH",
       "STORAGE_BLOCKED",
+      "UPLOAD_UNKNOWN",
       "WORK_PAUSED",
       "WRITE_FAILED",
       "WRITE_RECEIPT_TOO_LARGE",
@@ -218,11 +223,12 @@ describe("NotesService notes", () => {
     assert.strictEqual(changes(), 0);
   });
 
-  it("appendDescription adds a paragraph without a base and can never overwrite", () => {
+  it("appendDescription adds a paragraph without a base, trims nothing, and can never overwrite", () => {
     const { notes, items, typeId } = setup();
     const id = items.create({ typeId, title: "A", description: "First.\n" }).id;
     notes.updateNote(id, { appendDescription: "  Cause: locked file.  " });
-    assert.strictEqual(items.get(id)!.description, "First.\n\nCause: locked file.");
+    // File `08` X3: neither the stored end nor the added text is trimmed; only the blank line is added.
+    assert.strictEqual(items.get(id)!.description, "First.\n\n\n  Cause: locked file.  ");
     const empty = items.create({ typeId, title: "B" }).id;
     notes.updateNote(empty, { appendDescription: "Only" });
     assert.strictEqual(items.get(empty)!.description, "Only");

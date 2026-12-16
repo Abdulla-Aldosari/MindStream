@@ -24,10 +24,24 @@ import { LinkFiles, LinkTracker } from "./linkTracker";
 import { DEFAULT_PRIORITY, PRIORITIES, isPriority } from "./priority";
 import { MAX_WORK_PAUSE_TEXT } from "./workPause";
 import { buildLinkAt, isSafeRelativePath, sanitizeLink } from "./linkResolver";
-import { DomainError, IdKind, checkedId, idNotFound, quoted, refusal, workPaused } from "./domainError";
+import {
+  DomainError,
+  IdKind,
+  MindStreamErrorCode,
+  checkedId,
+  descriptionExists,
+  errorCodeOf,
+  idNotFound,
+  noteBusy,
+  quoted,
+  refusal,
+  uploadUnknown,
+  workPaused,
+} from "./domainError";
 import { isStoredRev } from "./revision";
 import {
   FIELD_LABEL,
+  MAX_NOTE_DESCRIPTION,
   NOTE_FIELDS,
   NoteField,
   changedSince,
@@ -41,6 +55,8 @@ import {
   invalid,
   storedValue,
 } from "./noteInput";
+import { CleanPart, DescriptionPartInput, OPENER_FIELDS, applyEdits, cleanEdits, cleanPartInput } from "./descriptionInput";
+import { OpenUpload, UploadAction, UploadOpening, UploadStore, heldCountWith, heldLengthWith, joinedTextWith, missingParts } from "./uploadStore";
 
 /** Raw input from any caller: every value is checked by the service. */
 export interface NewNoteInput {
@@ -166,6 +182,57 @@ export interface NotesServiceDeps {
   files: LinkFiles;
   /** True unless the `mindstream.priority.style` setting is "off". */
   priorityEnabled: () => boolean;
+  /** The window's open description uploads; an empty store of its own when omitted. */
+  uploads?: UploadStore;
+}
+
+/** The reply values of one accepted description part (file `08` X1). */
+export type DescriptionPartResult =
+  | { saved: true; changed: boolean; captured: CapturedNote; descriptionLength: number }
+  | { saved: false; captured: CapturedNote; uploadId: string; parts: number; missing: number[]; receivedLength: number };
+
+/**
+ * The refusals that end the upload a call continues (files `08` X2, `09` Q5, `10` D11): the held parts
+ * are dropped and the note is free. `DESCRIPTION_EXISTS` is the `CONFLICT` of `new_note_description`;
+ * every refusal of the final save is here. A refusal of a part's input keeps the held parts.
+ */
+const UPLOAD_ENDING_CODES: ReadonlySet<MindStreamErrorCode> = new Set<MindStreamErrorCode>([
+  "STORAGE_BLOCKED",
+  "WORK_PAUSED",
+  "NOT_FOUND",
+  "CONFLICT",
+  "DESCRIPTION_EXISTS",
+  "NOTE_ARCHIVED",
+  "WRITE_RECEIPT_TOO_LARGE",
+  "WRITE_FAILED",
+]);
+
+const UPLOAD_TOOL: Record<UploadAction, string> = { new: "new_note_description", replace: "replace_note_description", append: "append_note_description" };
+
+/**
+ * The input checks of a part that carries the open `uploadId` (file `08` T2, U-6): the same tool as
+ * part 1; a later part within `parts`, repeating an opener field only with part 1's value (a field
+ * part 1 did not send cannot be added); a restart (part 1 again) with the same `expectedRev`. Each
+ * refusal is `INVALID_INPUT` and keeps the held parts.
+ */
+function checkContinuation(action: UploadAction, part: CleanPart, open: OpenUpload): void {
+  if (open.action !== action) {
+    throw invalid(`this upload was opened by ${UPLOAD_TOOL[open.action]}`, `Send its parts with ${UPLOAD_TOOL[open.action]}.`);
+  }
+  if (part.part === 1) {
+    if (part.expectedRev !== open.expectedRev) {
+      throw invalid("a restart must send the expectedRev of the upload's part 1", "Send part 1 again with the same expectedRev.");
+    }
+    return;
+  }
+  if (part.part > open.parts) {
+    throw invalid(`part ${part.part} is above parts (${open.parts}) of this upload`, "Send part numbers from 2 to parts, or restart with part 1 to change parts.");
+  }
+  for (const field of OPENER_FIELDS) {
+    if (part[field] !== undefined && part[field] !== open[field]) {
+      throw invalid(`${field} differs from part 1 of this upload`, `Leave ${field} out of later parts, or restart with part 1 to change it.`);
+    }
+  }
 }
 
 /**
@@ -189,8 +256,12 @@ export interface NotesServiceDeps {
  */
 export class NotesService {
   private readonly listeners = new Set<() => void>();
+  /** The open multi-part description writes of this window (file `08` U-8, U-9). */
+  readonly uploads: UploadStore;
 
-  constructor(private readonly deps: NotesServiceDeps) {}
+  constructor(private readonly deps: NotesServiceDeps) {
+    this.uploads = deps.uploads ?? new UploadStore();
+  }
 
   /** Called after every change stored through this service, and when a write picked up an outside change. */
   onDidChange(listener: () => void): { dispose(): void } {
@@ -441,11 +512,13 @@ export class NotesService {
       next.description = cleanDescription(patch.description);
     }
     if (patch.appendDescription !== undefined) {
-      const added = cleanDescription(patch.appendDescription).trim();
-      if (!added) {
+      // Nothing is trimmed, neither the added text nor the stored end (file `08` X3); a blank line still
+      // separates them until the description tools replace this input (Stage 10).
+      const added = cleanDescription(patch.appendDescription);
+      if (!added.trim()) {
         throw invalid("the text to append is empty", "Send the text to add to the description.");
       }
-      const current = (note.description ?? "").replace(/\s+$/, "");
+      const current = note.description ?? "";
       next.description = cleanDescription(current ? `${current}\n\n${added}` : added);
     }
     if (patch.typeId !== undefined) {
@@ -605,6 +678,167 @@ export class NotesService {
       this.emit();
     }
     return { note, changed, captured };
+  }
+
+  // --- Description writes (file `08`; not yet reachable by an agent: registered with the locks, Stage 10) ---
+
+  /**
+   * One part, or the whole text, of `new_`, `replace_` or `append_note_description` (file `08` U-8, T2,
+   * X1 to X4; file `09` Q1, Q2, Q5). Part 1 alone opens an upload (or, with the open `uploadId`,
+   * restarts it); parts 2 to N carry the `uploadId` and may come in any order; the call that fills the
+   * last gap saves the joined text at once. `parts: 1` saves at once and opens nothing. Checks in the
+   * order of file `11` § 0.7 at every part: the gate, the id, the input, the upload (`UPLOAD_UNKNOWN`,
+   * `NOTE_BUSY`), `expectedRev` (`new`: an empty description), `NOTE_ARCHIVED`, the held length; at the
+   * last part also `totalLength`; then the receipt check, the no-change comparison and one save.
+   * Nothing is awaited (file `09` Q1).
+   */
+  writeDescriptionPart(action: UploadAction, input: DescriptionPartInput, options: WriteOptions = {}): DescriptionPartResult {
+    const named = this.namedUpload(input);
+    try {
+      return this.acceptPart(action, input, options);
+    } catch (err) {
+      const code = errorCodeOf(err);
+      // Only the upload this call continues ends; another caller's refusal never touches it.
+      if (named && code && UPLOAD_ENDING_CODES.has(code) && this.uploads.find(named.noteId) === named) {
+        this.uploads.drop(named.noteId);
+      }
+      throw err;
+    }
+  }
+
+  /** The open upload a call names by its note `id` and `uploadId`, found without refusing anything. */
+  private namedUpload(input: DescriptionPartInput): OpenUpload | undefined {
+    if (typeof input.uploadId !== "string") {
+      return undefined;
+    }
+    let noteId: string;
+    try {
+      noteId = checkedId("note", input.id);
+    } catch {
+      return undefined;
+    }
+    const open = this.uploads.find(noteId);
+    return open?.uploadId === input.uploadId ? open : undefined;
+  }
+
+  private acceptPart(action: UploadAction, input: DescriptionPartInput, options: WriteOptions): DescriptionPartResult {
+    this.beginWrite();
+    const note = this.getNote(input.id);
+    const part = cleanPartInput(action, input);
+    const open = this.uploads.find(note.id);
+    let upload: OpenUpload | undefined;
+    if (part.uploadId !== undefined) {
+      if (!open || open.uploadId !== part.uploadId) {
+        throw uploadUnknown(note.id);
+      }
+      checkContinuation(action, part, open);
+      upload = open;
+    } else if (open) {
+      throw noteBusy(note.id);
+    }
+    // Part 1 (a restart too) sets what the upload is; a later part continues what part 1 set.
+    const spec: UploadOpening = part.part === 1 ? { action, parts: part.parts as number, totalLength: part.totalLength, expectedRev: part.expectedRev } : (upload as OpenUpload);
+    const stored = note.description ?? "";
+    if (action === "replace") {
+      this.checkBase(note, { expectedRev: spec.expectedRev });
+    } else if (action === "new" && stored !== "") {
+      throw descriptionExists(note.id, note.rev);
+    }
+    this.assertNotArchived(note);
+    const later = part.part === 1 ? undefined : (upload as OpenUpload);
+    const heldLength = later ? heldLengthWith(later, part.part, part.text) : part.text.length;
+    const storedKept = action === "append" ? stored.length : 0;
+    if (storedKept + heldLength > MAX_NOTE_DESCRIPTION) {
+      throw invalid(
+        action === "append"
+          ? `the description and the parts so far would be ${storedKept + heldLength} UTF-16 units, above the limit of ${MAX_NOTE_DESCRIPTION}`
+          : `the parts so far would be ${heldLength} UTF-16 units, above the limit of ${MAX_NOTE_DESCRIPTION}`,
+        "Shorten the text. The parts already held are kept."
+      );
+    }
+    const complete = (later ? heldCountWith(later, part.part) : 1) === spec.parts;
+    let text: string | undefined;
+    if (complete) {
+      const joined = later ? joinedTextWith(later, part.part, part.text) : part.text;
+      if (spec.totalLength !== undefined && joined.length !== spec.totalLength) {
+        this.uploads.drop(note.id);
+        throw invalid(
+          `the whole text is ${joined.length} UTF-16 units but totalLength is ${spec.totalLength}`,
+          "Nothing was saved and the parts were dropped. Check the text, then send it again from part 1 with totalLength computed by a tool."
+        );
+      }
+      text = action === "append" ? `${stored}${joined}` : joined;
+    }
+    options.checkReceipt?.();
+    if (text === undefined) {
+      const kept = later ? this.uploads.accept(later, part.part, part.text) : this.uploads.open(note.id, spec, part.text);
+      return {
+        saved: false,
+        captured: captureNote(note),
+        uploadId: kept.uploadId,
+        parts: kept.parts,
+        missing: missingParts(kept),
+        receivedLength: kept.heldLength,
+      };
+    }
+    // The upload ends here whatever the save does (file `10` D11): a refused save keeps nothing.
+    this.uploads.drop(note.id);
+    const changed = text !== stored;
+    if (changed) {
+      this.deps.items.update(note.id, { description: text });
+    }
+    const captured = captureNote(note);
+    if (changed) {
+      this.emit();
+    }
+    return { saved: true, changed, captured, descriptionLength: text.length };
+  }
+
+  /**
+   * `edit_note_description` (file `08` T3, T6): literal passages of the stored description replaced all
+   * at once, or nothing. Checks in the order of file `11` § 0.7: the gate, the id, the input (`edits`,
+   * `expectedRev`), `NOTE_BUSY`, `CONFLICT`, `NOTE_ARCHIVED`, `NO_MATCH` / `AMBIGUOUS_MATCH` in list
+   * order, overlapping passages, the result length, the receipt check, the no-change comparison, one
+   * save. Nothing is awaited (file `09` Q1).
+   */
+  editDescription(
+    id: unknown,
+    expectedRev: unknown,
+    edits: unknown,
+    options: WriteOptions = {}
+  ): { note: MindStreamItem; changed: boolean; captured: CapturedNote; descriptionLength: number } {
+    this.beginWrite();
+    const note = this.getNote(id);
+    const clean = cleanEdits(edits);
+    if (expectedRev === undefined) {
+      throw invalid("editing the description needs expectedRev", "Pass the note's rev from get_note or from the receipt of your last write to it.");
+    }
+    if (!isStoredRev(expectedRev)) {
+      throw invalid("expectedRev must be a whole number of 1 or more", "Pass the note's rev as you read it.");
+    }
+    if (this.uploads.find(note.id)) {
+      throw noteBusy(note.id);
+    }
+    this.checkBase(note, { expectedRev });
+    this.assertNotArchived(note);
+    const stored = note.description ?? "";
+    const next = applyEdits(stored, clean);
+    if (next.length > MAX_NOTE_DESCRIPTION) {
+      throw invalid(
+        `the edited description would be ${next.length} UTF-16 units, above the limit of ${MAX_NOTE_DESCRIPTION}`,
+        "Send a shorter change so that the description stays within the limit."
+      );
+    }
+    options.checkReceipt?.();
+    const changed = next !== stored;
+    if (changed) {
+      this.deps.items.update(note.id, { description: next });
+    }
+    const captured = captureNote(note);
+    if (changed) {
+      this.emit();
+    }
+    return { note, changed, captured, descriptionLength: next.length };
   }
 
   /** Permanent deletion. The caller asks the user first; automated callers are never offered it. */
