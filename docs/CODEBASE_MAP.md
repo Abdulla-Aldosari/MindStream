@@ -209,13 +209,28 @@ src/
   notesService.ts          NotesService: the single entry point for every change to notes,
                          types, categories, and the Work Pause note, from any caller
                          (sidebar, command, automated caller). Work Pause lock, save guard,
-                         input checks, NOT_FOUND, CONFLICT, onDidChange. See "NotesService".
+                         input checks, NOT_FOUND, CONFLICT, onDidChange; the description
+                         writes (writeDescriptionPart(), editDescription()) over the
+                         window's UploadStore. See "NotesService".
+  uploadStore.ts           UploadStore: the open multi-part description writes of one window
+                         (state only: one per note, its parts, an opaque uploadId kept on a
+                         restart, ended 10 minutes after the last accepted part, found on the
+                         spot or freed by the sweep), MAX_UPLOAD_PARTS, UPLOAD_PART_CHARS. No
+                         vscode. See "Description tools" in §13.
+  descriptionInput.ts      Pure input checks of the description tools: cleanPartInput() (one
+                         part on its own), cleanEdits(), countOccurrences() (overlapping
+                         ones counted), applyEdits() (literal, all at once, NO_MATCH,
+                         AMBIGUOUS_MATCH, overlaps refused).
+  clock.ts                 Clock and systemClock(): the one clock of the times that end list
+                         snapshots and uploads (the larger of monotonic and wall time).
   noteInput.ts             Pure input checks and limits for NotesService (cleanTitle,
                          cleanTasks, cleanTaskList, cleanLabel, cleanIcon, MAX_*), and the
                          field comparison used by conflict checks (sameFieldValue, changedSince).
   domainError.ts           DomainError and the stable refusal codes (ERROR_CODES, with
-                         LIST_EXPIRED of the list reads; errorCodeOf(), refusal(),
-                         noteNotFound(), writeReceiptTooLarge(), WORK_PAUSED_MESSAGE).
+                         LIST_EXPIRED of the list reads and the description codes
+                         DESCRIPTION_EXISTS, NO_MATCH, AMBIGUOUS_MATCH, NOTE_BUSY,
+                         UPLOAD_UNKNOWN; errorCodeOf(), refusal(), noteNotFound(),
+                         writeReceiptTooLarge(), noteBusy(), uploadUnknown(), WORK_PAUSED_MESSAGE).
   mcp/noteView.ts          Pure shaping of notes for an agent, never the link's anchor text:
                          noteSummaryShape() (the get_note Summary; a list entry is the
                          same shape without the fields `fixed` holds) and
@@ -232,10 +247,11 @@ src/
                          at page 1, kept only when a list needs more than one page, keyed
                          by an opaque token, at most 50, least recently used dropped, ended
                          300 s after its last page or 1,800 s after page 1), the replaceable
-                         clock (systemClock()), expiresInOf(), rowsThatFit() (whole rows
+                         clock (systemClock(), from clock.ts), expiresInOf(), rowsThatFit() (whole rows
                          under a budget), listPageMax(), listExpired(). No vscode.
   mcp/sweep.ts             Sweep: the one disposable timer of a window (every 60 s) that runs
-                         every registered task (today: freeing expired list snapshots).
+                         every registered task (today: freeing expired list snapshots and
+                         expired description uploads).
   mcp/notesQuery.ts        NotesQuery: everything an agent reads. listNotes(input, replyBytes)
                          and listTypesAndCategories(input, replyBytes) (paged snapshots,
                          below), getNote() (Full or Summary by the measured reply),
@@ -269,13 +285,18 @@ src/
                          viewTools.ts holds VIEW_RULE.
   mcp/writeReceipt.ts     The small receipts of the write tools (noteReceipt, changedList,
                          RECEIPT_FIELDS) and the receipt check before any change:
-                         LARGEST_RECEIPTS, largestReceiptBytes(), receiptCheck() raising
+                         LARGEST_RECEIPTS (the description tools' part reply and save
+                         receipt included), largestReceiptBytes(), receiptCheck() raising
                          WRITE_RECEIPT_TOO_LARGE. No SDK, no vscode.
   mcp/viewPort.ts         ViewPort / ViewFocus: the one place the rules for changing what the
                          open sidebar shows live (see "Showing a category to an agent's user").
                          parseFocusAnswer() checks the page's answer. No vscode.
   mcp/pendingAnswers.ts   PendingAnswers: ids for the requests sent to the page, one answer
                          each, a timeout that ends as `not-responding`. No vscode.
+  mcp/descriptionTools.ts The four description tools (new_, replace_, append_,
+                         edit_note_description) and DESCRIPTION_TOOLS: built and tested, not
+                         in MCP_TOOLS until the locks exist (Stage 10). Each is one call to
+                         NotesService. See "Description tools" in §13.
   mcp/tools.ts            MCP_TOOLS (the one list a server registers) and findTool().
   mcp/httpGuard.ts        checkRequest(): loopback peer, no Origin header, Host naming this
                          server, then the bearer token in constant time. Pure.
@@ -1261,6 +1282,10 @@ true })` and `deleteWorkPauseNote(base)`, used by the sidebar's note panel,
   (`CategoriesRegistry.removeWithNotes`); the General category is refused.
 - Names of types and categories are unique, ignoring case (`DUPLICATE`
   carries the existing entry's `id` and `label` as fields).
+- `writeDescriptionPart(action, input)` and `editDescription(id, expectedRev,
+edits)` are the description writes of the four description tools (§13
+  "Description tools"); the window's `UploadStore` is `NotesService.uploads`
+  (`NotesServiceDeps.uploads`, an empty store of its own when omitted).
 
 ### Concurrency: content written elsewhere is never overwritten
 
@@ -1285,7 +1310,8 @@ Two kinds of writes:
   of 1 or more is `INVALID_INPUT` too. `CONFLICT` carries only the note's `id`
   and its current `rev` ("The note changed since your rev 3 (now 4)."): the
   caller reads the note again and redoes its change. `appendDescription` adds a
-  paragraph and needs no base. `updatedAt` is still stored and set as before,
+  paragraph and needs no base; it trims nothing, neither the added text nor the
+  stored end (file `08` X3), and only a blank line separates them. `updatedAt` is still stored and set as before,
   but it is never a write token.
 - `setTaskCompleted` refuses (`CONFLICT`, with `id` and `rev`) when the task at
   `index` no longer has the expected title (compared exactly). Its reason is the
@@ -2775,6 +2801,50 @@ fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
     you report or act on a note, call get_note (a deleted note gives NOT_FOUND)." The
     `review_stale_links` prompt follows the pages with the token and says "Read all the
     pages first, then ask the user and work note by note."
+- **Description tools** (file `08` T1 to T6, U-2 to U-10, X1 to X4, file `09` Q1, Q2, Q5,
+  file `11` § 0.5, § 0.7, F6, file `13` K8, K10, K13; `descriptionTools.ts`). Built and
+  tested but **not registered**: `DESCRIPTION_TOOLS` is not part of `MCP_TOOLS`, so no
+  agent can call them until Stage 10 registers them with the locks of file `13`, removes
+  the old `description` and `appendDescription` inputs of `update_note`, and publishes
+  `limits.uploadPartChars` and `limits.uploadPartsMax`. Each tool is one synchronous call
+  to `NotesService` with nothing awaited before it (Q1).
+  - `new_note_description`, `replace_note_description` (with `expectedRev`) and
+    `append_note_description` take parts: part 1 alone `{id, part: 1, parts, text,
+totalLength?}` opens an upload in the window's `UploadStore` (one per note) and
+    answers `{id, title, uploadId, saved: false, parts, missing, receivedLength}` (no
+    `rev`); parts 2 to N carry the `uploadId`, in any order, a part sent again replacing
+    itself; the call that fills the last gap saves the joined text once and answers
+    `{id, title, rev, saved: true, changed, descriptionLength}`. `parts: 1` saves at once
+    and opens nothing. Part 1 again with the open `uploadId` restarts the upload (same
+    `uploadId`, new `parts` and `totalLength`, the same `expectedRev`). A later part may
+    repeat `parts`, `totalLength` or `expectedRev` only with part 1's value. `new_`
+    refuses a stored description that is not empty (`DESCRIPTION_EXISTS {id, rev}`) at
+    every part and at the save; `append_` adds exactly the text sent to the description
+    stored at the save, all or nothing; a single-call `replace_` with empty text clears.
+  - `edit_note_description {id, expectedRev, edits: [{find, replace}]}`: every `find` is
+    matched literally against the stored text (no line-ending conversion) and must occur
+    exactly once, overlapping occurrences counted (`NO_MATCH {edit}`, `AMBIGUOUS_MATCH
+{edit, count}`, in list order); overlapping passages are `INVALID_INPUT`; all edits
+    apply or none; all `find` and `replace` text of a call is at most `UPLOAD_PART_CHARS`.
+  - The order of checks at every part (file `11` § 0.7): the gate, the id, the input
+    (`cleanPartInput()`), the upload (`UPLOAD_UNKNOWN` for an `uploadId` that matches no
+    open upload; `NOTE_BUSY {id}` for any other description write of a note with an open
+    upload), the input that needs the upload (same tool, part within `parts`, unchanged
+    opener fields), `expectedRev` (`new_`: the empty description), `NOTE_ARCHIVED`, the
+    held length (at most `MAX_NOTE_DESCRIPTION`, the stored text counted for `append_`);
+    at the last part `totalLength`; then the receipt check (the larger of the part reply
+    and the save receipt, `LARGEST_RECEIPTS`), the no-change comparison, one save.
+  - A refusal of a part's input keeps the held parts. `STORAGE_BLOCKED`, `WORK_PAUSED`,
+    `NOT_FOUND`, `CONFLICT`, `DESCRIPTION_EXISTS`, `NOTE_ARCHIVED`,
+    `WRITE_RECEIPT_TOO_LARGE`, a `totalLength` mismatch and every refusal of the final
+    save end the upload the call continues (`UPLOAD_ENDING_CODES`); a refusal of another
+    caller never ends it. An upload also ends 10 minutes after its last accepted part
+    (found on the spot, or freed by the sweep) and at a window reload; a later part then
+    gets `UPLOAD_UNKNOWN`. `NOTE_BUSY` and `UPLOAD_UNKNOWN` carry the note's `id` only,
+    with the texts of file `13` K10.
+  - Until Stage 10 only the description tools check `NOTE_BUSY`: the old tools and the
+    sidebar can still change a note with an open upload; the upload then meets `CONFLICT`
+    or `DESCRIPTION_EXISTS` at its next part, or (`append_`) adds to the text stored then.
 - Three prompts (`prompts.ts`) and the rules snippet (`agentRules.ts`).
 
 ### Showing a category to an agent's user
@@ -2937,6 +3007,13 @@ page. `media/mcpConnect.js` and `media/mcpConnect.css` draw it.
   snapshot, the sweep, `listPageMax`, whole-list walks while notes change, two budgets on
   one list, the order of checks, `fixed` and the maps, the largest entry within 6,000
   bytes, and paged types and categories.
+- `test/uploadStore.test.ts`, `test/descriptionInput.test.ts`,
+  `test/descriptionTools.test.ts`: the upload store at the exact expiry edge, the input
+  checks, literal and overlapping matches, and the four tools through their handlers
+  (absent from `MCP_TOOLS`, nothing awaited before the gate, Unicode and cuts inside a
+  surrogate pair, parts reversed, repeated and concurrent, restarts, `totalLength`,
+  expiry and reload, `CONFLICT` at part 3, refused and failed saves, the receipt check
+  on a part, the order of checks, reply sizes).
 - `e2e/mcp-focus.spec.ts`: `focus_category` and `revealInSidebar` in a real sidebar, an open
   note form left untouched, a collapsed group opened, and work paused.
 - `e2e/mcp*.spec.ts`: a real window with an agent connected through what the connect
