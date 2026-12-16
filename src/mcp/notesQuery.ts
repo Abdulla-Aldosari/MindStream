@@ -413,19 +413,27 @@ function fixedOf(f: CleanFilter): ListFixed | undefined {
   return Object.keys(fixed).length ? fixed : undefined;
 }
 
-/** A list entry of a note (file `06` L5): a new plain object, without what `fixed` holds. */
+/**
+ * A list entry of a note (file `06` L5): a new plain object, the Summary's fields in the Summary's
+ * order, without what `fixed` holds. It is built without those fields, never by deleting them: a
+ * `delete` turns the object into a slower, about 3 times larger dictionary (FACT-56), and a
+ * snapshot keeps every entry.
+ */
 function listEntry(note: MindStreamItem, fixed: ListFixed | undefined): ListEntry {
-  const entry: ListEntry = noteSummaryShape(note);
-  if (fixed?.status !== undefined) {
-    delete entry.status;
-  }
-  if (fixed?.typeId !== undefined) {
-    delete entry.typeId;
-  }
-  if (fixed?.categoryId !== undefined) {
-    delete entry.categoryId;
-  }
-  return entry;
+  const s = noteSummaryShape(note);
+  return {
+    id: s.id,
+    rev: s.rev,
+    title: s.title,
+    ...(fixed?.status === undefined ? { status: s.status } : {}),
+    ...(s.priority !== undefined ? { priority: s.priority } : {}),
+    ...(fixed?.typeId === undefined ? { typeId: s.typeId } : {}),
+    ...(fixed?.categoryId === undefined ? { categoryId: s.categoryId } : {}),
+    ...(s.archived !== undefined ? { archived: s.archived } : {}),
+    descriptionLength: s.descriptionLength,
+    ...(s.taskCounts !== undefined ? { taskCounts: s.taskCounts } : {}),
+    ...(s.linkState !== undefined ? { linkState: s.linkState } : {}),
+  };
 }
 
 /** A page as the reply measure takes it: a plain object of plain fields. */

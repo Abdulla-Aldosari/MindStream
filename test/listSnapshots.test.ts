@@ -6,6 +6,7 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
+import * as v8 from "v8";
 import { createEmptyData } from "../src/storage";
 import { ItemsStore } from "../src/itemsStore";
 import { TypesRegistry } from "../src/typesRegistry";
@@ -559,5 +560,64 @@ describe("list_types_and_categories pages (file 06 X3)", () => {
 describe("LIST_EXPIRED (file 06 X4)", () => {
   it("is a known refusal code", () => {
     assert.ok((ERROR_CODES as readonly string[]).includes("LIST_EXPIRED"));
+  });
+});
+
+describe("list entries stay fast objects (FACT-56)", () => {
+  // V8's own test of an object's layout: false for an object in dictionary mode (for example after a
+  // `delete`), which takes about 3 times the heap. The flag lets the next function compile `%`.
+  const BROKEN = [
+    "The V8 layout check itself no longer works in this Node or Electron (%HasFastProperties).",
+    "Adapt this test to the new V8; do not change the code under test because of this failure.",
+  ].join(" ");
+
+  /** The layout check, after proving that it still tells a fast object from a dictionary; otherwise an error that says the check is broken. */
+  function layoutCheck(): (o: object) => boolean {
+    let check: (o: object) => unknown;
+    try {
+      v8.setFlagsFromString("--allow-natives-syntax");
+      check = new Function("o", "return %HasFastProperties(o)") as (o: object) => unknown;
+    } catch (err) {
+      throw new Error(`${BROKEN} (${String(err)})`, { cause: err });
+    }
+    const slow: Record<string, number> = { a: 1, b: 2, c: 3 };
+    delete slow.a;
+    let fast: unknown;
+    let dictionary: unknown;
+    try {
+      fast = check({ a: 1, b: 2, c: 3 });
+      dictionary = check(slow);
+    } catch (err) {
+      throw new Error(`${BROKEN} (${String(err)})`, { cause: err });
+    }
+    if (fast !== true || dictionary !== false) {
+      throw new Error(`${BROKEN} (a fast object gave ${String(fast)}, a dictionary gave ${String(dictionary)})`);
+    }
+    return check as (o: object) => boolean;
+  }
+
+  it("detects a dictionary-mode object, so the check below can fail", () => {
+    layoutCheck();
+  });
+
+  it("keeps every entry of a snapshot out of dictionary mode, with and without fixed", () => {
+    const hasFastProperties = layoutCheck();
+    const { query, items, typeId } = setup();
+    const link: MindStreamLink = { filePath: "a.ts", lineStart: 1, anchor: { text: ["x"], before: "", after: "" }, state: "ok" };
+    items.create({ typeId, title: "plain" });
+    items.create({ typeId, title: "rich", priority: "high", tasks: [{ title: "t", completed: false }], link });
+    for (const filter of [
+      {},
+      { status: ["pending"] },
+      { typeId },
+      { categoryId: items.list()[0].categoryId },
+      { typeId, categoryId: items.list()[0].categoryId, status: ["pending"] },
+    ]) {
+      const page = query.listNotes(filter, MIN_REPLY_BYTES);
+      assert.strictEqual(page.notes.length, 2, JSON.stringify(filter));
+      for (const entry of page.notes) {
+        assert.ok(hasFastProperties(entry), `${JSON.stringify(filter)}: ${JSON.stringify(entry)}`);
+      }
+    }
   });
 });
