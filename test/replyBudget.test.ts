@@ -28,6 +28,7 @@ import {
   replyTooLarge,
 } from "../src/mcp/replyBudget";
 import { MCP_TOOLS } from "../src/mcp/tools";
+import { listPageMax } from "../src/mcp/listSnapshots";
 import { TestEndpoint, dataOf, raw } from "./mcpEndpoint";
 import { TEST_TOKEN, TestWindow, makeRegistryDir, postCall } from "./mcpWindow";
 
@@ -214,11 +215,13 @@ describe("reply budget: coverage of the tools", () => {
   /** The tools whose every reply fits the request's budget. Stages 6 to 8 add theirs; Stage 11 requires every tool. */
   const MET: string[] = [
     "project_summary",
+    "list_notes",
     "get_note",
     "get_note_description",
     "get_note_tasks",
     "get_note_metadata",
     "get_note_link",
+    "list_types_and_categories",
     "get_work_pause_note",
     "add_note",
     "update_note",
@@ -313,14 +316,26 @@ describe("reply budget: over HTTP", () => {
     assert.deepStrictEqual(await Promise.all(calls), expected);
   });
 
-  it("passes an oversized reply of a tool whose budget is still pending unchanged", async () => {
+  it("cuts a list larger than the budget into pages that each fit it, and reads them with the token", async () => {
     for (let i = 0; i < 40; i++) {
       endpoint.win.items.create({ typeId: endpoint.win.typeId, title: "d".repeat(300) });
     }
-    const answer = await endpoint.call(await endpoint.connect(), "list_notes", {});
-    assert.strictEqual(answer.isError, undefined);
-    assert.strictEqual(dataOf<{ notes: unknown[] }>(answer).notes.length, 40);
-    assert.ok(Buffer.byteLength(JSON.stringify(answer), "utf8") > 6000);
+    const client = await endpoint.connect();
+    const ids = new Set<string>();
+    let page = dataOf<{ notes: { id: string }[]; token: string | null; nextOffset: number | null }>(await endpoint.call(client, "list_notes", {}));
+    const token = page.token;
+    assert.ok(token);
+    for (;;) {
+      page.notes.forEach((n) => ids.add(n.id));
+      if (page.nextOffset === null) {
+        break;
+      }
+      const answer = await endpoint.call(client, "list_notes", { token, offset: page.nextOffset });
+      assert.strictEqual(answer.isError, undefined);
+      assert.ok(Buffer.byteLength(JSON.stringify(answer), "utf8") <= 6000);
+      page = dataOf(answer);
+    }
+    assert.strictEqual(ids.size, 40);
   });
 });
 
@@ -365,6 +380,6 @@ describe("reply budget: the forwarded call", () => {
     const context: ReplyContext = { profile: "kilo", replyBytes: 40000 };
     const result = await answerOf({ protocol: PROTOCOL_VERSION, name: "project_summary", args: {}, context });
     assert.ok(result.ok);
-    assert.deepStrictEqual((result.data as { limits: unknown }).limits, { replyBytes: 40000, descriptionChars: 50000 });
+    assert.deepStrictEqual((result.data as { limits: unknown }).limits, { replyBytes: 40000, listPageMax: listPageMax(40000), descriptionChars: 50000 });
   });
 });

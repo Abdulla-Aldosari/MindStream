@@ -18,7 +18,7 @@ import { ID_ALPHABET, ID_LENGTH, foldIdCase, idFault } from "./ids";
 
 export type DomainErrorCode = "WORK_PAUSED" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "DUPLICATE" | "LINK_INVALID" | "WRITE_RECEIPT_TOO_LARGE";
 
-/** Every code a refused MindStream write can carry. */
+/** Every code a refused MindStream write can carry, and `LIST_EXPIRED` of the list reads (file `06` X4). */
 export const ERROR_CODES = [
   "WORK_PAUSED",
   "STORAGE_BLOCKED",
@@ -30,6 +30,7 @@ export const ERROR_CODES = [
   "LINK_INVALID",
   "NOTE_ARCHIVED",
   "WRITE_RECEIPT_TOO_LARGE",
+  "LIST_EXPIRED",
 ] as const;
 
 export type MindStreamErrorCode = (typeof ERROR_CODES)[number];

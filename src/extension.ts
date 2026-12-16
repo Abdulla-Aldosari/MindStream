@@ -38,6 +38,7 @@ import { resolveWorkspaceFolder } from "./workspaceFolder";
 import { McpController } from "./mcp/mcpController";
 import { McpConnectPanel } from "./mcpConnectPanel";
 import { NotesQuery } from "./mcp/notesQuery";
+import { Sweep } from "./mcp/sweep";
 
 /** Milliseconds to coalesce bursts of filesystem-watcher events (e.g. the
  *  temp-file-then-rename write in `StorageService`) into a single reload. */
@@ -282,11 +283,18 @@ export function activate(context: vscode.ExtensionContext): MindStreamExports {
     regenerateToken: async () => void (await mcp?.regenerateToken()),
   });
   context.subscriptions.push(mcpPanel);
+  const query = new NotesQuery({ storage, items, types, categories, workPause, links: linkTracker, files: linkFiles, priorityEnabled: notesPriorityEnabled });
+  // One sweep per window frees expired list snapshots even when no call comes; a read checks expiry itself.
+  const sweep = new Sweep((err) => outputChannel.appendLine(`[mcp] sweep failed: ${err instanceof Error ? err.message : String(err)}`));
+  context.subscriptions.push(
+    sweep.add(() => query.lists.sweep()),
+    sweep.start()
+  );
   mcp = new McpController({
     context,
     folder,
     notes,
-    query: new NotesQuery({ storage, items, types, categories, workPause, links: linkTracker, files: linkFiles, priorityEnabled: notesPriorityEnabled }),
+    query,
     view: sidebar.view,
     output: outputChannel,
     panel: mcpPanel,

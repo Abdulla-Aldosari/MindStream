@@ -13,17 +13,17 @@ import { CategoriesRegistry } from "../categoriesRegistry";
 import { WorkPauseStore } from "../workPauseStore";
 import { LinkFileCauses, LinkFiles, LinkTracker } from "../linkTracker";
 import { PRIORITIES } from "../priority";
-import { ERROR_CODES, checkedId, noteNotFound } from "../domainError";
+import { ERROR_CODES, checkedId, idNotFound, noteNotFound, quoted } from "../domainError";
 import { invalid } from "../noteInput";
 import { AGENT_RULES_VERSION } from "./agentRules";
 import { DescriptionPages, PAGE_NUMBER_STAND_IN, cutPages, fitsReply, pageBounds } from "./descriptionPages";
+import { Clock, ListSnapshot, ListSnapshots, ListTool, checkedToken, expiresInOf, listPageMax, rowsThatFit } from "./listSnapshots";
 import {
   CodeExcerpt,
   ExcerptError,
   LinkLocation,
   NoteFullShape,
   NoteMetadata,
-  NoteSummary,
   NoteSummaryShape,
   NoteTaskView,
   buildExcerpt,
@@ -31,15 +31,11 @@ import {
   noteFullShape,
   noteMetadata,
   noteSummaryShape,
-  toNoteSummary,
 } from "./noteView";
+import type { ToolData } from "./mcpTypes";
 import { replyTooLarge } from "./replyBudget";
 import { ToolRefusal } from "./toolErrors";
 
-/** Notes returned when a caller gives no `limit`. */
-export const DEFAULT_LIST_LIMIT = 50;
-/** Most notes one call returns. */
-export const MAX_LIST_LIMIT = 200;
 /** Lines of context on each side of the linked code when a caller gives no `excerptLines`. */
 export const DEFAULT_EXCERPT_CONTEXT = 3;
 /** Most lines of context on each side that a caller can ask for. */
@@ -47,13 +43,16 @@ export const MAX_EXCERPT_CONTEXT = 20;
 
 const LINK_STATES: readonly MindStreamLinkState[] = ["ok", "changed", "missing"];
 const ARCHIVED_MODES = ["exclude", "include", "only"] as const;
-const FILTER_FIELDS = ["status", "typeId", "categoryId", "priority", "archived", "hasLink", "linkState", "text", "limit", "offset"] as const;
+/** The filter fields of `list_notes`: none may be sent with a token (file `06` L1). */
+const FILTER_FIELDS = ["status", "typeId", "categoryId", "priority", "archived", "hasLink", "linkState", "text"] as const;
+const LIST_FIELDS = [...FILTER_FIELDS, "limit", "token", "offset"] as const;
+const OFFSET_FIX = "Start without offset, then follow nextOffset with the token.";
 
 export type ArchivedMode = (typeof ARCHIVED_MODES)[number];
 export type PriorityFilter = MindStreamPriority | "none";
 
 /** Raw input from any caller: every field is checked by `listNotes`. */
-export interface ListNotesFilter {
+export interface ListNotesInput {
   status?: unknown;
   typeId?: unknown;
   categoryId?: unknown;
@@ -63,15 +62,52 @@ export interface ListNotesFilter {
   linkState?: unknown;
   text?: unknown;
   limit?: unknown;
+  token?: unknown;
   offset?: unknown;
 }
 
-export interface NoteListResult {
-  notes: NoteSummary[];
-  /** How many notes match, before `offset` and `limit`. */
+/** The filter values every page of a list repeats once, instead of in each entry (file `06` L3). */
+export interface ListFixed {
+  typeId?: string;
+  categoryId?: string;
+  /** Only when exactly one status was sent. */
+  status?: MindStreamStatus;
+}
+
+/** An entry of `list_notes` (file `06` L5): the `get_note` Summary without the fields that `fixed` holds. */
+export type ListEntry = Omit<NoteSummaryShape, "status" | "typeId" | "categoryId"> & Partial<Pick<NoteSummaryShape, "status" | "typeId" | "categoryId">>;
+
+/** The paging fields of a list page (file `01` E3, file `11` F2). */
+export interface ListPaging {
   total: number;
+  returned: number;
   offset: number;
-  limit: number;
+  /** The first position this page did not consume, or `null` when nothing is left. */
+  nextOffset: number | null;
+  /** `null` when one page holds the whole list (no snapshot is kept). */
+  token: string | null;
+  /** Whole seconds the snapshot lives at most; only with a token. */
+  expiresIn?: number;
+}
+
+/** One page of `list_notes` (file `11` § 0.4). */
+export interface NoteListPage extends ListPaging {
+  notes: ListEntry[];
+  fixed?: ListFixed;
+  /** `{id: label}` for the types of the entries on this page. */
+  types: Record<string, string>;
+  /** `{id: label}` for the categories of the entries on this page. */
+  categories: Record<string, string>;
+}
+
+/** The picture `list_notes` takes at page 1: entries in their final form and the labels as they were then. */
+interface NotesPicture {
+  entries: readonly ListEntry[];
+  /** The type and category of each entry, in the same order (an entry leaves out what `fixed` holds). */
+  refs: readonly { typeId: string; categoryId: string }[];
+  fixed?: ListFixed;
+  typeLabels: Readonly<Record<string, string>>;
+  categoryLabels: Readonly<Record<string, string>>;
 }
 
 /** One page of a note's description (file `05` N2). */
@@ -106,22 +142,33 @@ export interface NoteLinkView {
   excerptError?: ExcerptError;
 }
 
-export interface TypeOverview {
+export interface TypeRow {
   id: string;
   label: string;
-  icon: string | null;
   /** Notes of this type, archived ones included. */
   noteCount: number;
+  /** Only when set. */
+  icon?: string;
 }
 
-export interface CategoryOverview {
+export interface CategoryRow {
   id: string;
   label: string;
-  isDefault: boolean;
-  defaultTypeId: string | null;
   /** Notes in this category, archived ones included. */
   noteCount: number;
+  /** Only on the built-in category. */
+  isDefault?: true;
+  /** Only when set. */
+  defaultTypeId?: string;
 }
+
+/** One page of `list_types_and_categories` (file `06` X3): the types, then the categories, as one sequence of rows. */
+export interface CatalogPage extends ListPaging {
+  types: TypeRow[];
+  categories: CategoryRow[];
+}
+
+type CatalogRow = { list: "types"; row: TypeRow } | { list: "categories"; row: CategoryRow };
 
 /** One page of the Work Pause note (file `11` A2): stateless, no page object. */
 export interface WorkPauseView {
@@ -163,6 +210,8 @@ export interface NotesQueryDeps {
   files: LinkFiles & LinkFileCauses;
   /** True unless the `mindstream.priority.style` setting is "off". */
   priorityEnabled: () => boolean;
+  /** The clock of the list snapshots; tests pass their own. */
+  clock?: Clock;
 }
 
 interface CleanFilter {
@@ -174,8 +223,6 @@ interface CleanFilter {
   hasLink?: boolean;
   linkState?: MindStreamLinkState[];
   text?: string;
-  limit: number;
-  offset: number;
 }
 
 /** A non-empty list of values taken from `allowed`, without repeats. */
@@ -196,9 +243,31 @@ function cleanChoices<T extends string>(raw: unknown, field: string, allowed: re
   return values;
 }
 
-/** A filter id, case-folded and checked like every id a caller sends (file `04` I3, I6). Whether it must exist is file `06` (Stage 8). */
+/** A filter id, case-folded and checked like every id a caller sends (file `04` I3, I6). Whether it exists is checked after every input check (file `06` X1). */
 function cleanId(raw: unknown, kind: "type" | "category"): string {
   return checkedId(kind, raw);
+}
+
+/** The arguments of a list call as an object, refused when it is not one or names a field the tool does not take. */
+function listInput(raw: unknown, fields: readonly string[], tool: ListTool): Record<string, unknown> {
+  if (raw !== undefined && raw !== null && (typeof raw !== "object" || Array.isArray(raw))) {
+    throw invalid("the arguments must be an object", `Send the arguments of ${tool} as an object.`);
+  }
+  const input = (raw ?? {}) as Record<string, unknown>;
+  const unknownFields = Object.keys(input).filter((key) => !fields.includes(key));
+  if (unknownFields.length) {
+    throw invalid(`unknown arguments: ${unknownFields.slice(0, 3).map(quoted).join(", ")}`, `Use only: ${fields.join(", ")}.`);
+  }
+  return input;
+}
+
+/** The `offset` of a list call: a safe whole number of 0 or more, and above 0 only with a token (file `06` L1 step 2). */
+function listOffset(raw: unknown, token: string | undefined): number {
+  const offset = raw === undefined ? 0 : cleanSafeInteger(raw, "offset", 0, OFFSET_FIX);
+  if (offset > 0 && token === undefined) {
+    throw invalid("offset above 0 needs the token of the list's first page", OFFSET_FIX);
+  }
+  return offset;
 }
 
 function cleanInteger(raw: unknown, field: string, min: number, max: number): number {
@@ -254,16 +323,8 @@ function cleanArchived(raw: unknown): ArchivedMode {
   return raw as ArchivedMode;
 }
 
-function cleanFilter(raw: unknown): CleanFilter {
-  if (raw !== undefined && raw !== null && (typeof raw !== "object" || Array.isArray(raw))) {
-    throw invalid("the filter must be an object", "Send the filter fields as an object, or nothing to list every note.");
-  }
-  const input = (raw ?? {}) as Record<string, unknown>;
-  const unknownFields = Object.keys(input).filter((key) => !(FILTER_FIELDS as readonly string[]).includes(key));
-  if (unknownFields.length) {
-    throw invalid(`the filter has unknown fields: ${unknownFields.join(", ")}`, `Use only: ${FILTER_FIELDS.join(", ")}.`);
-  }
-  const clean: CleanFilter = { archived: "exclude", limit: DEFAULT_LIST_LIMIT, offset: 0 };
+function cleanFilter(input: Record<string, unknown>): CleanFilter {
+  const clean: CleanFilter = { archived: "exclude" };
   if (input.status !== undefined) {
     clean.status = cleanChoices(input.status, "status", MINDSTREAM_STATUSES);
   }
@@ -294,18 +355,118 @@ function cleanFilter(raw: unknown): CleanFilter {
     }
     clean.text = input.text.trim().toLocaleLowerCase();
   }
-  if (input.limit !== undefined) {
-    clean.limit = cleanInteger(input.limit, "limit", 1, MAX_LIST_LIMIT);
-  }
-  if (input.offset !== undefined) {
-    clean.offset = cleanInteger(input.offset, "offset", 0, Number.MAX_SAFE_INTEGER);
-  }
   return clean;
 }
 
 /** Position of a priority in the sort order: critical first, unassigned last. */
 function priorityRank(priority: MindStreamPriority | undefined): number {
   return priority ? PRIORITIES.indexOf(priority) : PRIORITIES.length;
+}
+
+/** True when a note passes every field of the filter. */
+function matches(note: MindStreamItem, f: CleanFilter): boolean {
+  if (f.archived === "exclude" && note.archived) {
+    return false;
+  }
+  if (f.archived === "only" && !note.archived) {
+    return false;
+  }
+  if (f.status && !f.status.includes(note.status)) {
+    return false;
+  }
+  if (f.typeId !== undefined && note.typeId !== f.typeId) {
+    return false;
+  }
+  if (f.categoryId !== undefined && note.categoryId !== f.categoryId) {
+    return false;
+  }
+  if (f.priority && !f.priority.includes(note.priority ?? "none")) {
+    return false;
+  }
+  if (f.hasLink !== undefined && Boolean(note.link) !== f.hasLink) {
+    return false;
+  }
+  if (f.linkState && (!note.link || !f.linkState.includes(note.link.state))) {
+    return false;
+  }
+  if (f.text !== undefined) {
+    const haystack = [note.title, note.description ?? "", ...(note.tasks ?? []).map((t) => t.title)].join("\n").toLocaleLowerCase();
+    if (!haystack.includes(f.text)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** The `fixed` echo of a filter (file `06` L3), or `undefined` when no such field was sent. */
+function fixedOf(f: CleanFilter): ListFixed | undefined {
+  const fixed: ListFixed = {};
+  if (f.typeId !== undefined) {
+    fixed.typeId = f.typeId;
+  }
+  if (f.categoryId !== undefined) {
+    fixed.categoryId = f.categoryId;
+  }
+  if (f.status?.length === 1) {
+    fixed.status = f.status[0];
+  }
+  return Object.keys(fixed).length ? fixed : undefined;
+}
+
+/** A list entry of a note (file `06` L5): a new plain object, without what `fixed` holds. */
+function listEntry(note: MindStreamItem, fixed: ListFixed | undefined): ListEntry {
+  const entry: ListEntry = noteSummaryShape(note);
+  if (fixed?.status !== undefined) {
+    delete entry.status;
+  }
+  if (fixed?.typeId !== undefined) {
+    delete entry.typeId;
+  }
+  if (fixed?.categoryId !== undefined) {
+    delete entry.categoryId;
+  }
+  return entry;
+}
+
+/** A page as the reply measure takes it: a plain object of plain fields. */
+function asData(page: object): ToolData {
+  return { ...page } as ToolData;
+}
+
+/** The paging fields of a page of `count` rows from `offset` out of `total`. */
+function paging(total: number, offset: number, count: number, token: string | null, expiresIn: number): ListPaging {
+  return { total, returned: count, offset, nextOffset: offset + count < total ? offset + count : null, token, ...(token !== null ? { expiresIn } : {}) };
+}
+
+/** A page of `list_notes`: `count` entries from `offset`, with the labels of the types and categories on that page only (file `06` L4). */
+function notesPage(picture: NotesPicture, offset: number, count: number, token: string | null, expiresIn: number): NoteListPage {
+  const types: Record<string, string> = {};
+  const categories: Record<string, string> = {};
+  for (const ref of picture.refs.slice(offset, offset + count)) {
+    types[ref.typeId] = picture.typeLabels[ref.typeId];
+    categories[ref.categoryId] = picture.categoryLabels[ref.categoryId];
+  }
+  return {
+    notes: picture.entries.slice(offset, offset + count),
+    ...paging(picture.entries.length, offset, count, token, expiresIn),
+    ...(picture.fixed ? { fixed: picture.fixed } : {}),
+    types,
+    categories,
+  };
+}
+
+/** A page of `list_types_and_categories`: `count` rows from `offset`, split back into types and categories. */
+function catalogPage(rows: readonly CatalogRow[], offset: number, count: number, token: string | null, expiresIn: number): CatalogPage {
+  const types: TypeRow[] = [];
+  const categories: CategoryRow[] = [];
+  for (const entry of rows.slice(offset, offset + count)) {
+    if (entry.list === "types") {
+      types.push(entry.row);
+    } else {
+      categories.push(entry.row);
+    }
+  }
+  return { types, categories, ...paging(rows.length, offset, count, token, expiresIn) };
 }
 
 /**
@@ -318,8 +479,12 @@ function priorityRank(priority: MindStreamPriority | undefined): number {
 export class NotesQuery {
   /** The description page objects of this window (file `05` N2, N8). */
   readonly pages = new DescriptionPages();
+  /** The list snapshots of this window (file `06` L1, X2), counted apart from the page objects (file `13` K8). */
+  readonly lists: ListSnapshots;
 
-  constructor(private readonly deps: NotesQueryDeps) {}
+  constructor(private readonly deps: NotesQueryDeps) {
+    this.lists = new ListSnapshots(deps.clock);
+  }
 
   private refresh(): void {
     this.deps.storage.reloadIfExternal();
@@ -341,53 +506,120 @@ export class NotesQuery {
     return note;
   }
 
-  /** Notes matching the filter, most important first (priority, then the latest change). */
-  listNotes(filter?: ListNotesFilter): NoteListResult {
-    const f = cleanFilter(filter);
+  /**
+   * One page of the notes that match a filter, most important first (priority, then the latest
+   * change), cut under the request's reply budget (file `06` L1 to L6, X1). Page 1 (no token) takes
+   * the picture; a snapshot is kept only when the list needs more than one page, and its token reads
+   * the next pages. The checks run in the order of L1: the input (all `INVALID_INPUT`), an unknown
+   * filter id (`NOT_FOUND`), the token and its time (`LIST_EXPIRED`), `offset` above `total`, then
+   * the page. Only a returned page renews the snapshot.
+   */
+  listNotes(raw: ListNotesInput | undefined, replyBytes: number): NoteListPage {
+    const input = listInput(raw, LIST_FIELDS, "list_notes");
+    const token = checkedToken(input.token, "list_notes");
+    if (token !== undefined) {
+      const sent = FILTER_FIELDS.filter((key) => input[key] !== undefined);
+      if (sent.length) {
+        throw invalid(
+          `a filter cannot be sent with a token (${sent.join(", ")})`,
+          "Send only token, offset and limit to read the next pages; to change the filter, call list_notes again without a token."
+        );
+      }
+    }
+    const offset = listOffset(input.offset, token);
+    const pageMax = listPageMax(replyBytes);
+    const limit = input.limit === undefined ? pageMax : cleanInteger(input.limit, "limit", 1, pageMax);
+    const filter = token === undefined ? cleanFilter(input) : undefined;
     this.refresh();
+    const now = this.lists.clock();
+    if (token !== undefined) {
+      return this.nextPage<NotesPicture, NoteListPage>(token, "list_notes", offset, now, (picture) => picture.entries.length, limit, replyBytes, notesPage);
+    }
+    const picture = this.takeNotesPicture(filter as CleanFilter, input);
+    return this.firstPage("list_notes", picture, picture.entries.length, limit, replyBytes, now, notesPage);
+  }
+
+  /** The picture of page 1: the matching notes as entries, with the labels they use as they are now. */
+  private takeNotesPicture(f: CleanFilter, input: Record<string, unknown>): NotesPicture {
     const { items, types, categories } = this.deps;
-    const matching = items
+    if (f.typeId !== undefined && !types.get(f.typeId)) {
+      throw idNotFound("type", input.typeId);
+    }
+    if (f.categoryId !== undefined && !categories.get(f.categoryId)) {
+      throw idNotFound("category", input.categoryId);
+    }
+    const fixed = fixedOf(f);
+    const notes = items
       .list(true)
-      .filter((note) => {
-        if (f.archived === "exclude" && note.archived) {
-          return false;
-        }
-        if (f.archived === "only" && !note.archived) {
-          return false;
-        }
-        if (f.status && !f.status.includes(note.status)) {
-          return false;
-        }
-        if (f.typeId !== undefined && note.typeId !== f.typeId) {
-          return false;
-        }
-        if (f.categoryId !== undefined && note.categoryId !== f.categoryId) {
-          return false;
-        }
-        if (f.priority && !f.priority.includes(note.priority ?? "none")) {
-          return false;
-        }
-        if (f.hasLink !== undefined && Boolean(note.link) !== f.hasLink) {
-          return false;
-        }
-        if (f.linkState && (!note.link || !f.linkState.includes(note.link.state))) {
-          return false;
-        }
-        if (f.text !== undefined) {
-          const haystack = [note.title, note.description ?? "", ...(note.tasks ?? []).map((t) => t.title)].join("\n").toLocaleLowerCase();
-          if (!haystack.includes(f.text)) {
-            return false;
-          }
-        }
-        return true;
-      })
+      .filter((note) => matches(note, f))
       .sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || b.updatedAt.localeCompare(a.updatedAt));
+    const typeLabels: Record<string, string> = {};
+    const categoryLabels: Record<string, string> = {};
+    for (const note of notes) {
+      typeLabels[note.typeId] ??= types.label(note.typeId);
+      categoryLabels[note.categoryId] ??= categories.label(note.categoryId);
+    }
     return {
-      notes: matching.slice(f.offset, f.offset + f.limit).map((note) => toNoteSummary(note, types, categories)),
-      total: matching.length,
-      offset: f.offset,
-      limit: f.limit,
+      entries: notes.map((note) => listEntry(note, fixed)),
+      refs: notes.map((note) => ({ typeId: note.typeId, categoryId: note.categoryId })),
+      fixed,
+      typeLabels,
+      categoryLabels,
     };
+  }
+
+  /**
+   * Page 1 of a list: the whole list with `token: null` when it fits one page; otherwise a snapshot
+   * is kept and its first page is cut with the real token and `expiresIn`. A refused page 1 keeps no
+   * snapshot.
+   */
+  private firstPage<P, R>(
+    tool: ListTool,
+    picture: P,
+    total: number,
+    limit: number,
+    replyBytes: number,
+    now: number,
+    page: (picture: P, offset: number, count: number, token: string | null, expiresIn: number) => R & ListPaging
+  ): R {
+    if (total <= limit) {
+      const whole = page(picture, 0, total, null, 0);
+      if (fitsReply(asData(whole), replyBytes)) {
+        return whole;
+      }
+    }
+    const snapshot = this.lists.create(tool, picture, now);
+    try {
+      const expiresIn = expiresInOf(snapshot, now);
+      const count = rowsThatFit(Math.min(limit, total), replyBytes, (n) => asData(page(picture, 0, n, snapshot.token, expiresIn)));
+      this.lists.touch(snapshot, now);
+      return page(picture, 0, count, snapshot.token, expiresIn);
+    } catch (err) {
+      this.lists.remove(snapshot);
+      throw err;
+    }
+  }
+
+  /** A later page of a kept snapshot (file `06` L1 steps 3 to 6). */
+  private nextPage<P, R>(
+    token: string,
+    tool: ListTool,
+    offset: number,
+    now: number,
+    totalOf: (picture: P) => number,
+    limit: number,
+    replyBytes: number,
+    page: (picture: P, offset: number, count: number, token: string | null, expiresIn: number) => R & ListPaging
+  ): R {
+    const snapshot: ListSnapshot<P> = this.lists.take<P>(token, tool, now);
+    const total = totalOf(snapshot.picture);
+    if (offset > total) {
+      throw invalid(`offset ${offset} is above the ${total} entries of this list`, `Send an offset from 0 to ${total}, as nextOffset gives it.`);
+    }
+    const expiresIn = expiresInOf(snapshot, now);
+    const count = rowsThatFit(Math.min(limit, total - offset), replyBytes, (n) => asData(page(snapshot.picture, offset, n, token, expiresIn)));
+    this.lists.touch(snapshot, now);
+    return page(snapshot.picture, offset, count, token, expiresIn);
   }
 
   /**
@@ -528,19 +760,36 @@ export class NotesQuery {
     return bounded(excerpt ? { ...base, excerpt } : { ...base, excerptError: "linesGone" });
   }
 
-  listTypesAndCategories(): { types: TypeOverview[]; categories: CategoryOverview[] } {
+  /**
+   * One page of the types, then the categories, as one sequence of whole rows under the request's
+   * budget (file `06` X3): the same snapshots, timers and checks as `listNotes`, with no filter and no
+   * `limit`.
+   */
+  listTypesAndCategories(raw: { token?: unknown; offset?: unknown } | undefined, replyBytes: number): CatalogPage {
+    const input = listInput(raw, ["token", "offset"], "list_types_and_categories");
+    const token = checkedToken(input.token, "list_types_and_categories");
+    const offset = listOffset(input.offset, token);
     this.refresh();
+    const now = this.lists.clock();
+    const all = Number.MAX_SAFE_INTEGER;
+    if (token !== undefined) {
+      return this.nextPage<readonly CatalogRow[], CatalogPage>(token, "list_types_and_categories", offset, now, (rows) => rows.length, all, replyBytes, catalogPage);
+    }
     const { types, categories } = this.deps;
-    return {
-      types: types.list().map((t) => ({ id: t.id, label: t.label, icon: t.icon ?? null, noteCount: types.countItems(t.id) })),
-      categories: categories.list().map((c) => ({
-        id: c.id,
-        label: c.label,
-        isDefault: c.isDefault === true,
-        defaultTypeId: c.defaultTypeId ?? null,
-        noteCount: categories.countItems(c.id),
+    const rows: CatalogRow[] = [
+      ...types.list().map((t): CatalogRow => ({ list: "types", row: { id: t.id, label: t.label, noteCount: types.countItems(t.id), ...(t.icon ? { icon: t.icon } : {}) } })),
+      ...categories.list().map((c): CatalogRow => ({
+        list: "categories",
+        row: {
+          id: c.id,
+          label: c.label,
+          noteCount: categories.countItems(c.id),
+          ...(c.isDefault === true ? { isDefault: true as const } : {}),
+          ...(c.defaultTypeId ? { defaultTypeId: c.defaultTypeId } : {}),
+        },
       })),
-    };
+    ];
+    return this.firstPage("list_types_and_categories", rows, rows.length, all, replyBytes, now, catalogPage);
   }
 
   /**

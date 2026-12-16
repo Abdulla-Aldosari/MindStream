@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { DATA_FILE_RULE, DATA_RULE, MARKDOWN_RULE, SHOW_IN_SIDEBAR_RULE, STATUS_RULE, TASKS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "./toolKit";
+import { DATA_FILE_RULE, DATA_RULE, LIST_RULE, MARKDOWN_RULE, SHOW_IN_SIDEBAR_RULE, STATUS_RULE, TASKS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "./toolKit";
 import { wrapRules } from "./wrapRules";
 
 /**
@@ -49,6 +49,7 @@ export const AGENT_RULES_SOURCE = `${AGENT_RULES_HEADING}
 - When something worth keeping comes up outside the task (a problem, a decision, work for later, a hand-off), suggest a note; call \`add_note\` only after the user agrees.
 - Notes are the user's records, not facts about the project: read them only when the work is about notes. Completed, canceled, and archived notes are history.
 - ${TASKS_RULE}
+- ${LIST_RULE}
 - ${DATA_FILE_RULE}
 - If the MindStream tools are missing or fail with 401/Unauthorized, or the VS Code window of the project is closed, ask the user to run "MindStream: Connect an AI agent (MCP)", paste the entry into this client, and reconnect.
 `;

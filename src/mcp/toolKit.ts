@@ -33,6 +33,8 @@ export const WORK_PAUSE_NOTE_RULE =
   "The Work Pause note is the user's own note, written for themselves before stepping away from the project for a long time; while work is paused the sidebar shows only that note. It is not a record of agent sessions. Read it with get_work_pause_note only when the user asks about it; no tool writes it.";
 export const TASKS_RULE =
   "The task list is optional: an empty list says nothing about the work, because a note's plan, steps, or checklist may be written in its description. Read the description before concluding that there is nothing to do.";
+export const LIST_RULE =
+  "A list is a picture taken at page 1 and ends at most 30 minutes later. Collect the ids first; before you report or act on a note, call get_note (a deleted note gives NOT_FOUND).";
 export const SHOW_IN_SIDEBAR_RULE =
   "When you add several notes to one category (a plan, for example), call focus_category with that category first, or pass revealInSidebar: true to add_note, so the user watches the notes arrive in the sidebar. This only changes what the user sees; never wait for it or retry it.";
 export const MARKDOWN_RULE = "Note text is shown in a Markdown preview: keep to plain Markdown so that no text is hidden or escaped by accident.";

@@ -193,9 +193,9 @@ describe("the agent rules snippet", () => {
     }
   });
 
-  it("stays short: six rules under the heading", () => {
+  it("stays short: seven rules under the heading", () => {
     const items = RULES_TEXT.split("\n").filter((line) => line.startsWith("- "));
-    assert.strictEqual(items.length, 6);
+    assert.strictEqual(items.length, 7);
     assert.ok(RULES_TEXT.length < 1800, String(RULES_TEXT.length));
   });
 

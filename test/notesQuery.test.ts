@@ -15,7 +15,8 @@ import { LinkTracker } from "../src/linkTracker";
 import { buildLinkAt } from "../src/linkResolver";
 import { ERROR_CODES, errorCodeOf } from "../src/domainError";
 import { GENERAL_CATEGORY_ID, MindStreamLink } from "../src/models";
-import { DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT, NotesQuery } from "../src/mcp/notesQuery";
+import { NotesQuery } from "../src/mcp/notesQuery";
+import { listPageMax } from "../src/mcp/listSnapshots";
 import { NoteFullShape } from "../src/mcp/noteView";
 import { AGENT_RULES_VERSION } from "../src/mcp/agentRules";
 import { BLOCKED, FakeFiles, InMemoryStorage, UNKNOWN_ID } from "./helpers";
@@ -34,6 +35,9 @@ function setup(options: { priority?: boolean } = {}) {
   return { storage, items, types, categories, workPause, files, query, typeId, linkAt };
 }
 
+/** A budget no note of these tests reaches: `getNote` returns the Full and a list is one page. */
+const WIDE = 100_000;
+
 const titles = (r: { notes: { title: string }[] }) => r.notes.map((n) => n.title);
 const refuses = (code: string) => (err: unknown) => errorCodeOf(err) === code;
 
@@ -43,7 +47,7 @@ describe("NotesQuery.listNotes filters", () => {
     items.create({ typeId, title: "A" });
     const b = items.create({ typeId, title: "B" });
     items.setArchived(b.id, true);
-    const result = query.listNotes();
+    const result = query.listNotes(undefined, WIDE);
     assert.deepStrictEqual(titles(result), ["A"]);
     assert.strictEqual(result.total, 1);
   });
@@ -52,8 +56,8 @@ describe("NotesQuery.listNotes filters", () => {
     const { query, items, typeId } = setup();
     items.create({ typeId, title: "A" });
     items.setArchived(items.create({ typeId, title: "B" }).id, true);
-    assert.deepStrictEqual(titles(query.listNotes({ archived: "include" })).sort(), ["A", "B"]);
-    assert.deepStrictEqual(titles(query.listNotes({ archived: "only" })), ["B"]);
+    assert.deepStrictEqual(titles(query.listNotes({ archived: "include" }, WIDE)).sort(), ["A", "B"]);
+    assert.deepStrictEqual(titles(query.listNotes({ archived: "only" }, WIDE)), ["B"]);
   });
 
   it("filters by status, type, category, and priority (with none for unassigned)", () => {
@@ -63,12 +67,12 @@ describe("NotesQuery.listNotes filters", () => {
     items.create({ typeId, title: "pending-high", priority: "high" });
     items.create({ typeId: otherType.id, title: "typed", status: "completed" });
     items.create({ typeId, title: "categorized", categoryId: cat.id, priority: "low" });
-    assert.deepStrictEqual(titles(query.listNotes({ status: ["completed"] })), ["typed"]);
-    assert.deepStrictEqual(titles(query.listNotes({ typeId: otherType.id })), ["typed"]);
-    assert.deepStrictEqual(titles(query.listNotes({ categoryId: cat.id })), ["categorized"]);
-    assert.deepStrictEqual(titles(query.listNotes({ priority: ["high"] })), ["pending-high"]);
-    assert.deepStrictEqual(titles(query.listNotes({ priority: ["none"] })), ["typed"]);
-    assert.deepStrictEqual(titles(query.listNotes({ priority: ["low", "none"] })).sort(), ["categorized", "typed"]);
+    assert.deepStrictEqual(titles(query.listNotes({ status: ["completed"] }, WIDE)), ["typed"]);
+    assert.deepStrictEqual(titles(query.listNotes({ typeId: otherType.id }, WIDE)), ["typed"]);
+    assert.deepStrictEqual(titles(query.listNotes({ categoryId: cat.id }, WIDE)), ["categorized"]);
+    assert.deepStrictEqual(titles(query.listNotes({ priority: ["high"] }, WIDE)), ["pending-high"]);
+    assert.deepStrictEqual(titles(query.listNotes({ priority: ["none"] }, WIDE)), ["typed"]);
+    assert.deepStrictEqual(titles(query.listNotes({ priority: ["low", "none"] }, WIDE)).sort(), ["categorized", "typed"]);
   });
 
   it("filters by code link: hasLink and linkState", () => {
@@ -77,11 +81,11 @@ describe("NotesQuery.listNotes filters", () => {
     items.create({ typeId, title: "plain" });
     const linked = items.create({ typeId, title: "linked", link: linkAt("a.ts", 1) });
     items.create({ typeId, title: "stale", link: { ...linkAt("a.ts", 2), state: "changed" } });
-    assert.deepStrictEqual(titles(query.listNotes({ hasLink: false })), ["plain"]);
-    assert.deepStrictEqual(titles(query.listNotes({ hasLink: true })).sort(), ["linked", "stale"]);
-    assert.deepStrictEqual(titles(query.listNotes({ linkState: ["changed"] })), ["stale"]);
-    assert.deepStrictEqual(titles(query.listNotes({ linkState: ["ok"] })), ["linked"]);
-    assert.strictEqual(query.listNotes({ linkState: ["ok"] }).notes[0].id, linked.id);
+    assert.deepStrictEqual(titles(query.listNotes({ hasLink: false }, WIDE)), ["plain"]);
+    assert.deepStrictEqual(titles(query.listNotes({ hasLink: true }, WIDE)).sort(), ["linked", "stale"]);
+    assert.deepStrictEqual(titles(query.listNotes({ linkState: ["changed"] }, WIDE)), ["stale"]);
+    assert.deepStrictEqual(titles(query.listNotes({ linkState: ["ok"] }, WIDE)), ["linked"]);
+    assert.strictEqual(query.listNotes({ linkState: ["ok"] }, WIDE).notes[0].id, linked.id);
   });
 
   it("searches the title, the description, and the task titles, ignoring case", () => {
@@ -90,8 +94,8 @@ describe("NotesQuery.listNotes filters", () => {
     items.create({ typeId, title: "B", description: "mentions Cache here" });
     items.create({ typeId, title: "C", tasks: [{ title: "Check the cache", completed: false }] });
     items.create({ typeId, title: "D" });
-    assert.deepStrictEqual(titles(query.listNotes({ text: "save" })), ["Fix SAVE bug"]);
-    assert.deepStrictEqual(titles(query.listNotes({ text: "CACHE" })).sort(), ["B", "C"]);
+    assert.deepStrictEqual(titles(query.listNotes({ text: "save" }, WIDE)), ["Fix SAVE bug"]);
+    assert.deepStrictEqual(titles(query.listNotes({ text: "CACHE" }, WIDE)).sort(), ["B", "C"]);
   });
 
   it("combines filters (every one must match)", () => {
@@ -99,8 +103,8 @@ describe("NotesQuery.listNotes filters", () => {
     items.create({ typeId, title: "A", status: "completed", priority: "high" });
     items.create({ typeId, title: "B", status: "completed", priority: "low" });
     items.create({ typeId, title: "C", status: "pending", priority: "high" });
-    assert.deepStrictEqual(titles(query.listNotes({ status: ["completed"], priority: ["high"] })), ["A"]);
-    assert.deepStrictEqual(titles(query.listNotes({ status: ["completed"], priority: ["high"], text: "b" })), []);
+    assert.deepStrictEqual(titles(query.listNotes({ status: ["completed"], priority: ["high"] }, WIDE)), ["A"]);
+    assert.deepStrictEqual(titles(query.listNotes({ status: ["completed"], priority: ["high"], text: "b" }, WIDE)), []);
   });
 });
 
@@ -116,30 +120,34 @@ describe("NotesQuery.listNotes order, paging, and input", () => {
     at(olderLow.id, "2026-11-01T00:00:00.000Z");
     at(none.id, "2026-11-09T00:00:00.000Z");
     at(critical.id, "2026-11-02T00:00:00.000Z");
-    assert.deepStrictEqual(titles(query.listNotes()), ["critical", "low", "older-low", "none"]);
+    assert.deepStrictEqual(titles(query.listNotes(undefined, WIDE)), ["critical", "low", "older-low", "none"]);
   });
 
-  it("pages with limit and offset and reports the total", () => {
+  it("pages with limit, then with the token and each nextOffset, and reports the total", () => {
     const { query, items, typeId } = setup();
     for (let i = 1; i <= 5; i++) {
       items.create({ typeId, title: `n${i}`, priority: "low" });
     }
-    const first = query.listNotes({ limit: 2 });
+    const first = query.listNotes({ limit: 2 }, WIDE);
     assert.strictEqual(first.notes.length, 2);
     assert.strictEqual(first.total, 5);
-    const second = query.listNotes({ limit: 2, offset: 2 });
+    assert.strictEqual(first.nextOffset, 2);
+    assert.ok(first.token);
+    const second = query.listNotes({ token: first.token, offset: 2, limit: 2 }, WIDE);
     assert.strictEqual(second.notes.length, 2);
     assert.strictEqual(new Set([...first.notes, ...second.notes].map((n) => n.id)).size, 4);
-    const last = query.listNotes({ limit: 2, offset: 4 });
+    const last = query.listNotes({ token: first.token, offset: 4, limit: 2 }, WIDE);
     assert.strictEqual(last.notes.length, 1);
-    assert.strictEqual(query.listNotes({ offset: 99 }).notes.length, 0);
+    assert.strictEqual(last.nextOffset, null);
+    assert.throws(() => query.listNotes({ offset: 2 }, WIDE), refuses("INVALID_INPUT"));
   });
 
-  it("applies the default and the maximum page size", () => {
+  it("applies the page maximum of the client's budget as the default and the highest limit", () => {
     const { query } = setup();
-    assert.strictEqual(query.listNotes().limit, DEFAULT_LIST_LIMIT);
-    assert.strictEqual(query.listNotes({ limit: MAX_LIST_LIMIT }).limit, MAX_LIST_LIMIT);
-    assert.throws(() => query.listNotes({ limit: MAX_LIST_LIMIT + 1 }), refuses("INVALID_INPUT"));
+    const max = listPageMax(6_000);
+    assert.doesNotThrow(() => query.listNotes({ limit: max }, 6_000));
+    assert.throws(() => query.listNotes({ limit: max + 1 }, 6_000), refuses("INVALID_INPUT"));
+    assert.doesNotThrow(() => query.listNotes({ limit: max + 1 }, WIDE));
   });
 
   it("refuses every invalid filter field with INVALID_INPUT", () => {
@@ -168,21 +176,19 @@ describe("NotesQuery.listNotes order, paging, and input", () => {
       { unknownField: 1 },
     ];
     for (const filter of bad) {
-      assert.throws(() => query.listNotes(filter), refuses("INVALID_INPUT"), JSON.stringify(filter));
+      assert.throws(() => query.listNotes(filter, WIDE), refuses("INVALID_INPUT"), JSON.stringify(filter));
     }
-    assert.throws(() => query.listNotes([] as never), refuses("INVALID_INPUT"));
-    assert.throws(() => query.listNotes("x" as never), refuses("INVALID_INPUT"));
+    assert.throws(() => query.listNotes([] as never, WIDE), refuses("INVALID_INPUT"));
+    assert.throws(() => query.listNotes("x" as never, WIDE), refuses("INVALID_INPUT"));
   });
 
   it("accepts null and an empty filter as no filter", () => {
     const { query, items, typeId } = setup();
     items.create({ typeId, title: "A" });
-    assert.strictEqual(query.listNotes(null as never).total, 1);
-    assert.strictEqual(query.listNotes({}).total, 1);
+    assert.strictEqual(query.listNotes(null as never, WIDE).total, 1);
+    assert.strictEqual(query.listNotes({}, WIDE).total, 1);
   });
 });
-/** A budget no note of these tests reaches: `getNote` returns the Full. */
-const WIDE = 100_000;
 
 describe("NotesQuery.getNote", () => {
   it("returns the note in full with its tasks and the stored link, without reading the file", () => {
@@ -317,16 +323,19 @@ describe("NotesQuery types, categories, work pause note, and summary", () => {
     categories.setDefaultType(cat.id, bug.id);
     items.create({ typeId: bug.id, title: "A", categoryId: cat.id });
     items.setArchived(items.create({ typeId: bug.id, title: "B" }).id, true);
-    const result = query.listTypesAndCategories();
+    const result = query.listTypesAndCategories(undefined, WIDE);
     const typeRow = result.types.find((t) => t.id === bug.id)!;
-    assert.deepStrictEqual(typeRow, { id: bug.id, label: "Bug", icon: "bug", noteCount: 2 });
+    assert.deepStrictEqual(typeRow, { id: bug.id, label: "Bug", noteCount: 2, icon: "bug" });
     assert.strictEqual(result.types.find((t) => t.id === typeId)!.noteCount, 0);
     const catRow = result.categories.find((c) => c.id === cat.id)!;
-    assert.deepStrictEqual(catRow, { id: cat.id, label: "Cat", isDefault: false, defaultTypeId: bug.id, noteCount: 1 });
+    assert.deepStrictEqual(catRow, { id: cat.id, label: "Cat", noteCount: 1, defaultTypeId: bug.id });
     const general = result.categories.find((c) => c.id === GENERAL_CATEGORY_ID)!;
-    assert.strictEqual(general.isDefault, true);
-    assert.strictEqual(general.defaultTypeId, null);
-    assert.strictEqual(general.noteCount, 1);
+    assert.deepStrictEqual(general, { id: GENERAL_CATEGORY_ID, label: general.label, noteCount: 1, isDefault: true });
+    assert.deepStrictEqual(
+      [result.total, result.returned, result.offset, result.nextOffset, result.token],
+      [result.types.length + result.categories.length, result.total, 0, null, null]
+    );
+    assert.strictEqual("expiresIn" in result, false);
   });
 
   it("reads a never-saved Work Pause note as one empty page, not paused", () => {
@@ -379,14 +388,14 @@ describe("NotesQuery reads keep working when writes are refused", () => {
     const { query, items, workPause, typeId } = setup();
     const id = items.create({ typeId, title: "A" }).id;
     workPause.save("Away", true);
-    assert.strictEqual(query.listNotes().total, 1);
+    assert.strictEqual(query.listNotes(undefined, WIDE).total, 1);
     assert.strictEqual(query.getNote(id, WIDE).title, "A");
     assert.strictEqual(query.getNoteDescription(id, items.get(id)!.rev, 1, WIDE).page, 1);
     assert.strictEqual(query.getNoteTasks(id, items.get(id)!.rev, 0, WIDE).total, 0);
     assert.strictEqual(query.getNoteMetadata(id, WIDE).id, id);
     assert.deepStrictEqual(await query.getNoteLink(id, undefined, WIDE), { id });
     assert.strictEqual(query.getWorkPauseNote(undefined, WIDE).paused, true);
-    assert.strictEqual(query.listTypesAndCategories().types.length > 0, true);
+    assert.strictEqual(query.listTypesAndCategories(undefined, WIDE).types.length > 0, true);
     assert.strictEqual(query.projectSummary().workPaused, true);
   });
 
@@ -396,7 +405,7 @@ describe("NotesQuery reads keep working when writes are refused", () => {
     storage.problem = BLOCKED;
     const before = JSON.stringify(storage.getData());
     const saves = storage.saved.length;
-    assert.strictEqual(query.listNotes().total, 1);
+    assert.strictEqual(query.listNotes(undefined, WIDE).total, 1);
     assert.strictEqual(query.getNote(id, WIDE).title, "A");
     assert.strictEqual(query.getWorkPauseNote(undefined, WIDE).text, "");
     assert.ok(query.projectSummary().storageProblem?.includes("the stored notes are not valid."));

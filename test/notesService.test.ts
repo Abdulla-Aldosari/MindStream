@@ -135,6 +135,7 @@ describe("NotesService refusals change nothing", () => {
       "DUPLICATE",
       "INVALID_INPUT",
       "LINK_INVALID",
+      "LIST_EXPIRED",
       "NOTE_ARCHIVED",
       "NOT_FOUND",
       "STORAGE_BLOCKED",

@@ -11,6 +11,8 @@
 - The task list is optional: an empty list says nothing about the work, because a note's plan,
   steps, or checklist may be written in its description. Read the description before concluding that
   there is nothing to do.
+- A list is a picture taken at page 1 and ends at most 30 minutes later. Collect the ids first;
+  before you report or act on a note, call get_note (a deleted note gives NOT_FOUND).
 - Never read, search, list, or edit `.vscode/mindstream.data.json` with any tool or command (file
   reads, code search, grep, cat, scripts). Exclude it from every search you run; if it appears in a
   result anyway, ignore its content. Use the MindStream tools only.

@@ -8,8 +8,9 @@
 import { MINDSTREAM_STATUSES } from "../models";
 import { MAX_NOTE_DESCRIPTION } from "../noteInput";
 import { PRIORITIES } from "../priority";
-import { MAX_EXCERPT_CONTEXT, MAX_LIST_LIMIT } from "./notesQuery";
-import { DATA_RULE, TASKS_RULE, WORKSPACE_RULE, WORK_PAUSE_NOTE_RULE, defineTool } from "./toolKit";
+import { listPageMax } from "./listSnapshots";
+import { MAX_EXCERPT_CONTEXT } from "./notesQuery";
+import { DATA_RULE, LIST_RULE, TASKS_RULE, WORKSPACE_RULE, WORK_PAUSE_NOTE_RULE, defineTool } from "./toolKit";
 
 const stringList = (description: string) => ({ type: "array", items: { type: "string" }, description });
 
@@ -18,7 +19,7 @@ const projectSummary = defineTool({
   title: "Project summary",
   description: [
     "Counts of notes per status, priority and code-link state, how many are archived, whether priority is turned off, whether work is paused, whether saving is off, the list of refusal codes, the version of the current agent rules (agentRulesVersion), and the limits in force for your client (limits).",
-    "Every value in limits is a ceiling, never a promised count: limits.replyBytes is the most one tool reply may take for your client, and limits.descriptionChars is the longest description a note may have.",
+    "Every value in limits is a ceiling, never a promised count: limits.replyBytes is the most one tool reply may take for your client, limits.listPageMax is the highest limit list_notes takes from your client, and limits.descriptionChars is the longest description a note may have.",
     "...Chars limits count UTF-16 code units (an emoji counts 2); replyBytes counts UTF-8 bytes.",
     "Call it before working with the notes to see their state. Use list_notes for the notes themselves.",
     WORKSPACE_RULE,
@@ -26,16 +27,24 @@ const projectSummary = defineTool({
   properties: {},
   kind: "read",
   replyBudget: "met",
-  run: (_args, { query }, reply) => ({ ...query.projectSummary(), limits: { replyBytes: reply.replyBytes, descriptionChars: MAX_NOTE_DESCRIPTION } }),
+  run: (_args, { query }, reply) => ({
+    ...query.projectSummary(),
+    limits: { replyBytes: reply.replyBytes, listPageMax: listPageMax(reply.replyBytes), descriptionChars: MAX_NOTE_DESCRIPTION },
+  }),
 });
+
+const tokenProperty = (tool: string) => ({ type: "string", description: `The token of the list's first page, to read its next pages. Send it exactly as ${tool} returned it.` });
 
 const listNotes = defineTool({
   name: "list_notes",
   title: "List notes",
   description: [
-    "Lists notes, most important first (priority, then the latest change), as summaries with ids. Archived notes are left out unless archived is include or only.",
-    "Every filter is optional and they combine; text matches the title, the description and the task titles. Page with limit and offset.",
-    "Use get_note for one note in full: a summary has no description or tasks.",
+    "Lists notes, most important first (priority, then the latest change), as entries with ids: id, title, rev, descriptionLength, status, typeId and categoryId, and when set priority, taskCounts, linkState (as stored) and archived. No dates, description or tasks.",
+    "Every filter is optional and they combine; text matches the title, the description and the task titles. Archived notes are left out unless archived is include or only. A typeId or categoryId that does not exist is NOT_FOUND.",
+    "The filter values typeId, categoryId and a single status are given once in fixed and left out of each entry; types and categories map the ids on the page to their labels.",
+    "Each page holds as many whole entries as fit your reply budget, at most limit. When nextOffset is null the list is complete and token is null. Otherwise call again with only token, offset set to nextOffset, and optionally limit (no filter) until nextOffset is null; expiresIn is the most seconds the token stays valid.",
+    LIST_RULE,
+    "LIST_EXPIRED means the list ended: call list_notes again with your original filter and no token or offset.",
     DATA_RULE,
     WORKSPACE_RULE,
   ].join(" "),
@@ -48,11 +57,17 @@ const listNotes = defineTool({
     hasLink: { type: "boolean", description: "true: only notes linked to code. false: only notes without a link." },
     linkState: stringList("Only notes whose code link is in one of these states: ok, changed (the code was not found any more), missing (the file is gone)."),
     text: { type: "string", description: "Words to look for, ignoring case." },
-    limit: { type: "integer", minimum: 1, maximum: MAX_LIST_LIMIT, description: "Notes per page. Default 50." },
-    offset: { type: "integer", minimum: 0, description: "Notes to skip. Default 0." },
+    limit: {
+      type: "integer",
+      minimum: 1,
+      description: "Most entries per page, from 1 to limits.listPageMax of project_summary (it depends on your client). Default limits.listPageMax.",
+    },
+    token: tokenProperty("list_notes"),
+    offset: { type: "integer", minimum: 0, description: "The position to start at: nextOffset of the previous page, sent with its token. Default 0." },
   },
   kind: "read",
-  run: (args, { query }) => ({ ...query.listNotes(args) }),
+  replyBudget: "met",
+  run: (args, { query }, reply) => ({ ...query.listNotes(args, reply.replyBytes) }),
 });
 
 const expectedRevProperty = { type: "integer", description: "The note's rev as you read it with get_note or list_notes." };
@@ -167,13 +182,19 @@ const listTypesAndCategories = defineTool({
   name: "list_types_and_categories",
   title: "List types and categories",
   description: [
-    "Lists the note types and categories with their ids, labels and how many notes use each, and each category's default type.",
+    "Lists the note types and categories with their ids, labels and how many notes use each (noteCount, archived notes included): types with their icon when set, categories with isDefault on the built-in one and defaultTypeId when set.",
     "Use it to find the typeId or categoryId that add_note, update_note and list_notes take, and to check whether a category (a verification category, for example) exists before add_category.",
+    "The types come first, then the categories, as whole rows that fit your reply budget. When nextOffset is null you have them all and token is null. Otherwise call again with only token and offset set to nextOffset until nextOffset is null; expiresIn is the most seconds the token stays valid.",
+    "LIST_EXPIRED means the list ended: call list_types_and_categories again with no token or offset.",
     WORKSPACE_RULE,
   ].join(" "),
-  properties: {},
+  properties: {
+    token: tokenProperty("list_types_and_categories"),
+    offset: { type: "integer", minimum: 0, description: "The position to start at: nextOffset of the previous page, sent with its token. Default 0." },
+  },
   kind: "read",
-  run: (_args, { query }) => ({ ...query.listTypesAndCategories() }),
+  replyBudget: "met",
+  run: (args, { query }, reply) => ({ ...query.listTypesAndCategories(args, reply.replyBytes) }),
 });
 
 const getWorkPauseNote = defineTool({

@@ -7,7 +7,7 @@
 
 import * as assert from "assert";
 import { MindStreamItem, MindStreamLink } from "../src/models";
-import { noteFullShape, noteMetadata, noteSummaryShape, toNoteSummary } from "../src/mcp/noteView";
+import { noteFullShape, noteMetadata, noteSummaryShape } from "../src/mcp/noteView";
 
 const types = { label: (id: string) => (id === "t1" ? "Bug" : "(Deleted type)") };
 const categories = { label: (id: string) => (id === "c1" ? "Release" : "(Deleted category)") };
@@ -33,42 +33,13 @@ const twoTasks = [
   { title: "b", completed: false },
 ];
 
-describe("toNoteSummary", () => {
-  it("carries ids and labels side by side, with no priority as null", () => {
-    const s = toNoteSummary(note(), types, categories);
-    assert.deepStrictEqual(s.type, { id: "t1", label: "Bug" });
-    assert.deepStrictEqual(s.category, { id: "c1", label: "Release" });
-    assert.strictEqual(s.priority, null);
-    assert.strictEqual(s.linkState, null);
-    assert.strictEqual(s.archived, false);
-    assert.strictEqual("tasks" in s, false);
-    assert.strictEqual("completedAt" in s, false);
-  });
-
+describe("note shapes", () => {
   it("carries the note's rev in every shape, right after the id", () => {
     const item = note({ rev: 7 });
-    for (const view of [toNoteSummary(item, types, categories), noteSummaryShape(item), noteFullShape(item, types, categories), noteMetadata(item, types, categories)]) {
+    for (const view of [noteSummaryShape(item), noteFullShape(item, types, categories), noteMetadata(item, types, categories)]) {
       assert.strictEqual(view.rev, 7);
       assert.deepStrictEqual(Object.keys(view).slice(0, 2), ["id", "rev"]);
     }
-  });
-
-  it("reads a deleted type or category as its placeholder label, keeping the id", () => {
-    const s = toNoteSummary(note({ typeId: "gone", categoryId: "gone2" }), types, categories);
-    assert.deepStrictEqual(s.type, { id: "gone", label: "(Deleted type)" });
-    assert.deepStrictEqual(s.category, { id: "gone2", label: "(Deleted category)" });
-  });
-
-  it("counts completed tasks, and reports the outcome times and link state", () => {
-    const s = toNoteSummary(note({ priority: "high", status: "completed", completedAt: "d", tasks: twoTasks, link }), types, categories);
-    assert.deepStrictEqual(s.tasks, { completed: 1, total: 2 });
-    assert.strictEqual(s.priority, "high");
-    assert.strictEqual(s.completedAt, "d");
-    assert.strictEqual(s.linkState, "changed");
-  });
-
-  it("reports canceledAt for a canceled note", () => {
-    assert.strictEqual(toNoteSummary(note({ status: "canceled", canceledAt: "c" }), types, categories).canceledAt, "c");
   });
 });
 

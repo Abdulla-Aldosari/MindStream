@@ -19,76 +19,11 @@ export interface LabelLookup {
   label(id: string): string;
 }
 
-export interface EntryRef {
-  id: string;
-  label: string;
-}
-
-/** What a summary and a detail share. */
-export interface NoteBase {
-  id: string;
-  /** The note's revision token: what `update_note` takes back as `expectedRev`. */
-  rev: number;
-  title: string;
-  status: MindStreamStatus;
-  /** `null` when the note has no priority (unassigned). */
-  priority: MindStreamPriority | null;
-  type: EntryRef;
-  category: EntryRef;
-  archived: boolean;
-  /** The stored state of the note's code link; `null` when it has no link. */
-  linkState: MindStreamLinkState | null;
-  createdAt: string;
-  updatedAt: string;
-  completedAt?: string;
-  canceledAt?: string;
-}
-
-export interface NoteSummary extends NoteBase {
-  /** Present only when the note has tasks. */
-  tasks?: { completed: number; total: number };
-}
-
 export interface NoteTaskView {
   /** 0-based position, the value `set_task_completed` takes. */
   index: number;
   title: string;
   completed: boolean;
-}
-
-function ref(id: string, lookup: LabelLookup): EntryRef {
-  return { id, label: lookup.label(id) };
-}
-
-function toNoteBase(item: MindStreamItem, types: LabelLookup, categories: LabelLookup): NoteBase {
-  const base: NoteBase = {
-    id: item.id,
-    rev: item.rev,
-    title: item.title,
-    status: item.status,
-    priority: item.priority ?? null,
-    type: ref(item.typeId, types),
-    category: ref(item.categoryId, categories),
-    archived: item.archived === true,
-    linkState: item.link?.state ?? null,
-    createdAt: item.createdAt,
-    updatedAt: item.updatedAt,
-  };
-  if (item.completedAt) {
-    base.completedAt = item.completedAt;
-  }
-  if (item.canceledAt) {
-    base.canceledAt = item.canceledAt;
-  }
-  return base;
-}
-
-export function toNoteSummary(item: MindStreamItem, types: LabelLookup, categories: LabelLookup): NoteSummary {
-  const summary: NoteSummary = toNoteBase(item, types, categories);
-  if (item.tasks?.length) {
-    summary.tasks = { completed: item.tasks.filter((t) => t.completed).length, total: item.tasks.length };
-  }
-  return summary;
 }
 
 /** Task counts, in every shape that reports them (file `11` F1). */

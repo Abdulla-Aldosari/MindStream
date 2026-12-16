@@ -25,6 +25,7 @@ import { isToolResult } from "../src/mcp/innerCall";
 import { MIN_REPLY_BYTES, ReplyContext, contextOf, replyBytesOf } from "../src/mcp/replyBudget";
 import { DescriptionPages, MAX_PAGE_OBJECTS, PAGE_NUMBER_STAND_IN, cutPages, fitsReply, splitsPair } from "../src/mcp/descriptionPages";
 import { noteSummaryShape } from "../src/mcp/noteView";
+import { listPageMax } from "../src/mcp/listSnapshots";
 import { BLOCKED, FakeFiles, FakeView, InMemoryStorage, TEST_FOLDER, UNKNOWN_ID } from "./helpers";
 
 const SAFE = contextOf("safe");
@@ -607,10 +608,10 @@ describe("get_work_pause_note in pages (file 11 A2)", () => {
 });
 
 describe("project_summary limits (file 11 F3, F4)", () => {
-  it("reports replyBytes and descriptionChars, never workspaceID", async () => {
+  it("reports replyBytes, listPageMax and descriptionChars, never workspaceID", async () => {
     const { call } = setup();
     const data = ok(await call("project_summary", {}));
-    assert.deepStrictEqual(data.limits, { replyBytes: SAFE.replyBytes, descriptionChars: MAX_NOTE_DESCRIPTION });
+    assert.deepStrictEqual(data.limits, { replyBytes: SAFE.replyBytes, listPageMax: listPageMax(SAFE.replyBytes), descriptionChars: MAX_NOTE_DESCRIPTION });
     assert.strictEqual("workspaceID" in data, false);
   });
 
