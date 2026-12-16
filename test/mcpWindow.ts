@@ -47,7 +47,7 @@ export class TestWindow {
   readonly categories = new CategoriesRegistry(this.storage);
   readonly workPause = new WorkPauseStore(this.storage);
   readonly files = new FakeFiles();
-  readonly ctx: { notes: NotesService; query: NotesQuery; view: ViewPort };
+  readonly ctx: { notes: NotesService; query: NotesQuery; view: ViewPort; folder: string };
   readonly registry: RouterRegistry;
   readonly inner: InnerServer;
   token = TEST_TOKEN;
@@ -71,7 +71,7 @@ export class TestWindow {
       files: this.files,
       priorityEnabled: () => true,
     };
-    this.ctx = { notes: new NotesService(deps), query: new NotesQuery(deps), view: new FakeView() };
+    this.ctx = { notes: new NotesService(deps), query: new NotesQuery(deps), view: new FakeView(), folder };
     this.registry = new RouterRegistry({ dir: registryDir, platform: "posix", isAlive: (p) => alive.has(p), pid, now: () => startedAt });
     this.inner = new InnerServer({ ctx: this.ctx, token: () => this.token });
     alive.add(pid);

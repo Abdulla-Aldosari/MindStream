@@ -109,10 +109,13 @@ export class McpController implements vscode.Disposable {
       isAlive: processExists,
     });
     const tokenOf = () => this.token;
-    this.inner = new InnerServer({ ctx: { notes, query, view }, token: tokenOf, log: (line) => this.log(line) });
+    // The same text is registered (`register` in `startServing`) and added by the router to a write's receipt.
+    const ownFolder = folder.uri.fsPath;
+    const ctx = { notes, query, view, folder: ownFolder };
+    this.inner = new InnerServer({ ctx, token: tokenOf, log: (line) => this.log(line) });
     const dispatch = createDispatcher({
-      ownFolder: folder.uri.fsPath,
-      ctx: { notes, query, view },
+      ownFolder,
+      ctx,
       registry: this.registry,
       platform: currentPlatform(),
       token: tokenOf,

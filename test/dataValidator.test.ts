@@ -31,7 +31,7 @@ import { ToolResult } from "../src/mcp/mcpTypes";
 import { contextOf } from "../src/mcp/replyBudget";
 import { planForeignMerge, planMerge } from "../src/importMerge";
 import { validateImportData } from "../src/export";
-import { BLOCKED, FakeFiles, FakeView, InMemoryStorage } from "./helpers";
+import { BLOCKED, FakeFiles, FakeView, InMemoryStorage, TEST_FOLDER } from "./helpers";
 
 const NOTE_ID = withCheckCharacter("k7m2qx0");
 const TYPE_ID = withCheckCharacter("abcdefg");
@@ -457,7 +457,7 @@ describe("a stopped workspace refuses every MCP tool (file 04 I9, file 13 K9)", 
       files,
       priorityEnabled: () => true,
     };
-    const ctx = { notes: new NotesService(deps), query: new NotesQuery(deps), view: new FakeView() };
+    const ctx = { notes: new NotesService(deps), query: new NotesQuery(deps), view: new FakeView(), folder: TEST_FOLDER };
     return { workPause, call: (name: string, args: unknown): Promise<ToolResult> => findTool(name)!.handler(args, ctx, contextOf("safe")) };
   }
 

@@ -136,3 +136,6 @@ export const BLOCKED: StorageProblem = {
 
 /** A well-formed id (alphabet, length and check character all right) that no test data holds: a lookup of it answers NOT_FOUND. */
 export const UNKNOWN_ID = withCheckCharacter("zzzzzzz");
+
+/** The folder a test's tool context is registered with: the `workspace` a write's receipt is measured with. */
+export const TEST_FOLDER = "/work/project";

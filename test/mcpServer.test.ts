@@ -46,8 +46,8 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
   it("adds a note through a call and the data reaches the storage", async () => {
     const answer = await endpoint.call(await endpoint.connect(), "add_note", { title: "From an agent", description: "Body" });
     assert.notStrictEqual(answer.isError, true, JSON.stringify(answer));
-    assert.strictEqual(dataOf<{ note: { title: string } }>(answer).note.title, "From an agent");
-    assert.strictEqual(dataOf<{ workspace: string }>(answer).workspace, "/work/a");
+    const stored = endpoint.win.storage.getData().items[0];
+    assert.deepStrictEqual(dataOf(answer), { ok: true, id: stored.id, title: "From an agent", rev: 1, workspace: "/work/a" });
     assert.deepStrictEqual(
       endpoint.win.storage.getData().items.map((n) => n.title),
       ["From an agent"]
@@ -58,7 +58,7 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
   it("reads a note and appends to its description", async () => {
     const client = await endpoint.connect();
     const added = await endpoint.call(client, "add_note", { title: "N", description: "First" });
-    const id = dataOf<{ note: { id: string } }>(added).note.id;
+    const id = dataOf<{ id: string }>(added).id;
     const read = await endpoint.call(client, "get_note", { id });
     assert.strictEqual(dataOf<{ note: { description: string } }>(read).note.description, "First");
     await endpoint.call(client, "update_note", { id, appendDescription: "Second" });
@@ -117,7 +117,7 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
   it("answers with one text block that is exactly one JSON object starting with ok: true, no sentence and no structuredContent", async () => {
     const client = await endpoint.connect();
     const added = await endpoint.call(client, "add_note", { title: "Plan", description: "Phase 1, then phase 2" });
-    const id = dataOf<{ note: { id: string } }>(added).note.id;
+    const id = dataOf<{ id: string }>(added).id;
     const read = await endpoint.call(client, "get_note", { id });
     assert.strictEqual(read.content?.length, 1);
     assert.strictEqual(read.structuredContent, undefined);
@@ -143,12 +143,12 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
 
   it("names the matched workspace only in project_summary and in write successes", async () => {
     const client = await endpoint.connect();
-    const added = dataOf<{ workspace?: string; note: { id: string } }>(await endpoint.call(client, "add_note", { title: "W" }));
+    const added = dataOf<{ workspace?: string; id: string }>(await endpoint.call(client, "add_note", { title: "W" }));
     assert.strictEqual(added.workspace, "/work/a");
     assert.strictEqual(dataOf<{ workspace?: string }>(await endpoint.call(client, "project_summary")).workspace, "/work/a");
-    assert.strictEqual(dataOf<{ workspace?: string }>(await endpoint.call(client, "set_note_status", { id: added.note.id, status: "pending" })).workspace, "/work/a");
+    assert.strictEqual(dataOf<{ workspace?: string }>(await endpoint.call(client, "set_note_status", { id: added.id, status: "pending" })).workspace, "/work/a");
     for (const [name, args] of [
-      ["get_note", { id: added.note.id }],
+      ["get_note", { id: added.id }],
       ["list_notes", {}],
       ["list_types_and_categories", {}],
       ["get_work_pause_note", {}],

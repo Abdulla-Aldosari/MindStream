@@ -6,6 +6,7 @@
  *-------------------------------------------------*/
 
 import { WORKSPACE_RULE, WRITE_RULE, defineTool } from "./toolKit";
+import { receiptCheck } from "./writeReceipt";
 
 export const addCategory = defineTool({
   name: "add_category",
@@ -19,9 +20,10 @@ export const addCategory = defineTool({
   properties: { label: { type: "string", description: "The category's name, at most 80 characters." } },
   required: ["label"],
   kind: "write",
-  run: (args, { notes }) => {
-    const category = notes.addCategory(args.label);
-    return { category: { id: category.id, label: category.label } };
+  replyBudget: "met",
+  run: (args, { notes, folder }, reply) => {
+    const category = notes.addCategory(args.label, { checkReceipt: receiptCheck("add_category", folder, reply) });
+    return { id: category.id, label: category.label };
   },
 });
 
@@ -40,8 +42,9 @@ export const addType = defineTool({
   },
   required: ["label"],
   kind: "write",
-  run: (args, { notes }) => {
-    const type = notes.addType(args.label, args.icon);
-    return { type: { id: type.id, label: type.label, icon: type.icon ?? null } };
+  replyBudget: "met",
+  run: (args, { notes, folder }, reply) => {
+    const type = notes.addType(args.label, args.icon, { checkReceipt: receiptCheck("add_type", folder, reply) });
+    return { id: type.id, label: type.label, ...(type.icon ? { icon: type.icon } : {}) };
   },
 });

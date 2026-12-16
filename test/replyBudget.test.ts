@@ -212,7 +212,7 @@ describe("reply budget: the measure and the final check", () => {
 
 describe("reply budget: coverage of the tools", () => {
   /** The tools whose every reply fits the request's budget. Stages 6 to 8 add theirs; Stage 11 requires every tool. */
-  const MET: string[] = [];
+  const MET: string[] = ["add_note", "update_note", "set_note_status", "set_note_tasks", "set_task_completed", "set_note_archived", "add_category", "add_type", "focus_category"];
 
   it("lists every tool as met or pending, and exactly the expected ones as met", () => {
     for (const tool of MCP_TOOLS) {

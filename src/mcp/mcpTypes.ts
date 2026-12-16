@@ -18,6 +18,12 @@ export interface ToolContext {
   notes: NotesService;
   query: NotesQuery;
   view: ViewPort;
+  /**
+   * This window's folder exactly as it is registered with the router: the `workspace` text the
+   * router adds to a write's receipt, so a write can measure its largest receipt before any change
+   * (file `02` B10), whether the call is local or forwarded.
+   */
+  folder: string;
 }
 
 /** The fields of a tool's result: note views, never raw items. `ok`, `code` and `fix` are never among them. */

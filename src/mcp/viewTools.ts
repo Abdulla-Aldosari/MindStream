@@ -7,7 +7,8 @@
 
 import { invalid } from "../noteInput";
 import { WORKSPACE_RULE, defineTool } from "./toolKit";
-import { focusQuietly } from "./viewPort";
+import { VIEW_NOT_SHOWN_MESSAGES, focusQuietly } from "./viewPort";
+import { receiptCheck } from "./writeReceipt";
 
 /** The value that shows every category. */
 export const ALL_CATEGORIES = "all";
@@ -34,7 +35,8 @@ export const focusCategory = defineTool({
   required: ["categoryId"],
   kind: "write",
   idempotent: true,
-  run: async (args, { notes, view }) => {
+  replyBudget: "met",
+  run: async (args, { notes, view, folder }, reply) => {
     const { categoryId } = args;
     if (typeof categoryId !== "string" || !categoryId) {
       throw invalid("categoryId is empty or not a text", `Send a category id from list_types_and_categories, or ${JSON.stringify(ALL_CATEGORIES)}.`);
@@ -42,7 +44,15 @@ export const focusCategory = defineTool({
     // "all" is compared exactly; a category id is folded and checked (INVALID_INPUT, then NOT_FOUND)
     // before the sidebar is asked anything, and the sidebar gets the stored spelling.
     const shownId = categoryId === ALL_CATEGORIES ? ALL_CATEGORIES : notes.getCategory(categoryId).id;
+    // A view action, not a save: its receipt is checked like a write's (file `02` B10), before the sidebar is asked.
+    receiptCheck("focus_category", folder, reply)();
     const outcome = await focusQuietly(view, { categoryId: shownId });
-    return { shown: outcome.shown, ...(outcome.reason ? { reason: outcome.reason } : {}), message: outcome.message };
+    // `message` only says why nothing was shown (file `11` § 0.5), from the fixed sentences the largest
+    // receipt was measured with; `noteRevealed` never applies here (no note is asked for).
+    if (outcome.shown) {
+      return { shown: true };
+    }
+    const reason = outcome.reason ?? "not-responding";
+    return { shown: false, reason, message: VIEW_NOT_SHOWN_MESSAGES[reason] };
   },
 });

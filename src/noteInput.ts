@@ -94,6 +94,48 @@ export function cleanTasks(raw: unknown): MindStreamTask[] {
   return sanitizeTasks(raw) ?? [];
 }
 
+const TASK_ENTRY_FIX = 'Send every task as { "title": text, "completed": true or false }, with no other field.';
+
+/**
+ * A whole task list that replaces the stored one (file `07` W2): all or nothing. Every entry is
+ * exactly `{ title, completed }`, with a text title and `completed` true or false; the title's line
+ * breaks are folded into one space and its outer spaces removed, and it must then hold 1 to
+ * `MAX_TASK_TITLE` characters. A malformed entry refuses the whole list with its 0-based index; no
+ * entry is dropped or cut, and no text the caller sent is repeated.
+ */
+export function cleanTaskList(raw: unknown): MindStreamTask[] {
+  if (!Array.isArray(raw)) {
+    throw invalid("the tasks must be a list", TASK_ENTRY_FIX);
+  }
+  if (raw.length > MAX_TASKS) {
+    throw invalid(`a note can hold at most ${MAX_TASKS} tasks, and the list has ${raw.length}`, "Split the work into several notes.");
+  }
+  return raw.map((entry: unknown, index) => {
+    const at = `the task at index ${index}`;
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw invalid(`${at} is not an object`, TASK_ENTRY_FIX);
+    }
+    if (Object.keys(entry).some((key) => key !== "title" && key !== "completed")) {
+      throw invalid(`${at} has a field other than title and completed`, TASK_ENTRY_FIX);
+    }
+    const { title, completed } = entry as { title?: unknown; completed?: unknown };
+    if (typeof title !== "string") {
+      throw invalid(`the title of ${at} is not text`, TASK_ENTRY_FIX);
+    }
+    if (typeof completed !== "boolean") {
+      throw invalid(`completed of ${at} is not true or false`, TASK_ENTRY_FIX);
+    }
+    const clean = oneLine(title);
+    if (!clean) {
+      throw invalid(`the title of ${at} is empty`, "Give every task a title.");
+    }
+    if (clean.length > MAX_TASK_TITLE) {
+      throw invalid(`the title of ${at} is longer than ${MAX_TASK_TITLE} characters`, "Shorten the task title.");
+    }
+    return { title: clean, completed };
+  });
+}
+
 export function cleanStatus(raw: unknown): MindStreamStatus {
   if (!isStatus(raw)) {
     throw invalid(`${quoted(raw)} is not a note status`, `Use one of: ${MINDSTREAM_STATUSES.join(", ")}.`);

@@ -7,6 +7,7 @@
 
 import { MINDSTREAM_STATUSES } from "../models";
 import { STATUS_RULE, WORKSPACE_RULE, WRITE_RULE, defineTool } from "./toolKit";
+import { changedList, noteReceipt, receiptCheck } from "./writeReceipt";
 
 const idProperty = { type: "string", description: "The note's id, from list_notes." };
 
@@ -24,9 +25,10 @@ export const setNoteStatus = defineTool({
   required: ["id", "status"],
   kind: "write",
   idempotent: true,
-  run: (args, { notes, query }) => {
-    const { note, previous } = notes.changeStatus(args.id, args.status);
-    return { note: query.noteDetailOf(note), previous };
+  replyBudget: "met",
+  run: (args, { notes, folder }, reply) => {
+    const { previous, captured } = notes.changeStatus(args.id, args.status, { checkReceipt: receiptCheck("set_note_status", folder, reply) });
+    return noteReceipt(captured, { changed: changedList(captured.status === previous ? [] : ["status"]), status: captured.status, previous });
   },
 });
 
@@ -34,7 +36,7 @@ export const setTaskCompleted = defineTool({
   name: "set_task_completed",
   title: "Tick or untick a task",
   description: [
-    "Checks or unchecks one task of a note. index is the task's 0-based position and title its current title (from get_note): if the list changed meanwhile you get CONFLICT: read the note again with get_note.",
+    "Checks or unchecks one task of a note. index is the task's 0-based position and title its current title, exactly as stored (from get_note): if the list changed meanwhile you get CONFLICT: read the note again with get_note. It takes no expectedRev.",
     "It never changes the note's status. Archived notes are read-only (NOTE_ARCHIVED).",
     WRITE_RULE,
     WORKSPACE_RULE,
@@ -48,9 +50,10 @@ export const setTaskCompleted = defineTool({
   required: ["id", "index", "title", "completed"],
   kind: "write",
   idempotent: true,
-  run: (args, { notes, query }) => {
-    const { note, previous } = notes.setTaskCompleted(args.id, args.index, args.title, args.completed);
-    return { note: query.noteDetailOf(note), previous };
+  replyBudget: "met",
+  run: (args, { notes, folder }, reply) => {
+    const { previous, captured } = notes.setTaskCompleted(args.id, args.index, args.title, args.completed, { checkReceipt: receiptCheck("set_task_completed", folder, reply) });
+    return noteReceipt(captured, { changed: changedList(previous === args.completed ? [] : ["tasks"]), taskCounts: captured.taskCounts });
   },
 });
 
@@ -67,8 +70,10 @@ export const setNoteArchived = defineTool({
   required: ["id", "archived"],
   kind: "write",
   idempotent: true,
-  run: async (args, { notes, query }) => {
-    const { note, previous } = await notes.setArchived(args.id, args.archived);
-    return { note: query.noteDetailOf(note), previous };
+  replyBudget: "met",
+  run: async (args, { notes, folder }, reply) => {
+    // The values were taken before unarchiving awaited the link (file `09` Q1); nothing is read again here.
+    const { previous, captured } = await notes.setArchived(args.id, args.archived, { checkReceipt: receiptCheck("set_note_archived", folder, reply) });
+    return noteReceipt(captured, { changed: changedList(captured.archived === previous ? [] : ["archived"]), archived: captured.archived, previous });
   },
 });

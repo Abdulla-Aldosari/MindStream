@@ -7,7 +7,7 @@
 
 import { ToolDefinition } from "./mcpTypes";
 import { READ_TOOLS } from "./readTools";
-import { addNote, updateNote } from "./writeTools";
+import { addNote, setNoteTasks, updateNote } from "./writeTools";
 import { setNoteArchived, setNoteStatus, setTaskCompleted } from "./noteStateTools";
 import { addCategory, addType } from "./catalogTools";
 import { focusCategory } from "./viewTools";
@@ -20,7 +20,18 @@ import { focusCategory } from "./viewTools";
  * exports, or changes settings. `focus_category` only changes what the open
  * sidebar shows, through `ctx.view`, and never the data.
  */
-export const MCP_TOOLS: readonly ToolDefinition[] = [...READ_TOOLS, addNote, updateNote, setNoteStatus, setTaskCompleted, setNoteArchived, addCategory, addType, focusCategory];
+export const MCP_TOOLS: readonly ToolDefinition[] = [
+  ...READ_TOOLS,
+  addNote,
+  updateNote,
+  setNoteStatus,
+  setNoteTasks,
+  setTaskCompleted,
+  setNoteArchived,
+  addCategory,
+  addType,
+  focusCategory,
+];
 
 /** The tool with this name, or `undefined`. */
 export function findTool(name: string): ToolDefinition | undefined {

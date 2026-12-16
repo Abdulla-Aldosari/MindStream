@@ -7,21 +7,12 @@
 
 import { MINDSTREAM_STATUSES } from "../models";
 import { PRIORITIES } from "../priority";
-import { CodeLocation } from "../notesService";
-import { invalid } from "../noteInput";
+import { CodeLocation, captureNote } from "../notesService";
+import { MAX_TASKS, invalid } from "../noteInput";
+import { MAX_TASK_TITLE } from "../tasks";
 import { TASKS_RULE, WORKSPACE_RULE, WRITE_RULE, defineTool } from "./toolKit";
 import { focusQuietly } from "./viewPort";
-
-const taskSchema = {
-  type: "array",
-  description: "Checklist items, in order.",
-  items: {
-    type: "object",
-    properties: { title: { type: "string" }, completed: { type: "boolean" } },
-    required: ["title", "completed"],
-    additionalProperties: false,
-  },
-};
+import { changedList, noteReceipt, receiptCheck } from "./writeReceipt";
 
 const idProperty = { type: "string", description: "The note's id, from list_notes." };
 
@@ -29,7 +20,9 @@ export const addNote = defineTool({
   name: "add_note",
   title: "Add a note",
   description: [
-    "Creates a note. Use it for out-of-scope findings you must not fix now and for 'verify by hand' items.",
+    "Creates a note with its title and small fields. Use it for out-of-scope findings you must not fix now and for 'verify by hand' items.",
+    "To give the note tasks, call set_note_tasks afterwards with the id and the rev of this reply.",
+    "If the result of add_note is unknown (WORKSPACE_NOT_RESPONDING, or the connection dropped), never call it again blindly: look for the note with list_notes by title and category, inspect the candidates with get_note, and tell the user if you are not sure.",
     "codeLocation links the note to code: filePath is relative to the project root with / separators, and the lines must exist; the extension builds the link from the file's real content.",
     "Pick typeId from list_types_and_categories when a type's label fits the note (a problem found, a plan, an open question); omit it to use the category's default type, and omit categoryId to use General. Omit priority to use the default; while priority is turned off a priority is refused.",
     "Do not use it to change an existing note: use update_note.",
@@ -49,7 +42,6 @@ export const addNote = defineTool({
     categoryId: { type: "string", description: "A category id from list_types_and_categories." },
     priority: { type: "string", enum: [...PRIORITIES] },
     status: { type: "string", enum: [...MINDSTREAM_STATUSES], description: "Default pending. Set another status only when the user asks for it." },
-    tasks: taskSchema,
     codeLocation: {
       type: "object",
       description: "The code the note is about.",
@@ -64,22 +56,25 @@ export const addNote = defineTool({
   },
   required: ["title"],
   kind: "write",
-  run: async (args, { notes, query, view }) => {
+  replyBudget: "met",
+  run: async (args, { notes, view, folder }, reply) => {
     const { codeLocation, title, revealInSidebar, ...rest } = args;
     if (revealInSidebar !== undefined && typeof revealInSidebar !== "boolean") {
       throw invalid("revealInSidebar is not true or false", "Send true to show the note in the sidebar, or leave it out.");
     }
     const input = { title, ...rest };
-    // The service checks every field of the location: a malformed one is refused as LINK_INVALID.
+    // The service checks every field of the location: a malformed one is refused as LINK_INVALID. The
+    // link is awaited before the write's gate (file `11` F12); nothing is awaited after it.
     const link = codeLocation === undefined ? undefined : await notes.linkFor(codeLocation as CodeLocation);
-    const note = notes.addNote(input, link);
+    const note = notes.addNote(input, link, { checkReceipt: receiptCheck("add_note", folder, reply) });
+    const receipt = noteReceipt(captureNote(note));
     if (revealInSidebar === true) {
       // A separate, secondary action: fired without waiting, its outcome is dropped, and it never changes
-      // the result of add_note (which is built from the stored note alone). The request is posted
-      // synchronously, after the state message that carries the new note.
+      // the receipt, which was taken above. The request is posted synchronously, after the state message
+      // that carries the new note.
       void focusQuietly(view, { categoryId: note.categoryId, noteId: note.id });
     }
-    return { note: query.noteDetailOf(note) };
+    return receipt;
   },
 });
 
@@ -88,9 +83,9 @@ export const updateNote = defineTool({
   title: "Update a note",
   description: [
     "Changes a note's fields. To add findings, use appendDescription: it adds a paragraph and never overwrites.",
-    "To replace the description or the task list, pass expectedRev: the rev from get_note; if the note changed meanwhile you get CONFLICT with its current rev: read it again with get_note and redo your change on what you read.",
+    "To replace the description, pass expectedRev: the rev from get_note or from the receipt of your last write to the note; if the note changed meanwhile you get CONFLICT with its current rev: read it again with get_note and redo your change on what you read.",
     "Title, type, category and priority change at once. Code links cannot be edited. Archived notes are read-only (NOTE_ARCHIVED).",
-    "Use set_note_status to change the status and set_task_completed to tick one task.",
+    "Use set_note_status to change the status, set_note_tasks to replace the task list, and set_task_completed to tick one task.",
     TASKS_RULE,
     WRITE_RULE,
     WORKSPACE_RULE,
@@ -103,15 +98,50 @@ export const updateNote = defineTool({
     priority: { type: "string", enum: [...PRIORITIES] },
     appendDescription: { type: "string", description: "Text added as a new paragraph after the description." },
     description: { type: "string", description: "Replaces the whole description. Needs expectedRev." },
-    tasks: { ...taskSchema, description: "Replaces the whole task list ([] clears it). Needs expectedRev." },
-    expectedRev: { type: "integer", minimum: 1, description: "The note's rev from get_note." },
+    expectedRev: { type: "integer", minimum: 1, description: "The note's rev as you read it." },
   },
   required: ["id"],
   kind: "write",
   destructive: true,
-  run: (args, { notes, query }) => {
+  replyBudget: "met",
+  run: (args, { notes, folder }, reply) => {
     const { id, expectedRev, ...patch } = args;
-    const { note, changes } = notes.updateNote(id, patch, { expectedRev });
-    return { note: query.noteDetailOf(note), changes };
+    const { changes, captured } = notes.updateNote(id, patch, { expectedRev }, { checkReceipt: receiptCheck("update_note", folder, reply) });
+    return noteReceipt(captured, { changed: changedList(changes.map((change) => change.field)) });
+  },
+});
+
+export const setNoteTasks = defineTool({
+  name: "set_note_tasks",
+  title: "Replace a note's task list",
+  description: [
+    "Replaces the whole task list of a note with the list you send, in order, or changes nothing: [] empties it.",
+    `At most ${MAX_TASKS} tasks; each title is one line of 1 to ${MAX_TASK_TITLE} characters (line breaks become spaces and outer spaces are removed). A malformed task refuses the whole list with INVALID_INPUT; no task is dropped.`,
+    "expectedRev is the note's rev from get_note or from the receipt of your last write to the note; if the note changed meanwhile you get CONFLICT with its current rev: read it again with get_note and redo your change on what you read.",
+    "Use set_task_completed to tick one task. Archived notes are read-only (NOTE_ARCHIVED).",
+    WRITE_RULE,
+    WORKSPACE_RULE,
+  ].join(" "),
+  properties: {
+    id: idProperty,
+    expectedRev: { type: "integer", minimum: 1, description: "The note's rev as you read it." },
+    tasks: {
+      type: "array",
+      description: "The whole new task list, in order.",
+      items: {
+        type: "object",
+        properties: { title: { type: "string" }, completed: { type: "boolean" } },
+        required: ["title", "completed"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["id", "expectedRev", "tasks"],
+  kind: "write",
+  destructive: true,
+  replyBudget: "met",
+  run: (args, { notes, folder }, reply) => {
+    const { changed, captured } = notes.setTasks(args.id, args.tasks, args.expectedRev, { checkReceipt: receiptCheck("set_note_tasks", folder, reply) });
+    return noteReceipt(captured, { changed: changedList(changed ? ["tasks"] : []), taskCounts: captured.taskCounts });
   },
 });

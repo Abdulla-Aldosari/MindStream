@@ -140,6 +140,7 @@ describe("NotesService refusals change nothing", () => {
       "STORAGE_BLOCKED",
       "WORK_PAUSED",
       "WRITE_FAILED",
+      "WRITE_RECEIPT_TOO_LARGE",
     ]);
     assert.strictEqual(errorCodeOf(new Error("plain")), undefined);
   });

@@ -24,9 +24,23 @@ import { LinkFiles, LinkTracker } from "./linkTracker";
 import { DEFAULT_PRIORITY, PRIORITIES, isPriority } from "./priority";
 import { MAX_WORK_PAUSE_TEXT } from "./workPause";
 import { buildLinkAt, isSafeRelativePath, sanitizeLink } from "./linkResolver";
-import { DomainError, IdKind, checkedId, idNotFound, quoted, workPaused } from "./domainError";
+import { DomainError, IdKind, checkedId, idNotFound, quoted, refusal, workPaused } from "./domainError";
 import { isStoredRev } from "./revision";
-import { FIELD_LABEL, NOTE_FIELDS, NoteField, changedSince, cleanDescription, cleanIcon, cleanLabel, cleanStatus, cleanTasks, cleanTitle, invalid, storedValue } from "./noteInput";
+import {
+  FIELD_LABEL,
+  NOTE_FIELDS,
+  NoteField,
+  changedSince,
+  cleanDescription,
+  cleanIcon,
+  cleanLabel,
+  cleanStatus,
+  cleanTaskList,
+  cleanTasks,
+  cleanTitle,
+  invalid,
+  storedValue,
+} from "./noteInput";
 
 /** Raw input from any caller: every value is checked by the service. */
 export interface NewNoteInput {
@@ -79,6 +93,43 @@ export interface NoteUpdateResult {
   note: MindStreamItem;
   /** Empty when the note already had these values (nothing was written). */
   changes: FieldChange[];
+  captured: CapturedNote;
+}
+
+/**
+ * A note's values as a write left them, copied right after its save and before anything is awaited
+ * (file `09` Q1), so the receipt of a write is never rebuilt from live state.
+ */
+export interface CapturedNote {
+  id: string;
+  title: string;
+  rev: number;
+  status: MindStreamStatus;
+  archived: boolean;
+  taskCounts: { done: number; total: number };
+}
+
+/** Copies the values a receipt reports. Call it in the same synchronous step as the save. */
+export function captureNote(note: MindStreamItem): CapturedNote {
+  const tasks = note.tasks ?? [];
+  return {
+    id: note.id,
+    title: note.title,
+    rev: note.rev,
+    status: note.status,
+    archived: note.archived === true,
+    taskCounts: { done: tasks.filter((t) => t.completed === true).length, total: tasks.length },
+  };
+}
+
+/** What an automated caller adds to a write. The sidebar passes none. */
+export interface WriteOptions {
+  /**
+   * Throws `WRITE_RECEIPT_TOO_LARGE` when the largest receipt of the call cannot be delivered (file
+   * `02` B10). The write runs it after its other refusals and before the no-change comparison and the
+   * save (file `11` § 0.7), so a refused call changes nothing.
+   */
+  checkReceipt?: () => void;
 }
 
 export interface CodeLocation {
@@ -126,10 +177,12 @@ export interface NotesServiceDeps {
  * Every write, in this order:
  * 1. picks up a change made outside this instance (`reloadIfExternal`);
  * 2. refuses while saving is off (`STORAGE_BLOCKED`), then while work is paused (`WORK_PAUSED`);
- * 3. checks ids (`NOT_FOUND`), archived notes (`NOTE_ARCHIVED`), and input
- *    (`INVALID_INPUT`, `DUPLICATE`, `LINK_INVALID`);
- * 4. refuses content that changed since the caller read it (`CONFLICT`);
- * 5. writes once, then tells the `onDidChange` listeners.
+ * 3. checks the id (`INVALID_INPUT`, `NOT_FOUND`) and the input (`INVALID_INPUT`, `LINK_INVALID`);
+ * 4. refuses content that changed since the caller read it (`CONFLICT`), then
+ *    an archived note (`NOTE_ARCHIVED`), then a duplicate name (`DUPLICATE`);
+ * 5. for an automated caller, refuses a write whose receipt could not be
+ *    delivered (`WRITE_RECEIPT_TOO_LARGE`, `WriteOptions.checkReceipt`);
+ * 6. writes once, copies what the receipt reports, then tells the `onDidChange` listeners.
  *
  * A refused write changes nothing, and a write that would change nothing
  * writes nothing. Nothing here opens a dialog: confirmations belong to the caller.
@@ -312,7 +365,7 @@ export class NotesService {
   }
 
   /** Creates a note. `link` is one built by the host (the editor command, or `linkFor`), never by a caller. */
-  addNote(input: NewNoteInput, link?: MindStreamLink): MindStreamItem {
+  addNote(input: NewNoteInput, link?: MindStreamLink, options: WriteOptions = {}): MindStreamItem {
     this.beginWrite();
     const { items, categories } = this.deps;
     const title = cleanTitle(input.title);
@@ -329,6 +382,7 @@ export class NotesService {
         throw new DomainError("LINK_INVALID", "the code link is not valid", "Create the link again from the file.");
       }
     }
+    options.checkReceipt?.();
     const note = items.create({ title, description, typeId, categoryId: category?.id ?? GENERAL_CATEGORY_ID, status, priority, tasks, link: cleanLink });
     this.emit();
     return note;
@@ -339,10 +393,10 @@ export class NotesService {
    * `guard` (the version it is based on), so text written elsewhere in the
    * meantime is never overwritten; `appendDescription` needs none.
    */
-  updateNote(id: unknown, patch: NotePatch, guard: UpdateGuard = {}): NoteUpdateResult {
+  updateNote(id: unknown, patch: NotePatch, guard: UpdateGuard = {}, options: WriteOptions = {}): NoteUpdateResult {
     this.beginWrite();
     const note = this.getNote(id);
-    this.assertNotArchived(note);
+    // The order of file `11` § 0.7: the input, then the version the caller read (`CONFLICT`), then `NOTE_ARCHIVED`.
     const next = this.cleanPatch(note, patch);
     const replacesContent = patch.description !== undefined || patch.tasks !== undefined;
     if (replacesContent && guard.base === undefined && guard.expectedRev === undefined) {
@@ -352,6 +406,8 @@ export class NotesService {
       );
     }
     this.checkBase(note, guard);
+    this.assertNotArchived(note);
+    options.checkReceipt?.();
 
     const changes: FieldChange[] = [];
     const write: Record<string, unknown> = {};
@@ -365,9 +421,12 @@ export class NotesService {
     }
     if (changes.length) {
       this.deps.items.update(note.id, write as UpdateItemInput);
+    }
+    const captured = captureNote(note);
+    if (changes.length) {
       this.emit();
     }
-    return { note, changes };
+    return { note, changes, captured };
   }
 
   private cleanPatch(note: MindStreamItem, patch: NotePatch): UpdateItemInput {
@@ -431,31 +490,41 @@ export class NotesService {
   }
 
   /** Sets the status. A command, not a rewrite: it needs no base. `previous` shows what it replaced. */
-  changeStatus(id: unknown, status: unknown): { note: MindStreamItem; previous: MindStreamStatus } {
+  changeStatus(id: unknown, status: unknown, options: WriteOptions = {}): { note: MindStreamItem; previous: MindStreamStatus; captured: CapturedNote } {
     this.beginWrite();
     const note = this.getNote(id);
-    this.assertNotArchived(note);
     const next = cleanStatus(status);
+    this.assertNotArchived(note);
+    options.checkReceipt?.();
     const previous = note.status;
     if (previous !== next) {
       this.deps.items.changeStatus(note.id, next);
+    }
+    const captured = captureNote(note);
+    if (previous !== next) {
       this.emit();
     }
-    return { note, previous };
+    return { note, previous, captured };
   }
 
-  /** Archives or unarchives (status untouched). Unarchiving re-finds the note's code, which is not re-checked while archived. */
-  async setArchived(id: unknown, archived: unknown): Promise<{ note: MindStreamItem; previous: boolean }> {
+  /**
+   * Archives or unarchives (status untouched); never `NOTE_ARCHIVED` (file `11` F7). Unarchiving re-finds
+   * the note's code, which is not re-checked while archived. `captured` is taken before that await.
+   */
+  async setArchived(id: unknown, archived: unknown, options: WriteOptions = {}): Promise<{ note: MindStreamItem; previous: boolean; captured: CapturedNote }> {
     this.beginWrite();
     const note = this.getNote(id);
     if (typeof archived !== "boolean") {
       throw invalid("archived must be true or false", "Send true to archive the note or false to unarchive it.");
     }
+    options.checkReceipt?.();
     const previous = note.archived;
     if (previous === archived) {
-      return { note, previous };
+      return { note, previous, captured: captureNote(note) };
     }
     this.deps.items.setArchived(note.id, archived);
+    // Taken before the await below (file `09` Q1): re-finding the link never changes what the write reports.
+    const captured = captureNote(note);
     try {
       if (previous) {
         // A refused write of the re-found link is dropped silently by the tracker.
@@ -464,36 +533,78 @@ export class NotesService {
     } finally {
       this.emit();
     }
-    return { note: this.deps.items.get(note.id) ?? note, previous };
+    return { note: this.deps.items.get(note.id) ?? note, previous, captured };
   }
 
   /**
    * Checks or unchecks one task. `title` must match the task at `index`
-   * (0-based): a list changed meanwhile refuses with `CONFLICT`.
+   * (0-based) exactly: a list changed meanwhile refuses with `CONFLICT` (file
+   * `11` A3), checked where `expectedRev` is checked by the other writes.
    */
-  setTaskCompleted(id: unknown, index: unknown, title: unknown, completed: unknown): { note: MindStreamItem; previous: boolean } {
+  setTaskCompleted(
+    id: unknown,
+    index: unknown,
+    title: unknown,
+    completed: unknown,
+    options: WriteOptions = {}
+  ): { note: MindStreamItem; previous: boolean; captured: CapturedNote } {
     this.beginWrite();
     const note = this.getNote(id);
-    this.assertNotArchived(note);
     if (!Number.isInteger(index) || (index as number) < 0 || typeof title !== "string" || typeof completed !== "boolean") {
       throw invalid("the task request is not complete", "Send the task's 0-based index, its current title, and completed as true or false.");
     }
     const position = index as number;
     const task = note.tasks?.[position];
     if (!task || task.title !== title) {
-      throw new DomainError(
-        "CONFLICT",
-        `the task list of "${note.title}" changed: task ${position + 1} is not ${quoted(title)} any more`,
-        "Read the note again and use its current task list.",
-        { fields: { id: note.id, rev: note.rev } }
-      );
+      const fix = "Read the note again and use its current task list.";
+      // The reason is the fixed text of file `07` W5 and repeats nothing the caller sent; the user's
+      // sidebar keeps its fuller message.
+      throw new DomainError("CONFLICT", "the task list changed", fix, {
+        fields: { id: note.id, rev: note.rev },
+        message: refusal(`the task list of "${note.title}" changed: task ${position + 1} is not ${quoted(title)} any more`, fix),
+      });
     }
+    this.assertNotArchived(note);
+    options.checkReceipt?.();
     const previous = task.completed;
     if (previous !== completed) {
       this.deps.items.setTaskCompleted(note.id, position, title, completed);
+    }
+    const captured = captureNote(note);
+    if (previous !== completed) {
       this.emit();
     }
-    return { note, previous };
+    return { note, previous, captured };
+  }
+
+  /**
+   * Replaces the whole task list (file `07` W2): all or nothing, `[]` empties
+   * it, and a malformed entry refuses the call. It needs the `rev` the caller
+   * read, checked before the no-change comparison, so a stale `rev` is
+   * `CONFLICT` even when the list is the same; a list equal to the stored one
+   * writes nothing and keeps the `rev`. Nothing is awaited from the gate to
+   * the capture (file `09` Q1).
+   */
+  setTasks(id: unknown, tasks: unknown, expectedRev: unknown, options: WriteOptions = {}): { note: MindStreamItem; changed: boolean; captured: CapturedNote } {
+    this.beginWrite();
+    const note = this.getNote(id);
+    const next = cleanTaskList(tasks);
+    if (expectedRev === undefined) {
+      throw invalid("replacing the task list needs expectedRev", "Pass the note's rev as you read it.");
+    }
+    this.checkBase(note, { expectedRev });
+    this.assertNotArchived(note);
+    options.checkReceipt?.();
+    const stored = note.tasks ?? [];
+    const changed = stored.length !== next.length || next.some((task, i) => task.title !== stored[i].title || task.completed !== (stored[i].completed === true));
+    if (changed) {
+      this.deps.items.update(note.id, { tasks: next });
+    }
+    const captured = captureNote(note);
+    if (changed) {
+      this.emit();
+    }
+    return { note, changed, captured };
   }
 
   /** Permanent deletion. The caller asks the user first; automated callers are never offered it. */
@@ -516,10 +627,11 @@ export class NotesService {
     }
   }
 
-  addCategory(label: unknown): MindStreamCategoryDef {
+  addCategory(label: unknown, options: WriteOptions = {}): MindStreamCategoryDef {
     this.beginWrite();
     const clean = cleanLabel(label, "category");
     this.assertUniqueLabel(this.deps.categories.list(), clean, "category");
+    options.checkReceipt?.();
     const def = this.deps.categories.add(clean);
     this.emit();
     return def;
@@ -561,11 +673,12 @@ export class NotesService {
     return removed;
   }
 
-  addType(label: unknown, icon?: unknown): MindStreamTypeDef {
+  addType(label: unknown, icon?: unknown, options: WriteOptions = {}): MindStreamTypeDef {
     this.beginWrite();
     const clean = cleanLabel(label, "type");
     const cleanedIcon = icon === undefined ? undefined : cleanIcon(icon);
     this.assertUniqueLabel(this.deps.types.list(), clean, "type");
+    options.checkReceipt?.();
     const def = this.deps.types.add(clean, cleanedIcon);
     this.emit();
     return def;

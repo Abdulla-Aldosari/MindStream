@@ -16,10 +16,21 @@
 
 import { ID_ALPHABET, ID_LENGTH, foldIdCase, idFault } from "./ids";
 
-export type DomainErrorCode = "WORK_PAUSED" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "DUPLICATE" | "LINK_INVALID";
+export type DomainErrorCode = "WORK_PAUSED" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "DUPLICATE" | "LINK_INVALID" | "WRITE_RECEIPT_TOO_LARGE";
 
 /** Every code a refused MindStream write can carry. */
-export const ERROR_CODES = ["WORK_PAUSED", "STORAGE_BLOCKED", "WRITE_FAILED", "NOT_FOUND", "INVALID_INPUT", "CONFLICT", "DUPLICATE", "LINK_INVALID", "NOTE_ARCHIVED"] as const;
+export const ERROR_CODES = [
+  "WORK_PAUSED",
+  "STORAGE_BLOCKED",
+  "WRITE_FAILED",
+  "NOT_FOUND",
+  "INVALID_INPUT",
+  "CONFLICT",
+  "DUPLICATE",
+  "LINK_INVALID",
+  "NOTE_ARCHIVED",
+  "WRITE_RECEIPT_TOO_LARGE",
+] as const;
 
 export type MindStreamErrorCode = (typeof ERROR_CODES)[number];
 
@@ -133,6 +144,15 @@ export function idNotFound(kind: IdKind, value: unknown): DomainError {
 /** The refusal for a note id that matches no note. Shared by the service's lookup and the read layer. */
 export function noteNotFound(id: unknown): DomainError {
   return idNotFound("note", id);
+}
+
+/**
+ * The refusal of a write whose largest possible receipt cannot fit the reply budget of the client
+ * (file `07` W10, file `02` B10): raised before anything changes. A fixed text; no path is echoed.
+ * Only an automated caller meets it: the sidebar sets no budget.
+ */
+export function writeReceiptTooLarge(): DomainError {
+  return new DomainError("WRITE_RECEIPT_TOO_LARGE", "this write cannot be confirmed within the reply budget of this client", "Tell the user.");
 }
 
 /** Refuses every write while work is paused; only the user can resume. */
