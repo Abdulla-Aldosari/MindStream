@@ -30,6 +30,7 @@ Changes take effect at once; the panel does not need to be reopened.
 | [`mindstream.noteForm.onCloseWithChanges`](#note-form-close-behavior)  | `ask`   | User and Workspace |
 | [`mindstream.mcp.enabled`](#mcp-server)                                | `true`  | Machine            |
 | [`mindstream.mcp.port`](#mcp-port)                                     | (none)  | Machine            |
+| [`mindstream.mcp.replyBudget`](#mcp-reply-budget)                      | `{}`    | Machine            |
 
 Also see [Preferences that are not settings](#preferences-that-are-not-settings).
 
@@ -307,10 +308,46 @@ Advanced. The local port that AI agents connect to,
 }
 ```
 
+## MCP reply budget
+
+`mindstream.mcp.replyBudget` · `object` of agent ids and whole numbers from
+6000 to 100000 · default `{}` · Machine
+
+Advanced. The most bytes one reply of a MindStream tool may take, per agent. A
+key is the agent's id in its address (`/mcp/<agent>`: `copilot`,
+`claude-code`, `cursor`, `cline`, `codex`, `vibe`, `kilo`, `zoo`,
+`antigravity`), and `other` is the plain `/mcp`. An agent with no key uses its
+own budget, the one MindStream measured for it; long descriptions and long
+lists then come in pages that fit.
+
+- **Above an agent's own budget,** its replies may be cut or saved to a file
+  by the agent instead of reaching the model whole. The connect panel asks
+  before it saves such a value; an edit in Settings or in `settings.json` does
+  not ask, so check the number.
+- **A wrong value is ignored:** a key that is not an agent id, a value that is
+  not a whole number, or one outside the range. The agent then uses its own
+  budget, and the value is named once in the MindStream Output channel and at
+  the top of the connect panel.
+- **A change applies from the next request,** without a reload. A description
+  that an agent was reading page by page must be read again from page 1; a
+  list it was reading keeps its pages.
+- It is a machine setting, like the port: one value for every window on the
+  computer. A remote machine (WSL, SSH) has its own value.
+- The agent's page of the connect panel shows the budget in use and changes it
+  for that agent only; **Use its own budget** removes that agent's key and
+  leaves the others.
+
+```json
+{
+  "mindstream.mcp.replyBudget": { "cline": 8000, "other": 12000 }
+}
+```
+
 ## Connect an AI agent (the panel)
 
-No setting key: nothing here is stored as a setting. The panel shows how to
-connect each agent to MindStream.
+No setting key of its own. The panel shows how to connect each agent to
+MindStream; the only thing it stores is a reply budget you change on an agent's
+page, in [`mindstream.mcp.replyBudget`](#mcp-reply-budget).
 
 <!-- asset: mcp-connect-panel.png -->
 
@@ -335,6 +372,10 @@ connect each agent to MindStream.
   already has content (only the entry).
 - **The token** is masked on the page. The eye button shows it for 15 seconds,
   and every copy button copies the current token.
+- **Reply budget** at the end of a page: the budget that agent's replies use,
+  a field to change it ([`mindstream.mcp.replyBudget`](#mcp-reply-budget)),
+  and **Use its own budget**. A value above the agent's own budget is saved
+  only after you confirm it.
 - **The footer** has **Copy agent rules**, which copies the rules snippet for
   your agent's rules file, and **Regenerate MCP token**, which asks the same
   confirmation as the command. Both are also commands in the Command Palette.

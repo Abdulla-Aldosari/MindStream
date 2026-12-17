@@ -532,7 +532,9 @@ dashed border is an example to read, such as where a file is or how it looks
 after you add the entry. An agent that keeps its settings in a JSON file has two
 ways: one for a file that is empty or new (the whole text) and one for a file
 that already has content (only the entry, with no outer braces, so it fits
-between the braces already in the file).
+between the braces already in the file). At the end, **Reply budget** shows how
+many bytes one reply to that agent may take, and lets you change it (see
+[the reply budget](#an-agents-replies-are-cut-or-saved-to-a-file)).
 
 ### Why is the token hidden in the panel?
 
@@ -643,6 +645,26 @@ window is open.
 
 The window of that folder did not answer in time. The call may have been
 applied anyway, so read the note again before you retry.
+
+### An agent's replies are cut, or saved to a file
+
+Each agent gets replies of a size it was measured to take whole: its reply
+budget. A long description or a long list then comes in pages, and the agent
+reads them one after another. If an agent still cuts a reply, or saves it to a
+file instead of reading it, lower its budget on its page of the connect panel
+(**Reply budget**), or in the setting
+[`mindstream.mcp.replyBudget`](settings.md#mcp-reply-budget). A value above the
+agent's own budget is saved only after you confirm it, because above it the
+agent's replies may be cut or saved to a file. **Use its own budget** goes back
+to the measured value. The change applies from the agent's next call.
+
+An agent whose entry uses the plain address `/mcp` (copied before each agent
+got its own address, or the **Any other agent** page) gets the smallest budget,
+6000 bytes: copy its entry again from its own page, or set `other` in the
+setting.
+
+A wrong value in the setting is ignored, and the connect panel names it at the
+top of its pages.
 
 ### An agent on Windows cannot reach my WSL project
 

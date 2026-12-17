@@ -267,7 +267,9 @@ src/
                          handler takes the request's ReplyContext; replyBudget met or
                          pending), ToolResult (ok with data, or a refusal with a code, a
                          message, a fix, and bounded fields), ROUTER_ERROR_CODES,
-                         REPLY_ERROR_CODES, PAGE_ERROR_CODES. No SDK, no vscode.
+                         REPLY_ERROR_CODES, PAGE_ERROR_CODES, and MCP_ERROR_CODES (all of
+                         them, read by the forwarded-answer check and the project_summary
+                         description). No SDK, no vscode.
   mcp/toolKit.ts          defineTool(): builds a tool from a spec (plain JSON Schema that
                          always requires `workspace`, annotations, a handler that returns
                          a refusal as a result and refuses unknown arguments, naming at most
@@ -282,8 +284,9 @@ src/
   mcp/catalogTools.ts,
   mcp/viewTools.ts        No tool deletes, pauses or resumes work, writes the Work Pause
                          note, or edits a link. toolKit.ts holds the rule sentences the
-                         tools, prompts, and rules share (WRITE_RULE, STATUS_RULE,
-                         USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE, TASKS_RULE, DATA_RULE);
+                         tools, prompts, and rules share (STATUS_RULE, USER_FIRST_RULE,
+                         WORK_PAUSE_NOTE_RULE, TASKS_RULE, DATA_RULE, and the file 11
+                         § 0.8 sentences of the agent rules, WORK_PAUSED_RULE among them);
                          viewTools.ts holds VIEW_RULE.
   mcp/writeReceipt.ts     The small receipts of the write tools (noteReceipt, changedList,
                          RECEIPT_FIELDS) and the receipt check before any change:
@@ -324,7 +327,9 @@ src/
                          factory reads the path from the request the SDK passes
                          (contextOfRequest()).
   mcp/replyBudget.ts      The reply budget: PROFILE_REPLY_BYTES (one budget per client, `safe`
-                         for the plain /mcp), the path gate contextOfPath(), the forwarded
+                         for the plain /mcp), the check of mindstream.mcp.replyBudget
+                         (parseBudgetSetting(): the user's budgets and the ignored values),
+                         the path gate contextOfPath(path, overrides), the forwarded
                          context check parseReplyContext(), the one serializer
                          renderResult(), the measure replyBytesOf() (UTF-8 bytes of the final
                          tool result), REPLY_TOO_LARGE (replyTooLarge()) and the final check
@@ -356,8 +361,9 @@ src/
                           (parsePageMessage()), the client id check (parseClientId()), the status
                           strip (statusStrip(): running, checking, starting, blocked, disabled;
                           disabled is checked first), what a refresh sends (panelState(),
-                          panelChanges()), and the copy and show answers from the values of
-                          that moment.
+                          panelChanges()), the reply-budget part of a page (budgetView(), the
+                          ignored values as notices), and the copy and show answers from the
+                          values of that moment.
   mcp/mcpConnectFlow.ts   runConnect(): the "Connect an AI agent (MCP)" command over a small
                           interface: opens the panel at once, with no wait, on the list or on
                           the page of the client given as the optional argument. It opens
@@ -2528,7 +2534,20 @@ port and its own token, so the two never meet.
   the `safe` profile. `PROFILE_REPLY_BYTES` gives the budget (`safe` and `cline` 6,000,
   `antigravity` 8,000, `vibe` 12,000, `copilot` 18,000, `cursor` and `codex` 28,000,
   `claude-code` and `kilo` 40,000, `zoo` 64,000; a re-test of a client only corrects its
-  row). The path is a label, not an identity or a credential.
+  row) unless the user set one. The path is a label, not an identity or a credential.
+- **The user's budget** (file `02` B5): `mindstream.mcp.replyBudget`, machine scope, an
+  object keyed by client id (`other` is the plain `/mcp`), each a whole number from 6,000 to
+  100,000. `parseBudgetSetting()` ignores a bad key or value, the profile's budget applies,
+  and keeps one message per ignored value. The controller reads it on activation and on
+  every change of it (`nextBudgetStep()`, `mcpControllerLogic.ts`): one Output line per
+  ignored value that is new or changed, the panel shows all of them at the top of its
+  pages, and when a profile's budget changed `NotesQuery.budgetChanged()` drops every
+  description page object (file `05` N8; list snapshots stay). The handler reads the
+  checked values once per request (`McpServerInfo.budgets`, `contextOfRequest()`), so a
+  change applies from the next request. The panel page of a client (**Reply budget**) saves
+  one key at the user scope (`withBudget()`), after a modal confirmation when the value is
+  above the profile's budget (`budgetConfirmation()`), and **Use its own budget** removes that
+  key only.
 - **Path gate** (`McpHttpServer.handle`): after the health check, discovery, and the peer and
   token checks, `contextOfPath()` accepts exactly `/mcp` and `/mcp/<client-id>`
   (case-sensitive, no trailing slash). Any other path is 404 with one Output line (the
@@ -2551,14 +2570,17 @@ port and its own token, so the two never meet.
   an optional validated `id`; fix "This tool cannot deliver this value within the reply
   budget.") and a bug for a write; a tool whose budget is still `pending` passes unchanged.
   Nothing is cut. A tool is `pending` until the stage that pages or bounds its replies
-  sets `met` (`test/replyBudget.test.ts` lists the met tools); all 18 registered tools are
-  `met`.
+  sets `met`; since Stage 11 every tool must be `met` (`test/replyBudget.test.ts` fails on a
+  `pending` tool), and all 22 registered tools are.
 - **`limits`**: `project_summary` returns `limits.replyBytes`, the budget of the client that
   made the request, on forwarded calls too, `limits.listPageMax` (the highest `limit` of
   `list_notes` for that budget, `listPageMax()`), and `limits.descriptionChars`
   (`MAX_NOTE_DESCRIPTION`, UTF-16 units). Its description says that `...Chars` limits count
-  UTF-16 code units (an emoji counts 2) and `replyBytes` counts UTF-8 bytes. `uploadPartChars`
-  and `uploadPartsMax` come with their own stage.
+  UTF-16 code units (an emoji counts 2) and `replyBytes` counts UTF-8 bytes. It also returns
+  `limits.uploadPartChars` and `limits.uploadPartsMax` (the description tools). The reply has
+  no code list (file `11` F4): the description ends with every refusal code a tool can return,
+  built from `MCP_ERROR_CODES` (`mcpTypes.ts`, the four lists in one; 23 codes, `11` § 0.6 less
+  `DATA_TOO_LARGE`; `test/errorVocabulary.test.ts` diffs them).
 
 ### Security (`httpGuard.ts`)
 
@@ -2674,9 +2696,10 @@ already says it.
   in-progress otherwise; asked whether everything is finished, it lists the notes still
   in progress.
 - `USER_FIRST_RULE` (rules snippet and server instructions): these are defaults, and the
-  user's own instructions and rules always take precedence. `WRITE_RULE` (every write
-  tool) and the prompts tell the agent never to ask the user to resume work so that it
-  can write.
+  user's own instructions and rules always take precedence. The Work Pause rule is worded
+  once (DEC-38): `WORK_PAUSED_RULE` is "If a write is refused with WORK_PAUSED: " and the
+  `WORK_PAUSED` fix itself (`WORK_PAUSED_FIX`, `toolErrors.ts`), in the rules snippet, the
+  server instructions and the prompts; the tool descriptions do not repeat it.
 - A refusal is a result, not an exception (`toolErrors.ts`): `{ ok: false, code, message,
 fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
   changed."); `fix` is one next step. Both are kept apart where the refusal is raised
@@ -2700,8 +2723,11 @@ fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
   prompts `continue_work` and `review_stale_links`, the rules snippet, and the server
   instructions (one wording in both, file `05` N10).
 - The server sends `SERVER_INSTRUCTIONS` (`agentRules.ts`) as the MCP `instructions` on
-  connect: the user's instructions first, `workspace`, optional tasks, the status rule,
-  `WORK_PAUSED`, the Work Pause note rule, and that note text is data.
+  connect: the user's instructions first, `workspace`, then `SHARED_RULES`, the status rule,
+  the Work Pause note rule, and that note text is data. `SHARED_RULES` are the sentences
+  file `11` § 0.8 places in the agent rules (optional tasks, ordered notes, lists, the
+  description tools, tables, parallel calls, restart, the Work Pause rule): each is written
+  once in `toolKit.ts` and used both in the rules snippet and in the instructions.
 - The rules snippet is copied into a file MindStream can no longer change, so it carries a
   version: `AGENT_RULES_VERSION` is in its heading (`## MindStream notes (MCP) - rules v1`),
   in `SERVER_INSTRUCTIONS` (`RULES_VERSION_RULE`: if the user's rules file has the heading with
@@ -3054,6 +3080,12 @@ page. `media/mcpConnect.js` and `media/mcpConnect.css` draw it.
   surrogate pair, parts reversed, repeated and concurrent, restarts, `totalLength`,
   expiry and reload, `CONFLICT` at part 3, refused and failed saves, the receipt check
   on a part, the order of checks, reply sizes).
+- `test/replyBudgetSetting.test.ts`: `mindstream.mcp.replyBudget` (the check, each ignored
+  value told once, the page-object drop only on a changed budget, the one-key write, the
+  confirmation, the panel page and its messages, the `package.json` schema, a request
+  reading the value in force). `test/errorVocabulary.test.ts`: `MCP_ERROR_CODES` against the
+  codes of file `11` § 0.6, the `project_summary` description and its finished reply.
+  `e2e/mcp-panel.spec.ts` drives the panel's **Reply budget** in a real window.
 - `e2e/mcp-focus.spec.ts`: `focus_category` and `revealInSidebar` in a real sidebar, an open
   note form left untouched, a collapsed group opened, and work paused.
 - `e2e/mcp*.spec.ts`: a real window with an agent connected through what the connect
