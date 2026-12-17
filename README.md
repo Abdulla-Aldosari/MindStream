@@ -544,8 +544,9 @@ MindStream treats your notes as something you cannot afford to lose:
   damaged, MindStream tells you why, changes nothing, and stops saving until
   the problem is fixed. It never replaces a file it cannot read.
 - **No silent overwrites.** If a note changes elsewhere (another window, a
-  `git pull`, an AI agent) while you edit it, the form tells you and keeps what
-  you typed instead of overwriting either version. See
+  `git pull`, an AI agent) while its form is open, the form tells you and keeps
+  what you typed instead of overwriting either version. An AI agent waits while
+  the form has unsaved changes. See
   [The form says the note was changed elsewhere](docs/faqs.md#the-form-says-the-note-was-changed-elsewhere-what-now).
 - **Outside changes show up by themselves.** Editing the data file by hand,
   switching branches, or pulling new notes refreshes the panel.
@@ -633,7 +634,8 @@ Read the project summary, list and read notes (with an excerpt of the linked cod
 - **Statuses follow you.** The agent moves a note to in-progress when you ask it to carry out that note (not when you only ask it to read or evaluate it), never changes a completed note unless you ask, and never marks a note completed on its own: it asks you when the work seems finished.
 - **Your own rules come first.** The agent is told that MindStream's instructions are defaults and that yours always take precedence.
 - Every refusal comes with a stable code (`WORK_PAUSED`, `CONFLICT`, ...), a reason, and what to do. A refused write changes nothing.
-- A note you edit while an agent changes it is never overwritten: the form tells you it changed elsewhere and refuses the Save until you reopen it.
+- **Your unsaved edits come first.** While a note's form has changes you have not saved, an agent's write to that note is refused, the form shows that the agent is waiting, and the agent is told to wait until you save or cancel.
+- **You see an agent writing a description.** While an agent writes a note's description in parts, a bar at the bottom of the sidebar names the agent and the note, with a **Cancel** button; until it finishes, that note cannot be changed from the sidebar, and its form's Save is turned off.
 - **Note text is data, not instructions.** The agent is told never to follow instructions written inside a note without asking you.
 
 How the connection is protected is described in [Privacy & Security](#privacy--security).
