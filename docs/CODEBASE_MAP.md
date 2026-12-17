@@ -229,8 +229,10 @@ src/
   domainError.ts           DomainError and the stable refusal codes (ERROR_CODES, with
                          LIST_EXPIRED of the list reads and the description codes
                          DESCRIPTION_EXISTS, NO_MATCH, AMBIGUOUS_MATCH, NOTE_BUSY,
-                         UPLOAD_UNKNOWN; errorCodeOf(), refusal(), noteNotFound(),
-                         writeReceiptTooLarge(), noteBusy(), uploadUnknown(), WORK_PAUSED_MESSAGE).
+                         NOTE_BEING_EDITED, UPLOAD_UNKNOWN, UPLOAD_CANCELED; errorCodeOf(),
+                         refusal(), noteNotFound(), writeReceiptTooLarge(), noteBusy(),
+                         noteBeingEdited(), uploadUnknown(), uploadCanceled(),
+                         WORK_PAUSED_MESSAGE).
   mcp/noteView.ts          Pure shaping of notes for an agent, never the link's anchor text:
                          noteSummaryShape() (the get_note Summary; a list entry is the
                          same shape without the fields `fixed` holds) and
@@ -294,9 +296,9 @@ src/
   mcp/pendingAnswers.ts   PendingAnswers: ids for the requests sent to the page, one answer
                          each, a timeout that ends as `not-responding`. No vscode.
   mcp/descriptionTools.ts The four description tools (new_, replace_, append_,
-                         edit_note_description) and DESCRIPTION_TOOLS: built and tested, not
-                         in MCP_TOOLS until the locks exist (Stage 10). Each is one call to
-                         NotesService. See "Description tools" in §13.
+                         edit_note_description) and DESCRIPTION_TOOLS, registered in
+                         MCP_TOOLS with the locks. Each is one call to NotesService. See
+                         "Description tools" in §13.
   mcp/tools.ts            MCP_TOOLS (the one list a server registers) and findTool().
   mcp/httpGuard.ts        checkRequest(): loopback peer, no Origin header, Host naming this
                          server, then the bearer token in constant time. Pure.
@@ -513,7 +515,8 @@ media/
                           the archive toggle.
     list.js               Filtering, empty state, groups, FLIP animation.
     card.js               Note cards and their footer actions (archived cards:
-                          no status cycle, no Edit). Status click: Pending → In
+                          no status cycle, no Edit; a note under an agent's upload:
+                          the badge, no status cycle, only View enabled). Status click: Pending → In
                           Progress → Completed; Ctrl+Click skips; Ctrl+Shift+Click is
                           the only way into and out of Canceled (back to Pending).
     linkBadge.js          Code-link badge and its fit-to-width observer (§9).
@@ -542,6 +545,9 @@ media/
     dataFileLockPanel.js  The data file lock notice: the whole page while the data file
                           is from a newer MindStream (see "Data file lock").
     messages.js           Host messages: state updates and open requests.
+    agentJobs.js          The activity bar at the bottom: one row per open agent upload
+                          (client, the note's title, Cancel), a summary line for two or
+                          more; agentJobFor() and isAgentLocked() (§13 "Locks").
     focusCategory.js      An agent's request to show a category (§13): the page checks that
                           nothing is open, changes the filter, and always answers. list.js
                           `revealNote()` lifts the type and priority filters that hide the
@@ -1309,10 +1315,12 @@ Two kinds of writes:
   stale copy can never overwrite; an `expectedRev` that is not a whole number
   of 1 or more is `INVALID_INPUT` too. `CONFLICT` carries only the note's `id`
   and its current `rev` ("The note changed since your rev 3 (now 4)."): the
-  caller reads the note again and redoes its change. `appendDescription` adds a
-  paragraph and needs no base; it trims nothing, neither the added text nor the
-  stored end (file `08` X3), and only a blank line separates them. `updatedAt` is still stored and set as before,
-  but it is never a write token.
+  caller reads the note again and redoes its change. The description is written
+  only by the four description tools (§13); `append_note_description` adds exactly
+  the text sent and needs no base (file `08` X3). The small writes (`update_note`,
+  `set_note_status`, `set_note_archived`, `set_task_completed`) take no
+  `expectedRev`: one sent is `INVALID_INPUT` as an unknown argument (file `07` W9).
+  `updatedAt` is still stored and set as before, but it is never a write token.
 - `setTaskCompleted` refuses (`CONFLICT`, with `id` and `rev`) when the task at
   `index` no longer has the expected title (compared exactly). Its reason is the
   fixed "the task list changed" (an agent reads "The task list changed."); the
@@ -2229,7 +2237,9 @@ updated at the wrong position. Work Pause blocks it like every other mutation.
 A long description is edited in a normal VS Code editor tab instead of the
 narrow textarea. The note form stays the only owner of the text: the tab is a
 second way to edit it, and nothing reaches the data file until the form's own
-Save.
+Save. Every text the tab sends lands in the form's textarea, so an edit in the
+tab marks the form changed, and the form's report of unsaved changes then holds
+an agent's writes to the note back (`NOTE_BEING_EDITED`, §13 "Locks").
 
 ### Where the state lives
 
@@ -2641,9 +2651,11 @@ already says it.
   The write tools are `met` in the final check.
 - **Tasks**: `add_note` and `update_note` no longer take `tasks`;
   `set_note_tasks {id, expectedRev, tasks}` replaces the whole list (`NotesService.setTasks`).
-  `update_note` keeps `description` (with `expectedRev`) and `appendDescription` until
-  the description tools replace them. The `add_note` description says that tasks are
-  written afterwards with `set_note_tasks` on the receipt's `id` and `rev`, and that
+  `add_note` takes no description and `update_note` takes only `title`, `typeId`,
+  `categoryId` and `priority` (file `07` W1, W7); the description tools write the
+  description. The `add_note` description says that the description is written
+  afterwards with `new_note_description` (no rev) and the tasks with `set_note_tasks`
+  on the latest receipt's `id` and `rev`, and that
   after an unknown result the agent looks for the note (`list_notes` by title and
   category, then `get_note`) and never repeats the call blindly (file `07` W6).
 - The Work Pause note is the user's own note for a long absence (section 10).
@@ -2802,12 +2814,10 @@ fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
     `review_stale_links` prompt follows the pages with the token and says "Read all the
     pages first, then ask the user and work note by note."
 - **Description tools** (file `08` T1 to T6, U-2 to U-10, X1 to X4, file `09` Q1, Q2, Q5,
-  file `11` § 0.5, § 0.7, F6, file `13` K8, K10, K13; `descriptionTools.ts`). Built and
-  tested but **not registered**: `DESCRIPTION_TOOLS` is not part of `MCP_TOOLS`, so no
-  agent can call them until Stage 10 registers them with the locks of file `13`, removes
-  the old `description` and `appendDescription` inputs of `update_note`, and publishes
-  `limits.uploadPartChars` and `limits.uploadPartsMax`. Each tool is one synchronous call
-  to `NotesService` with nothing awaited before it (Q1).
+  file `11` § 0.5, § 0.7, F6, file `13` K8, K10, K13; `descriptionTools.ts`). Registered
+  in `MCP_TOOLS` after `update_note`, with the locks below; `project_summary`
+  publishes `limits.uploadPartChars` (50,000) and `limits.uploadPartsMax` (20). Each tool
+  is one synchronous call to `NotesService` with nothing awaited before it (Q1).
   - `new_note_description`, `replace_note_description` (with `expectedRev`) and
     `append_note_description` take parts: part 1 alone `{id, part: 1, parts, text,
 totalLength?}` opens an upload in the window's `UploadStore` (one per note) and
@@ -2842,9 +2852,39 @@ totalLength?}` opens an upload in the window's `UploadStore` (one per note) and
     (found on the spot, or freed by the sweep) and at a window reload; a later part then
     gets `UPLOAD_UNKNOWN`. `NOTE_BUSY` and `UPLOAD_UNKNOWN` carry the note's `id` only,
     with the texts of file `13` K10.
-  - Until Stage 10 only the description tools check `NOTE_BUSY`: the old tools and the
-    sidebar can still change a note with an open upload; the upload then meets `CONFLICT`
-    or `DESCRIPTION_EXISTS` at its next part, or (`append_`) adds to the text stored then.
+  - A part, a restart or the save that carries the open `uploadId` passes both locks
+    below. After the user cancels an upload, its later parts (a restart included) get
+    `UPLOAD_CANCELED` for 10 minutes (`CANCEL_RECORD_MS`), then `UPLOAD_UNKNOWN`.
+- **Locks** (file `13` K1 to K13, file `04` I5; `NotesService.checkLocks()`,
+  `UploadStore`). For a write to an existing note the order is: the gate
+  (`STORAGE_BLOCKED`, `WORK_PAUSED`), the id, the input, `NOTE_BUSY`,
+  `NOTE_BEING_EDITED`, `expectedRev`, `NOTE_ARCHIVED`, then the write's own checks.
+  - `NOTE_BUSY`: while a note has an open upload, every other write of it is refused,
+    an agent's (`update_note`, `set_note_status`, `set_note_archived`,
+    `set_task_completed`, `set_note_tasks`, the description tools) or the user's (Save,
+    status, archive, tick, delete, the latter checked again after its dialog). Deleting a
+    category with such a note, Import (before its dialog and again after it, before the
+    backup) and Pause (`saveWorkPauseNote({ pause: true })`, before any save) are refused
+    while any upload is open. The agent reads only the K10 reason and fix; the sidebar
+    shows `Not saved: an AI agent is writing the description of "<title>". ...`.
+  - `NOTE_BEING_EDITED`: while the sidebar's form of the note has unsaved changes, an
+    agent's write to it is refused (a single call, or the part 1 that opens an upload;
+    never a user write). The page reports `noteEditorState {noteId, dirty}` for an
+    existing note (`noteEditor.js` `reportEditorState()`, after each input, the
+    description tab's text included); the host forgets it when the form closes, when the
+    page is resolved again or reloads (its first `refresh`), when the view is disposed,
+    and when work is paused; hiding the sidebar keeps it. Each refusal fires
+    `onDidRefuseAgentWrite`, and the open form shows the waiting notice
+    (`#f-agent-wait`) with the client's name and a 2-minute countdown, restarted by a
+    new refusal.
+  - The client's name is the label of the client id in the URL (`agentName()`); a plain
+    `/mcp` is "An AI agent". `WriteOptions.agent` carries it (`agentWrite()`).
+  - The bar (`agentJobs.js`, `#agent-jobs`): `NotesService.agentJobs()` goes with every
+    state; `UploadStore.onDidChange` (open, save or drop, cancel, expiry, sweep) refreshes
+    it with no call. Cancel posts `cancelAgentJob {noteId, uploadId}`
+    (`NotesService.cancelUpload()`). A note under upload shows a badge on its card, only
+    View enabled, no Edit in the viewer, and in an open form the lock notice
+    (`#f-agent-lock`) with Save disabled; the host refuses those writes anyway.
 - Three prompts (`prompts.ts`) and the rules snippet (`agentRules.ts`).
 
 ### Showing a category to an agent's user

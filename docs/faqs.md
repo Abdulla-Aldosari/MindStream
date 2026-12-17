@@ -467,6 +467,22 @@ Someone else changed the note after you opened it: another window, a
 refused, and the form keeps what you typed. Copy what you need, cancel, open the
 note again, and apply your changes to the new version.
 
+An AI agent does not change a note while its form has unsaved changes: its
+write is refused, and the form shows that the agent is waiting, with a
+two-minute countdown. Save or cancel your edit, and the agent can send its
+write again.
+
+### An AI agent is writing a note's description. Can I stop it?
+
+Yes. While an agent writes a description in parts, a bar at the bottom of the
+sidebar shows `AI agent: <agent> is writing "<note title>"` with a **Cancel**
+button (with two or more jobs, a summary line opens the list). Until the job
+ends, the note's card shows a badge, only View works, and an open form of the
+note cannot be saved. While any job runs, Import and pausing work are refused,
+and so is deleting the category of a note being written.
+**Cancel** ends the job at once and keeps the description as it was; the agent
+is told that you canceled it and not to start again unless you ask.
+
 ### Can a crash corrupt my notes?
 
 No. MindStream writes to a temporary file first and then swaps it in, so the
