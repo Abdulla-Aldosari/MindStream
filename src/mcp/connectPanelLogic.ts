@@ -7,7 +7,9 @@
 
 import { CLIENTS, ClientId, clientUrl } from "./clientList";
 import { ClientGuide, GuideInput, buildGuide, copyTextFor, headerText } from "./clientGuides";
+import { budgetValueProblem } from "./mcpControllerLogic";
 import { PortRole } from "./portHolder";
+import { BudgetSetting, MAX_REPLY_BYTES, MIN_REPLY_BYTES, PROFILE_REPLY_BYTES, REPLY_BUDGET_SETTING, profileOfClient } from "./replyBudget";
 
 /**
  * The decisions of the connect panel as pure functions (no `vscode` import), so
@@ -16,10 +18,10 @@ import { PortRole } from "./portHolder";
  * answers from the values it reads at that moment.
  */
 
-/** What the host sends to the page. */
+/** What the host sends to the page. `notices` are the values of `mindstream.mcp.replyBudget` that are ignored, one line each. */
 export type HostMessage =
-  | { type: "list"; clients: { id: ClientId; label: string; description: string }[] }
-  | { type: "client"; guide: ClientGuide }
+  | { type: "list"; clients: { id: ClientId; label: string; description: string }[]; notices: string[] }
+  | { type: "client"; guide: ClientGuide; budget: BudgetView; notices: string[] }
   | { type: "status"; status: StatusStrip; ready: boolean }
   | { type: "copied"; id: string }
   | { type: "revealed"; header: string; ms: number };
@@ -33,7 +35,9 @@ export type PageMessage =
   | { type: "reveal"; client: ClientId }
   | { type: "copyRules" }
   | { type: "regenerate" }
-  | { type: "openSettings" };
+  | { type: "openSettings" }
+  | { type: "setBudget"; client: ClientId; value: number }
+  | { type: "resetBudget"; client: ClientId };
 
 /** The five states of the strip at the top of the list. */
 export type StatusStrip =
@@ -76,6 +80,14 @@ export function parsePageMessage(value: unknown): PageMessage | undefined {
       const client = parseClientId(m.client);
       return client && typeof m.id === "string" ? { type: "copy", client, id: m.id } : undefined;
     }
+    case "setBudget": {
+      const client = parseClientId(m.client);
+      return client && budgetValueProblem(m.value) === undefined ? { type: "setBudget", client, value: m.value as number } : undefined;
+    }
+    case "resetBudget": {
+      const client = parseClientId(m.client);
+      return client ? { type: "resetBudget", client } : undefined;
+    }
     default:
       return undefined;
   }
@@ -107,27 +119,77 @@ export function statusStrip(role: PortRole | undefined, token: string, url: stri
   return { state: "running", message: `Running on ${url}` };
 }
 
+/** What the panel knows of `mindstream.mcp.replyBudget`: the checked setting, and the keys the panel's scope holds (what a reset can remove). */
+export interface PanelBudget {
+  setting: BudgetSetting;
+  userKeys: string[];
+}
+
+/** No user value: every client on its own budget. */
+export const NO_PANEL_BUDGET: PanelBudget = { setting: { overrides: {}, problems: [] }, userKeys: [] };
+
 /** What the host gives the panel at a redraw: the values of `Current` and what the strip needs. */
 export interface PanelInput extends Current {
   role: PortRole | undefined;
   port: number;
   enabled: boolean;
   blockedConfirmed: boolean;
+  budget: PanelBudget;
 }
 
-/** What an open panel shows, reduced to what decides a message: the strip, whether copying works, and the address the pages are built with. */
+/** What an open panel shows, reduced to what decides a message: the strip, whether copying works, the address the pages are built with, and the budgets. */
 export interface PanelState {
   strip: StatusStrip;
   ready: boolean;
   url: string;
+  /** The budgets as drawn, in one comparable text. */
+  budget: string;
 }
 
 export function panelState(input: PanelInput): PanelState {
+  const { setting, userKeys } = input.budget;
   return {
     strip: statusStrip(input.role, input.token, input.url, input.port, input.enabled, input.blockedConfirmed),
     ready: input.token !== "",
     url: input.url,
+    budget: JSON.stringify([setting.overrides, setting.problems.map((p) => p.message), userKeys]),
   };
+}
+
+/** The reply-budget part of a client's page. */
+export interface BudgetView {
+  /** The budget in force for the client. */
+  bytes: number;
+  /** The client's own budget, measured. */
+  own: number;
+  min: number;
+  max: number;
+  /** True when the panel's scope holds a value for this client, so Reset has something to remove. */
+  set: boolean;
+  text: string;
+}
+
+/** The reply-budget part of a client's page, from the checked setting. */
+export function budgetView(client: ClientId, budget: PanelBudget): BudgetView {
+  const profile = profileOfClient(client);
+  const own = PROFILE_REPLY_BYTES[profile];
+  const user = budget.setting.overrides[profile];
+  const bytes = user ?? own;
+  let text = `One reply of a MindStream tool may take up to ${bytes} bytes for this client`;
+  if (user === undefined) {
+    text = `${text}: its own budget.`;
+  } else {
+    text = `${text}: your value in ${REPLY_BUDGET_SETTING} (its own budget is ${own}).`;
+    if (user > own) {
+      text = `${text} This is above what the client was measured to take whole: its replies may be cut or saved to a file.`;
+    }
+  }
+  return { bytes, own, min: MIN_REPLY_BYTES, max: MAX_REPLY_BYTES, set: budget.userKeys.includes(client), text };
+}
+
+/** The lines of the ignored values, for the top of every page. */
+function noticesOf(budget: PanelBudget): string[] {
+  return budget.setting.problems.map((problem) => problem.message);
 }
 
 /**
@@ -142,12 +204,12 @@ export function panelChanges(last: PanelState | undefined, next: PanelState): { 
     return { status: true, content: true };
   }
   const status = last.ready !== next.ready || last.strip.state !== next.strip.state || last.strip.message !== next.strip.message;
-  return { status, content: last.url !== next.url };
+  return { status, content: last.url !== next.url || last.budget !== next.budget };
 }
 
-/** The list the page draws: the id, the label, and the short description of each client. */
-export function listMessage(): HostMessage {
-  return { type: "list", clients: CLIENTS.map((c) => ({ id: c.id, label: c.label, description: c.description })) };
+/** The list the page draws: the id, the label, and the short description of each client, with the ignored budget values. */
+export function listMessage(budget: PanelBudget = NO_PANEL_BUDGET): HostMessage {
+  return { type: "list", clients: CLIENTS.map((c) => ({ id: c.id, label: c.label, description: c.description })), notices: noticesOf(budget) };
 }
 
 /** What the host knows at this moment. A copy reads it every time, so a regenerated token is never copied stale. */
@@ -164,8 +226,8 @@ function forClient(client: ClientId, current: Current): Current {
 }
 
 /** The page of a client for the values now. With no token the page is built with a placeholder, and its copy buttons stay disabled. */
-export function clientMessage(client: ClientId, current: Current): HostMessage {
-  return { type: "client", guide: buildGuide(client, forDrawing(forClient(client, current))) };
+export function clientMessage(client: ClientId, current: Current, budget: PanelBudget = NO_PANEL_BUDGET): HostMessage {
+  return { type: "client", guide: buildGuide(client, forDrawing(forClient(client, current))), budget: budgetView(client, budget), notices: noticesOf(budget) };
 }
 
 /** A token that is never real, so a page built before the token exists still draws a mask. */

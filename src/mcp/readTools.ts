@@ -11,7 +11,8 @@ import { PRIORITIES } from "../priority";
 import { listPageMax } from "./listSnapshots";
 import { MAX_UPLOAD_PARTS, UPLOAD_PART_CHARS } from "../uploadStore";
 import { MAX_EXCERPT_CONTEXT } from "./notesQuery";
-import { DATA_RULE, LIST_RULE, TASKS_RULE, WORKSPACE_RULE, WORK_PAUSE_NOTE_RULE, defineTool } from "./toolKit";
+import { MCP_ERROR_CODES } from "./mcpTypes";
+import { DATA_RULE, LIST_RULE, TABLE_PAGE_RULE, TASKS_RULE, WORKSPACE_RULE, WORK_PAUSE_NOTE_RULE, defineTool } from "./toolKit";
 
 const stringList = (description: string) => ({ type: "array", items: { type: "string" }, description });
 
@@ -19,10 +20,11 @@ const projectSummary = defineTool({
   name: "project_summary",
   title: "Project summary",
   description: [
-    "Counts of notes per status, priority and code-link state, how many are archived, whether priority is turned off, whether work is paused, whether saving is off, the list of refusal codes, the version of the current agent rules (agentRulesVersion), and the limits in force for your client (limits).",
+    "Counts of notes per status, priority and code-link state, how many are archived, whether priority is turned off, whether work is paused, whether saving is off, the version of the current agent rules (agentRulesVersion), and the limits in force for your client (limits).",
     "Every value in limits is a ceiling, never a promised count: limits.replyBytes is the most one tool reply may take for your client, limits.listPageMax is the highest limit list_notes takes from your client, limits.descriptionChars is the longest description a note may have, limits.uploadPartChars is the most text one part of a description tool may carry, and limits.uploadPartsMax the most parts of one upload.",
     "...Chars limits count UTF-16 code units (an emoji counts 2); replyBytes counts UTF-8 bytes.",
     "Call it before working with the notes to see their state. Use list_notes for the notes themselves.",
+    `Every refusal code a MindStream tool can return: ${MCP_ERROR_CODES.join(", ")}.`,
     WORKSPACE_RULE,
   ].join(" "),
   properties: {},
@@ -107,7 +109,7 @@ const getNoteDescription = defineTool({
     "Returns one page of a note's description, cut to fit your reply budget: id, rev, page, pages, nextPage (null on the last page) and text.",
     "Start with page 1 and expectedRev, the note's rev from get_note or list_notes.",
     "To read in order, ask the returned nextPage, check that id, rev and page are the expected ones, append text once, and stop at nextPage: null. No character arithmetic is needed.",
-    "A description page can begin inside a table; the header row is on the page where the table starts, and rows are never cut.",
+    TABLE_PAGE_RULE,
     "CONFLICT means the note changed: discard what you read and start again from page 1 with the rev it gives. PAGES_NOT_READY means the pages are not prepared for this request: read the description again from page 1.",
     "It works while work is paused.",
     DATA_RULE,

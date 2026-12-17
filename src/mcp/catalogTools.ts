@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { WORKSPACE_RULE, WRITE_RULE, defineTool } from "./toolKit";
+import { WORKSPACE_RULE, defineTool } from "./toolKit";
 import { receiptCheck } from "./writeReceipt";
 
 export const addCategory = defineTool({
@@ -14,7 +14,6 @@ export const addCategory = defineTool({
   description: [
     "Creates a category, for example a verification category for 'verify by hand' notes. Names are unique ignoring case: if the name exists you get DUPLICATE with the existing category, which you can use.",
     "Check list_types_and_categories first.",
-    WRITE_RULE,
     WORKSPACE_RULE,
   ].join(" "),
   properties: { label: { type: "string", description: "The category's name, at most 80 characters." } },
@@ -33,7 +32,6 @@ export const addType = defineTool({
   description: [
     "Creates a note type. Names are unique ignoring case: if the name exists you get DUPLICATE with the existing type, which you can use.",
     "icon is an optional codicon name such as bug. Check list_types_and_categories first.",
-    WRITE_RULE,
     WORKSPACE_RULE,
   ].join(" "),
   properties: {

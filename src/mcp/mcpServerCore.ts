@@ -8,7 +8,7 @@
 import { McpServer, createMcpHandler, fromJsonSchema, type CallToolResult, type JsonSchemaType, type McpHttpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler, type NodeMcpRequestHandler } from "@modelcontextprotocol/node";
 import { ToolDispatcher, ToolResult } from "./mcpTypes";
-import { ReplyContext, checkReply, contextOfPath, renderResult } from "./replyBudget";
+import { BudgetOverrides, ReplyContext, checkReply, contextOfPath, renderResult } from "./replyBudget";
 import { MCP_TOOLS } from "./tools";
 import { PROMPTS, PromptDefinition } from "./prompts";
 import { SERVER_INSTRUCTIONS } from "./agentRules";
@@ -21,6 +21,8 @@ import { SERVER_INSTRUCTIONS } from "./agentRules";
 
 export interface McpServerInfo {
   version: string;
+  /** The user's reply budgets that passed the check, read once per request (file `02` B5). None: every profile uses its own. */
+  budgets?: () => BudgetOverrides;
 }
 
 /**
@@ -78,8 +80,8 @@ function promptArgsOf(args: unknown): Record<string, string | undefined> {
  * The reply budget of the request the SDK serves, from the path of its URL.
  * The path gate of `McpHttpServer` let only known paths through, so a miss here is a bug.
  */
-export function contextOfRequest(request: Request | undefined): ReplyContext {
-  const context = request ? contextOfPath(new URL(request.url).pathname) : undefined;
+export function contextOfRequest(request: Request | undefined, overrides: BudgetOverrides = {}): ReplyContext {
+  const context = request ? contextOfPath(new URL(request.url).pathname, overrides) : undefined;
   if (!context) {
     throw new Error("An MCP request reached the server without a known path.");
   }
@@ -89,10 +91,12 @@ export function contextOfRequest(request: Request | undefined): ReplyContext {
 /**
  * The web-standard MCP handler: serves the 2026-07-28 protocol, and 2025-era
  * clients statelessly. The SDK calls the factory once per HTTP request with
- * that request, so each request gets its own budget and no state is shared.
+ * that request, so each request gets its own budget and no state is shared. The
+ * user's budgets are read there, once: a change of the setting applies from the
+ * next request.
  */
 export function createMindStreamMcpHandler(dispatch: ToolDispatcher, info: McpServerInfo, onerror?: (error: Error) => void): McpHttpHandler {
-  return createMcpHandler(({ requestInfo }) => createMindStreamServer(dispatch, info, contextOfRequest(requestInfo)), { onerror });
+  return createMcpHandler(({ requestInfo }) => createMindStreamServer(dispatch, info, contextOfRequest(requestInfo, info.budgets?.())), { onerror });
 }
 
 /** A Node `(req, res)` handler over the MCP handler, for `http.createServer`. */

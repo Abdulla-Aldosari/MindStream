@@ -25,11 +25,15 @@ import { MCP_ENABLED_SETTING } from "./mcp/mcpControllerLogic";
  * clears what the user selected.
  */
 
-/** What the controller gives the panel: the values now, and the two actions of the footer. */
+/** What the controller gives the panel: the values now, the two actions of the footer, and the two of a client's reply budget. */
 export interface ConnectPanelHost {
   current(): PanelInput;
   copyRules(): Promise<void>;
   regenerateToken(): Promise<void>;
+  /** Saves one client's budget (after a confirmation when it is above the client's own); the setting's change redraws the page. */
+  setBudget(client: ClientId, value: number): Promise<void>;
+  /** Removes one client's budget, leaving the other keys. */
+  resetBudget(client: ClientId): Promise<void>;
 }
 
 /** What the page shows now: the list, or the page of a client. */
@@ -97,7 +101,7 @@ export class McpConnectPanel implements vscode.Disposable {
       this.post({ type: "status", status: next.strip, ready: next.ready });
     }
     if (navigate || changes.content) {
-      this.post(this.view.kind === "client" ? clientMessage(this.view.client, now) : listMessage());
+      this.post(this.view.kind === "client" ? clientMessage(this.view.client, now, now.budget) : listMessage(now.budget));
     }
   }
 
@@ -146,6 +150,12 @@ export class McpConnectPanel implements vscode.Disposable {
         return;
       case "openSettings":
         await vscode.commands.executeCommand("workbench.action.openSettings", MCP_ENABLED_SETTING);
+        return;
+      case "setBudget":
+        await this.host.setBudget(parsed.client, parsed.value);
+        return;
+      case "resetBudget":
+        await this.host.resetBudget(parsed.client);
         return;
     }
   }

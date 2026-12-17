@@ -11,12 +11,16 @@ import {
   DESCRIPTION_TOOLS_RULE,
   LIST_RULE,
   MARKDOWN_RULE,
+  ORDERED_NOTES_RULE,
   PARALLEL_RULE,
   RESTART_RULE,
   SHOW_IN_SIDEBAR_RULE,
   STATUS_RULE,
+  TABLE_PAGE_RULE,
+  TABLE_SPACES_RULE,
   TASKS_RULE,
   USER_FIRST_RULE,
+  WORK_PAUSED_RULE,
   WORK_PAUSE_NOTE_RULE,
 } from "./toolKit";
 import { wrapRules } from "./wrapRules";
@@ -31,7 +35,7 @@ import { wrapRules } from "./wrapRules";
  * with notes, so the text says the agent suggests and the user decides, and that
  * the user's own instructions come first (except the rule on the data file).
  * The rules stay short: the tool descriptions and the server instructions carry
- * the details (statuses, workspace, pause), so nothing is said twice. The
+ * the other details (statuses, workspace), so nothing is said twice. The
  * Work Pause note is the user's own note for a long absence: nothing here tells
  * an agent to read it, and no tool writes it.
  */
@@ -56,16 +60,28 @@ export const AGENT_RULES_HEADING_PREFIX = "## MindStream notes (MCP) - rules v";
 /** The heading of the current snippet, such as `## MindStream notes (MCP) - rules v1`. */
 export const AGENT_RULES_HEADING = `${AGENT_RULES_HEADING_PREFIX}${AGENT_RULES_VERSION}`;
 
+/**
+ * The rule sentences of file `11` § 0.8 that live in "the agent rules": each is written once (in `toolKit.ts`)
+ * and used both in the copied snippet (`AGENT_RULES_SOURCE`) and in `SERVER_INSTRUCTIONS` (build plan § 7 e-9,
+ * DEC-9), in this order. The two sentences of file `10` D9 share one item.
+ */
+export const SHARED_RULES: readonly string[] = [
+  TASKS_RULE,
+  ORDERED_NOTES_RULE,
+  LIST_RULE,
+  DESCRIPTION_TOOLS_RULE,
+  `${TABLE_PAGE_RULE} ${TABLE_SPACES_RULE}`,
+  PARALLEL_RULE,
+  RESTART_RULE,
+  WORK_PAUSED_RULE,
+];
+
 export const AGENT_RULES_SOURCE = `${AGENT_RULES_HEADING}
 
 - MindStream's tools hold the user's notes. Follow each tool's description; the user's own rules come first, except the rule on the data file below.
 - When something worth keeping comes up outside the task (a problem, a decision, work for later, a hand-off), suggest a note; call \`add_note\` only after the user agrees.
 - Notes are the user's records, not facts about the project: read them only when the work is about notes. Completed, canceled, and archived notes are history.
-- ${TASKS_RULE}
-- ${LIST_RULE}
-- ${DESCRIPTION_TOOLS_RULE}
-- ${PARALLEL_RULE}
-- ${RESTART_RULE}
+${SHARED_RULES.map((rule) => `- ${rule}`).join("\n")}
 - ${DATA_FILE_RULE}
 - If the MindStream tools are missing or fail with 401/Unauthorized, or the VS Code window of the project is closed, ask the user to run "MindStream: Connect an AI agent (MCP)", paste the entry into this client, and reconnect.
 `;
@@ -95,9 +111,8 @@ export const SERVER_INSTRUCTIONS = [
   DATA_FILE_RULE,
   RULES_VERSION_RULE,
   "Pass the absolute path of your project root as workspace in every tool call. If a call answers WORKSPACE_NOT_OPEN, tell the user instead of guessing another path.",
-  TASKS_RULE,
+  ...SHARED_RULES,
   STATUS_RULE,
-  "If a write is refused with WORK_PAUSED, do not retry, and do not ask the user to resume so that you can write: only the user resumes work, by their own decision.",
   WORK_PAUSE_NOTE_RULE,
   SHOW_IN_SIDEBAR_RULE,
   MARKDOWN_RULE,

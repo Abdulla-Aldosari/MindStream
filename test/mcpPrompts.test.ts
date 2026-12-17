@@ -15,11 +15,28 @@ import {
   AGENT_RULES_VERSION,
   RULES_VERSION_RULE,
   SERVER_INSTRUCTIONS,
+  SHARED_RULES,
 } from "../src/mcp/agentRules";
 import { PROMPTS, findPrompt } from "../src/mcp/prompts";
 import { unwrapRules } from "../src/mcp/wrapRules";
 import { MCP_TOOLS } from "../src/mcp/tools";
-import { DATA_FILE_RULE, RESTART_RULE, SHOW_IN_SIDEBAR_RULE, STATUS_RULE, TASKS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "../src/mcp/toolKit";
+import {
+  DATA_FILE_RULE,
+  DESCRIPTION_TOOLS_RULE,
+  LIST_RULE,
+  ORDERED_NOTES_RULE,
+  PARALLEL_RULE,
+  RESTART_RULE,
+  SHOW_IN_SIDEBAR_RULE,
+  STATUS_RULE,
+  TABLE_PAGE_RULE,
+  TABLE_SPACES_RULE,
+  TASKS_RULE,
+  USER_FIRST_RULE,
+  WORK_PAUSED_RULE,
+  WORK_PAUSE_NOTE_RULE,
+} from "../src/mcp/toolKit";
+import { WORK_PAUSED_FIX } from "../src/mcp/toolErrors";
 
 /** The rules as one text with no line breaks inside a paragraph: a phrase is checked whole, wherever the copied text breaks its lines. */
 const RULES_TEXT = AGENT_RULES_SOURCE;
@@ -132,8 +149,7 @@ describe("MCP prompts", () => {
   it("tells the agent not to retry WORK_PAUSED in every prompt that writes", () => {
     for (const name of ["continue_work", "record_verification", "review_stale_links"]) {
       const text = findPrompt(name)!.build(SAMPLE_ARGS);
-      assert.ok(text.includes("WORK_PAUSED"), name);
-      assert.ok(text.includes("do not ask the user to resume"), name);
+      assert.ok(text.includes(WORK_PAUSED_RULE), name);
     }
   });
 
@@ -168,13 +184,59 @@ describe("the server instructions", () => {
     assert.ok(SERVER_INSTRUCTIONS.includes(STATUS_RULE));
     assert.ok(SERVER_INSTRUCTIONS.includes(SHOW_IN_SIDEBAR_RULE));
     assert.ok(SERVER_INSTRUCTIONS.includes(DATA_FILE_RULE));
-    assert.ok(SERVER_INSTRUCTIONS.includes("do not ask the user to resume"));
+    assert.ok(SERVER_INSTRUCTIONS.includes(WORK_PAUSED_RULE));
     assert.ok(SERVER_INSTRUCTIONS.includes("only when the user asks about it"));
   });
 
   it("never tells the agent to read the Work Pause note on its own or ties it to sessions", () => {
-    assert.ok(!SESSION_WORDS.test(SERVER_INSTRUCTIONS), SERVER_INSTRUCTIONS.match(SESSION_WORDS)?.[0]);
-    assert.ok(!/session/i.test(withoutSessionDenial(SERVER_INSTRUCTIONS)));
+    // The restart rule of file `03` R2 names a workspace handoff: it is about `rev`, not about sessions.
+    const rest = SERVER_INSTRUCTIONS.split(RESTART_RULE).join("");
+    assert.ok(!SESSION_WORDS.test(rest), rest.match(SESSION_WORDS)?.[0]);
+    assert.ok(!/session/i.test(withoutSessionDenial(rest)));
+  });
+});
+
+describe("the rule sentences of file 11 § 0.8 (build plan § 7 e-9)", () => {
+  /** Every sentence § 0.8 places in "the agent rules", as written once in toolKit.ts. */
+  const AGENT_RULE_SENTENCES = [
+    TASKS_RULE,
+    ORDERED_NOTES_RULE,
+    LIST_RULE,
+    DESCRIPTION_TOOLS_RULE,
+    TABLE_PAGE_RULE,
+    TABLE_SPACES_RULE,
+    PARALLEL_RULE,
+    RESTART_RULE,
+    WORK_PAUSED_RULE,
+  ];
+
+  it("puts each agent-rules sentence, in one wording, both in the copied rules and in the server instructions", () => {
+    for (const sentence of AGENT_RULE_SENTENCES) {
+      assert.ok(AGENT_RULES_SOURCE.includes(sentence), sentence);
+      assert.ok(SERVER_INSTRUCTIONS.includes(sentence), sentence);
+      assert.strictEqual(SERVER_INSTRUCTIONS.split(sentence).length, 2, `once in the server instructions: ${sentence}`);
+      assert.strictEqual(AGENT_RULES_SOURCE.split(sentence).length, 2, `once in the copied rules: ${sentence}`);
+    }
+    for (const rule of SHARED_RULES) {
+      assert.ok(AGENT_RULES_SOURCE.includes(`- ${rule}\n`), rule);
+    }
+  });
+
+  it("words the Work Pause rule once, ending with the WORK_PAUSED fix itself (DEC-38)", () => {
+    assert.ok(WORK_PAUSED_RULE.endsWith(WORK_PAUSED_FIX));
+    assert.ok(WORK_PAUSED_RULE.includes("WORK_PAUSED"));
+    for (const tool of MCP_TOOLS) {
+      assert.ok(!/refused with WORK_PAUSED|to resume/.test(tool.description), `${tool.name}: the rule lives in the agent rules and the fix only`);
+    }
+    for (const prompt of PROMPTS) {
+      const text = prompt.build(SAMPLE_ARGS);
+      assert.ok(!text.includes("WORK_PAUSED") || text.includes(WORK_PAUSED_RULE), prompt.name);
+    }
+  });
+
+  it("gives ordered notes the limits of set_note_tasks and no order field", () => {
+    assert.ok(ORDERED_NOTES_RULE.includes("at most 40 tasks of 250 characters"));
+    assert.ok(!/\border\b\s*(field|:)/.test(ORDERED_NOTES_RULE));
   });
 });
 
@@ -193,10 +255,10 @@ describe("the agent rules snippet", () => {
     }
   });
 
-  it("stays short: ten rules under the heading (Stage 10 added the description tools, parallel calls and restart rules)", () => {
+  it("stays short: thirteen rules under the heading (Stage 11 added ordered notes, tables and the Work Pause rule of file 11 § 0.8)", () => {
     const items = RULES_TEXT.split("\n").filter((line) => line.startsWith("- "));
-    assert.strictEqual(items.length, 10);
-    assert.ok(RULES_TEXT.length < 2300, String(RULES_TEXT.length));
+    assert.strictEqual(items.length, 13);
+    assert.ok(RULES_TEXT.length < 2900, String(RULES_TEXT.length));
   });
 
   it("carries the user-first, suggest-first, notes-are-records, empty-task-list, data-file, and reconnect rules", () => {

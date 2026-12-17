@@ -13,7 +13,7 @@ import { CategoriesRegistry } from "../src/categoriesRegistry";
 import { WorkPauseStore } from "../src/workPauseStore";
 import { LinkTracker } from "../src/linkTracker";
 import { buildLinkAt } from "../src/linkResolver";
-import { ERROR_CODES, errorCodeOf } from "../src/domainError";
+import { errorCodeOf } from "../src/domainError";
 import { GENERAL_CATEGORY_ID, MindStreamLink } from "../src/models";
 import { NotesQuery } from "../src/mcp/notesQuery";
 import { listPageMax } from "../src/mcp/listSnapshots";
@@ -367,7 +367,7 @@ describe("NotesQuery types, categories, work pause note, and summary", () => {
     assert.strictEqual(s.priorityEnabled, true);
     assert.strictEqual(s.workPaused, false);
     assert.strictEqual(s.storageProblem, null);
-    assert.deepStrictEqual(s.errorCodes, [...ERROR_CODES]);
+    assert.strictEqual("errorCodes" in s, false, "F4: the codes are in the tool description, not in the reply");
     assert.strictEqual(s.agentRulesVersion, AGENT_RULES_VERSION);
   });
 

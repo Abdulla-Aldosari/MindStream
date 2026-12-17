@@ -36,6 +36,7 @@ import { WORK_PAUSE_CONTEXT_KEY, guardWhenWorkPaused } from "./workPause";
 import { DATA_FILE_LOCK_CONTEXT_KEY, dataFileLockOf, guardWhenDataFileLocked } from "./dataFileLock";
 import { resolveWorkspaceFolder } from "./workspaceFolder";
 import { McpController } from "./mcp/mcpController";
+import { NO_PANEL_BUDGET } from "./mcp/connectPanelLogic";
 import { McpConnectPanel } from "./mcpConnectPanel";
 import { NotesQuery } from "./mcp/notesQuery";
 import { Sweep } from "./mcp/sweep";
@@ -278,9 +279,12 @@ export function activate(context: vscode.ExtensionContext): MindStreamExports {
   // Agents reach the notes through MCP, on by default with no user action; `mindstream.mcp.enabled` turns it off. A failure here never stops the window from working.
   // The panel reads the controller at every copy, so the controller is created after it and looked up through `mcp`.
   const mcpPanel = new McpConnectPanel(context.extensionUri, {
-    current: () => mcp?.currentValues() ?? { url: "", token: "", serverName: "mindstream", role: undefined, port: 0, enabled: true, blockedConfirmed: false },
+    current: () =>
+      mcp?.currentValues() ?? { url: "", token: "", serverName: "mindstream", role: undefined, port: 0, enabled: true, blockedConfirmed: false, budget: NO_PANEL_BUDGET },
     copyRules: async () => void (await mcp?.copyAgentRules()),
     regenerateToken: async () => void (await mcp?.regenerateToken()),
+    setBudget: async (client, value) => void (await mcp?.setBudget(client, value)),
+    resetBudget: async (client) => void (await mcp?.resetBudget(client)),
   });
   context.subscriptions.push(mcpPanel);
   const query = new NotesQuery({ storage, items, types, categories, workPause, links: linkTracker, files: linkFiles, priorityEnabled: notesPriorityEnabled });

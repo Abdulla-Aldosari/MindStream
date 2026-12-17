@@ -5,10 +5,12 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
+import * as fs from "node:fs";
 import * as http from "node:http";
+import * as path from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { answerDialog, expect, guideFrame, notification, runCommand, test } from "./helpers";
-import { connectionOf, freePort, openConnectPanel, readClipboard, waitForMcp } from "./mcpAgent";
+import { answerDialog, dialog, expect, guideFrame, notification, runCommand, test } from "./helpers";
+import { Agent, connectionOf, dataOf, freePort, openConnectPanel, readClipboard, waitForMcp } from "./mcpAgent";
 
 test("the connect panel opens a list of named rows, a client page, and copies from the current values", async ({ launch }) => {
   const port = await freePort();
@@ -237,4 +239,61 @@ test("the page of every client draws, and the tab opens with the page of a clien
     await panel.locator(".guide-text-btn", { hasText: "Back" }).click();
     await expect(panel.locator(".guide-client")).toHaveCount(10);
   }
+});
+
+/** The user's settings.json of a running window, as VS Code wrote it. */
+function userSettings(session: { userData: string }): Record<string, unknown> {
+  return JSON.parse(fs.readFileSync(path.join(session.userData, "User", "settings.json"), "utf8")) as Record<string, unknown>;
+}
+
+test("the reply budget: a user value applies, a wrong one falls back with a notice, a value above the client's own needs a confirmation, and a reset removes one key", async ({
+  launch,
+}) => {
+  const port = await freePort();
+  const session = await launch({
+    settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port, "mindstream.mcp.replyBudget": { zoo: 7000, cursor: "bad" } },
+  });
+  await waitForMcp(port);
+  const zoo = await Agent.connect(session, "zoo");
+  const cursor = await Agent.connect(session, "cursor");
+  const cline = await Agent.connect(session, "cline");
+  const budgetOf = async (agent: Agent) => dataOf<{ limits: { replyBytes: number } }>(await agent.call("project_summary")).limits.replyBytes;
+  expect(await budgetOf(zoo)).toBe(7000);
+  expect(await budgetOf(cursor)).toBe(28_000);
+
+  // The wrong value is named once, on the list and on every page; the value itself is never shown.
+  const panel = await openConnectPanel(session);
+  await expect(panel.locator(".guide-client")).toHaveCount(10);
+  await expect(panel.locator(".guide-notice")).toHaveCount(1);
+  await expect(panel.locator(".guide-notice")).toContainText('the value of "cursor" is ignored');
+
+  // A reset removes the client's key only, and the next request uses the client's own budget.
+  await panel.locator('.guide-client[data-client="zoo"]').click();
+  await expect(panel.locator(".guide-budget-text")).toContainText("up to 7000 bytes");
+  await panel.locator('[data-action="reset-budget"]').click();
+  await expect(panel.locator(".guide-budget-text")).toHaveText("One reply of a MindStream tool may take up to 64000 bytes for this client: its own budget.");
+  await expect(panel.locator('[data-action="reset-budget"]')).toBeDisabled();
+  expect(userSettings(session)["mindstream.mcp.replyBudget"]).toEqual({ cursor: "bad" });
+  expect(await budgetOf(zoo)).toBe(64_000);
+
+  // A typed value out of the range is not sent.
+  await panel.locator(".guide-text-btn", { hasText: "Back" }).click();
+  await panel.locator('.guide-client[data-client="cline"]').click();
+  await panel.locator(".guide-budget-input").fill("5000");
+  await panel.locator('[data-action="save-budget"]').click();
+  await expect(panel.locator(".guide-budget-error")).toHaveText("Enter a whole number from 6000 to 100000.");
+
+  // Above the client's own budget: Cancel saves nothing; Save writes the one key beside the others.
+  await panel.locator(".guide-budget-input").fill("20000");
+  await panel.locator('[data-action="save-budget"]').click();
+  await expect(dialog(session.page)).toContainText("above the 6000 bytes it was measured to take whole");
+  await answerDialog(session.page, "Cancel");
+  expect(userSettings(session)["mindstream.mcp.replyBudget"]).toEqual({ cursor: "bad" });
+  await panel.locator('[data-action="save-budget"]').click();
+  await answerDialog(session.page, "Save");
+  await expect(panel.locator(".guide-budget-text")).toContainText("up to 20000 bytes");
+  await expect(panel.locator(".guide-budget-text")).toContainText("its replies may be cut or saved to a file");
+  expect(userSettings(session)["mindstream.mcp.replyBudget"]).toEqual({ cursor: "bad", cline: 20_000 });
+  expect(await budgetOf(cline)).toBe(20_000);
+  await Promise.all([zoo, cursor, cline].map((agent) => agent.close()));
 });

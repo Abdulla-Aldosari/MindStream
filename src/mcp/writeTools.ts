@@ -10,7 +10,7 @@ import { PRIORITIES } from "../priority";
 import { CodeLocation, captureNote } from "../notesService";
 import { MAX_TASKS, invalid } from "../noteInput";
 import { MAX_TASK_TITLE } from "../tasks";
-import { TASKS_RULE, WORKSPACE_RULE, WRITE_RULE, defineTool } from "./toolKit";
+import { TASKS_RULE, WORKSPACE_RULE, defineTool } from "./toolKit";
 import { focusQuietly } from "./viewPort";
 import { agentWrite, changedList, noteReceipt, receiptCheck } from "./writeReceipt";
 
@@ -28,7 +28,6 @@ export const addNote = defineTool({
     "Do not use it to change an existing note: use update_note.",
     "revealInSidebar: true is an optional, separate request to show the note to the user in the sidebar. It returns nothing and never delays or changes this result: do not wait for it, check it, or retry it. It never opens the sidebar and never interrupts the user, and it does nothing when the sidebar is closed, work is paused, or the user has a form, dialog, or menu open.",
     TASKS_RULE,
-    WRITE_RULE,
     WORKSPACE_RULE,
   ].join(" "),
   properties: {
@@ -84,7 +83,6 @@ export const updateNote = defineTool({
     "Changes a note's title, type, category or priority, at once; a call with none of them changes nothing. Code links cannot be edited. Archived notes are read-only (NOTE_ARCHIVED).",
     "Use set_note_status to change the status, set_note_tasks to replace the task list, set_task_completed to tick one task, and the description tools (new_note_description, replace_note_description, append_note_description, edit_note_description) for the description.",
     TASKS_RULE,
-    WRITE_RULE,
     WORKSPACE_RULE,
   ].join(" "),
   properties: {
@@ -113,7 +111,6 @@ export const setNoteTasks = defineTool({
     `At most ${MAX_TASKS} tasks; each title is one line of 1 to ${MAX_TASK_TITLE} characters (line breaks become spaces and outer spaces are removed). A malformed task refuses the whole list with INVALID_INPUT; no task is dropped.`,
     "expectedRev is the note's rev from get_note or from the receipt of your last write to the note; if the note changed meanwhile you get CONFLICT with its current rev: read it again with get_note and redo your change on what you read.",
     "Use set_task_completed to tick one task. Archived notes are read-only (NOTE_ARCHIVED).",
-    WRITE_RULE,
     WORKSPACE_RULE,
   ].join(" "),
   properties: {

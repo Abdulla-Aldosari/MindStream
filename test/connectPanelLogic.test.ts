@@ -11,6 +11,7 @@ import { MASKED_TOKEN, copyIdsOf } from "../src/mcp/clientGuides";
 import {
   Current,
   HostMessage,
+  NO_PANEL_BUDGET,
   PanelInput,
   clientMessage,
   copyFor,
@@ -141,7 +142,15 @@ describe("connect panel: the status strip", () => {
 });
 
 describe("connect panel: a refresh sends only what changed", () => {
-  const input = (extra: Partial<PanelInput> = {}): PanelInput => ({ ...NOW, role: "router", port: 18741, enabled: true, blockedConfirmed: false, ...extra });
+  const input = (extra: Partial<PanelInput> = {}): PanelInput => ({
+    ...NOW,
+    role: "router",
+    port: 18741,
+    enabled: true,
+    blockedConfirmed: false,
+    budget: NO_PANEL_BUDGET,
+    ...extra,
+  });
 
   it("sends both the status and the page to a page that was sent nothing", () => {
     assert.deepStrictEqual(panelChanges(undefined, panelState(input())), { status: true, content: true });

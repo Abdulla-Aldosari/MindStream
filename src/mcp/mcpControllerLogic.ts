@@ -7,7 +7,8 @@
 
 import { randomBytes } from "crypto";
 import { PortRole } from "./portHolder";
-import { clientUrl } from "./clientList";
+import { ClientId, clientUrl } from "./clientList";
+import { BudgetSetting, MAX_REPLY_BYTES, MIN_REPLY_BYTES, newBudgetProblems, parseBudgetSetting, sameOverrides } from "./replyBudget";
 
 /**
  * The decisions of the MCP controller, as pure functions (no `vscode`), so they
@@ -261,6 +262,56 @@ export const REGENERATE_CONFIRMATION =
 /** The confirmation after the token was replaced. */
 export const REGENERATED_MESSAGE =
   "MindStream MCP token regenerated in all your VS Code windows. Copy each agent's entry again, including agents inside WSL or SSH; agents that still use the old token are refused.";
+
+/** What a new read of `mindstream.mcp.replyBudget` changes (file `02` B5, file `05` N8). */
+export interface BudgetStep {
+  setting: BudgetSetting;
+  /** One line per ignored value that is new or changed since the last read (all of them on the first read): logged once. */
+  notices: string[];
+  /** True when the budget of a profile changed: every page object is dropped (N8); list snapshots stay. */
+  dropPages: boolean;
+}
+
+/** The setting after a read: checked, the new problems told once, the page objects dropped when a budget changed. `previous` is `undefined` on activation. */
+export function nextBudgetStep(previous: BudgetSetting | undefined, raw: unknown): BudgetStep {
+  const setting = parseBudgetSetting(raw);
+  return {
+    setting,
+    notices: newBudgetProblems(previous?.problems ?? [], setting.problems).map((problem) => problem.message),
+    dropPages: previous !== undefined && !sameOverrides(previous.overrides, setting.overrides),
+  };
+}
+
+/** Why a budget typed in the panel is not saved, or `undefined` when it is a whole number in the range. */
+export function budgetValueProblem(value: unknown): string | undefined {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < MIN_REPLY_BYTES || value > MAX_REPLY_BYTES) {
+    return `Enter a whole number from ${MIN_REPLY_BYTES} to ${MAX_REPLY_BYTES}.`;
+  }
+  return undefined;
+}
+
+/** The button of the confirmation before a budget above the client's own is saved. */
+export const BUDGET_SAVE_BUTTON = "Save";
+
+/** The question before the panel saves a budget above the client's own (file `02` B5). */
+export function budgetConfirmation(label: string, value: number, own: number): string {
+  return `Set the reply budget of ${label} to ${value} bytes? That is above the ${own} bytes it was measured to take whole: its replies may be cut or saved to a file.`;
+}
+
+/**
+ * The object the panel writes back at the scope it edits: that scope's object with
+ * one key set (`value`) or removed (`undefined`), every other key left as it was.
+ * `undefined` when nothing is left, so no empty object stays in the settings.
+ */
+export function withBudget(current: unknown, client: ClientId, value: number | undefined): Record<string, unknown> | undefined {
+  const next: Record<string, unknown> = typeof current === "object" && current !== null && !Array.isArray(current) ? { ...(current as Record<string, unknown>) } : {};
+  if (value === undefined) {
+    delete next[client];
+  } else {
+    next[client] = value;
+  }
+  return Object.keys(next).length ? next : undefined;
+}
 
 /** What the Copilot registration offers: one server at Copilot's own address once the token exists, otherwise none. */
 export function copilotServers(token: string | undefined, port: number): { label: string; url: string; headers: Record<string, string> }[] {

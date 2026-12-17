@@ -212,7 +212,7 @@ describe("reply budget: the measure and the final check", () => {
 });
 
 describe("reply budget: coverage of the tools", () => {
-  /** The tools whose every reply fits the request's budget. Stages 6 to 8 add theirs; Stage 11 requires every tool. */
+  /** Every tool: each reply of each one fits the request's budget (Stages 6 to 10 made them so; Stage 11 requires all). */
   const MET: string[] = [
     "project_summary",
     "list_notes",
@@ -238,12 +238,13 @@ describe("reply budget: coverage of the tools", () => {
     "focus_category",
   ];
 
-  it("lists every tool as met or pending, and exactly the expected ones as met", () => {
-    for (const tool of MCP_TOOLS) {
-      assert.ok(tool.replyBudget === "met" || tool.replyBudget === "pending", tool.name);
-    }
+  it("holds every tool to its budget: no tool is pending, and a new tool is added here on purpose (Stage 11)", () => {
     assert.deepStrictEqual(
-      MCP_TOOLS.filter((t) => t.replyBudget === "met").map((t) => t.name),
+      MCP_TOOLS.filter((t) => t.replyBudget !== "met").map((t) => t.name),
+      []
+    );
+    assert.deepStrictEqual(
+      MCP_TOOLS.map((t) => t.name),
       MET
     );
   });

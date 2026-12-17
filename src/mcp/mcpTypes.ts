@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { MindStreamErrorCode, RefusalFields } from "../domainError";
+import { ERROR_CODES, MindStreamErrorCode, RefusalFields } from "../domainError";
 import { NotesService } from "../notesService";
 import { NotesQuery } from "./notesQuery";
 import { ViewPort } from "./viewPort";
@@ -45,6 +45,13 @@ export const PAGE_ERROR_CODES = ["PAGES_NOT_READY"] as const;
 
 /** The refusals of `NotesService`, plus those that only the MCP layer (the router, the inner server, the reply budget, the paged reads) can give. */
 export type McpErrorCode = MindStreamErrorCode | (typeof ROUTER_ERROR_CODES)[number] | (typeof REPLY_ERROR_CODES)[number] | (typeof PAGE_ERROR_CODES)[number];
+
+/**
+ * Every code a tool call can be refused with, from every list above (file `11` § 0.6, F4): the one list
+ * that the forwarded-answer check and the `project_summary` description read, so a code added to any
+ * list reaches both. A new list of codes is added here.
+ */
+export const MCP_ERROR_CODES: readonly McpErrorCode[] = [...ERROR_CODES, ...ROUTER_ERROR_CODES, ...REPLY_ERROR_CODES, ...PAGE_ERROR_CODES];
 
 /**
  * No confirmed success. With every code except `WORKSPACE_NOT_RESPONDING` it is

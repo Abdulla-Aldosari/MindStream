@@ -5,6 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
+import { quoted } from "../domainError";
 import { invalid } from "../noteInput";
 import { UNNAMED_AGENT } from "../notesService";
 import { CLIENTS, ClientId } from "./clientList";
@@ -12,9 +13,10 @@ import { ToolFailure, ToolKind, ToolResult } from "./mcpTypes";
 
 /**
  * The reply budget of an MCP request. The client is known from the path of its
- * URL (`/mcp/<client-id>`; a plain `/mcp` is `safe`), its profile gives the
- * budget, and the budget travels with the request: to the local tools and in a
- * forwarded call. It is never kept in shared state. One serializer renders
+ * URL (`/mcp/<client-id>`; a plain `/mcp` is `safe`), the user's value of
+ * `mindstream.mcp.replyBudget` or else its profile gives the budget, captured
+ * once per request, and the budget travels with the request: to the local tools
+ * and in a forwarded call. It is never kept in shared state. One serializer renders
  * every tool result, and one measure (`replyBytesOf`) counts its UTF-8 bytes.
  * No SDK import and no `vscode` import.
  */
@@ -58,9 +60,91 @@ export function agentName(profile: ProfileId): string {
   return CLIENTS.find((client) => client.id === profile)?.label ?? UNNAMED_AGENT;
 }
 
-/** The context of a profile, with the profile's own budget. */
-export function contextOf(profile: ProfileId): ReplyContext {
-  return { profile, replyBytes: PROFILE_REPLY_BYTES[profile] };
+/** The context of a profile: the user's own budget for it when one passed the check, else the profile's budget. */
+export function contextOf(profile: ProfileId, overrides: BudgetOverrides = {}): ReplyContext {
+  return { profile, replyBytes: overrides[profile] ?? PROFILE_REPLY_BYTES[profile] };
+}
+
+/** The setting of the user's own reply budgets (file `02` B5): an object keyed by client id, `other` being the plain address. */
+export const REPLY_BUDGET_SETTING = "mindstream.mcp.replyBudget";
+
+/** The user's budgets that passed the check, by profile. A profile with no entry uses its own budget. */
+export type BudgetOverrides = Readonly<Partial<Record<ProfileId, number>>>;
+
+/** A value of the setting that is ignored. */
+export interface BudgetProblem {
+  /** The key it was set under, or `undefined` when the whole setting is not an object. */
+  key?: string;
+  /** The value as read, kept only to tell a changed value from the same one; never shown. */
+  value: unknown;
+  /** One line for the Output and the panel: the key (cut) and what applies instead, never the value. */
+  message: string;
+}
+
+/** The setting after the check: the budgets that apply, and every value that is ignored. */
+export interface BudgetSetting {
+  overrides: BudgetOverrides;
+  problems: BudgetProblem[];
+}
+
+/** The profile a key of the setting sets: a client id, with `other` for the plain address. */
+export function profileOfClient(client: ClientId): ProfileId {
+  return client === "other" ? "safe" : client;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Checks the setting (file `02` B5). A key that is not a client id, a value that is
+ * not a whole number, or one outside `MIN_REPLY_BYTES` to `MAX_REPLY_BYTES` is
+ * ignored with one problem; the profile's own budget then applies. A setting that
+ * is not an object is ignored whole. Nothing is thrown.
+ */
+export function parseBudgetSetting(raw: unknown): BudgetSetting {
+  if (raw === undefined || raw === null) {
+    return { overrides: {}, problems: [] };
+  }
+  if (!isPlainObject(raw)) {
+    return {
+      overrides: {},
+      problems: [{ value: raw, message: `${REPLY_BUDGET_SETTING} is ignored: it must be an object of client ids and whole numbers. Every client uses its own budget.` }],
+    };
+  }
+  const overrides: Partial<Record<ProfileId, number>> = {};
+  const problems: BudgetProblem[] = [];
+  for (const [key, value] of Object.entries(raw)) {
+    const client = CLIENTS.find((c) => c.id === key);
+    if (!client) {
+      const ids = CLIENTS.map((c) => c.id).join(", ");
+      problems.push({ key, value, message: `${REPLY_BUDGET_SETTING}: the key ${quoted(key)} is ignored: it is not a client id (${ids}).` });
+      continue;
+    }
+    const profile = profileOfClient(client.id);
+    if (typeof value !== "number" || !Number.isInteger(value) || value < MIN_REPLY_BYTES || value > MAX_REPLY_BYTES) {
+      const own = PROFILE_REPLY_BYTES[profile];
+      problems.push({
+        key,
+        value,
+        message: `${REPLY_BUDGET_SETTING}: the value of "${key}" is ignored: it must be a whole number from ${MIN_REPLY_BYTES} to ${MAX_REPLY_BYTES}. ${client.label} uses its own budget of ${own} bytes.`,
+      });
+      continue;
+    }
+    overrides[profile] = value;
+  }
+  return { overrides, problems };
+}
+
+/** True when both give every profile the same budget. */
+export function sameOverrides(a: BudgetOverrides, b: BudgetOverrides): boolean {
+  return (Object.keys(PROFILE_REPLY_BYTES) as ProfileId[]).every((profile) => a[profile] === b[profile]);
+}
+
+/** The problems of `next` that `previous` did not have (a new key, or a key whose value changed): each is told once. */
+export function newBudgetProblems(previous: readonly BudgetProblem[], next: readonly BudgetProblem[]): BudgetProblem[] {
+  const same = (a: BudgetProblem, b: BudgetProblem) => a.key === b.key && JSON.stringify(a.value) === JSON.stringify(b.value);
+  return next.filter((problem) => !previous.some((old) => same(old, problem)));
 }
 
 /** The client ids that have their own path: every client except `other`, which uses the plain address. */
@@ -72,16 +156,16 @@ const CLIENT_PATH_IDS: readonly string[] = CLIENTS.map((c) => c.id).filter((id) 
  * than `other`: case-sensitive, with no trailing slash. A mistyped id is never
  * mapped to `safe`. The path is a label, not an identity or a credential.
  */
-export function contextOfPath(path: string): ReplyContext | undefined {
+export function contextOfPath(path: string, overrides: BudgetOverrides = {}): ReplyContext | undefined {
   if (path === MCP_PATH) {
-    return contextOf("safe");
+    return contextOf("safe", overrides);
   }
   const prefix = `${MCP_PATH}/`;
   if (!path.startsWith(prefix)) {
     return undefined;
   }
   const id = path.slice(prefix.length);
-  return CLIENT_PATH_IDS.includes(id) && isProfileId(id) ? contextOf(id) : undefined;
+  return CLIENT_PATH_IDS.includes(id) && isProfileId(id) ? contextOf(id, overrides) : undefined;
 }
 
 /** The step of a forwarded call without a valid context: the windows run different builds. */

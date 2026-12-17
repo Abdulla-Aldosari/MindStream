@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import { MINDSTREAM_STATUSES } from "../models";
-import { STATUS_RULE, WORKSPACE_RULE, WRITE_RULE, defineTool } from "./toolKit";
+import { STATUS_RULE, WORKSPACE_RULE, defineTool } from "./toolKit";
 import { agentWrite, changedList, noteReceipt } from "./writeReceipt";
 
 const idProperty = { type: "string", description: "The note's id, from list_notes." };
@@ -18,7 +18,6 @@ export const setNoteStatus = defineTool({
     "Moves a note to a status: pending, in-progress, completed or canceled (canceled means the work was dropped).",
     "It applies at once and returns the previous status. Archived notes are read-only (NOTE_ARCHIVED).",
     STATUS_RULE,
-    WRITE_RULE,
     WORKSPACE_RULE,
   ].join(" "),
   properties: { id: idProperty, status: { type: "string", enum: [...MINDSTREAM_STATUSES] } },
@@ -38,7 +37,6 @@ export const setTaskCompleted = defineTool({
   description: [
     "Checks or unchecks one task of a note. index is the task's 0-based position and title its current title, exactly as stored (from get_note or get_note_tasks): if the list changed meanwhile you get CONFLICT: read the tasks again. It takes no expectedRev.",
     "It never changes the note's status. Archived notes are read-only (NOTE_ARCHIVED).",
-    WRITE_RULE,
     WORKSPACE_RULE,
   ].join(" "),
   properties: {
@@ -63,7 +61,6 @@ export const setNoteArchived = defineTool({
   description: [
     "Archives a note (it becomes read-only and leaves the default lists) or unarchives it. It never changes the status and never deletes anything.",
     "Unarchiving also re-finds the note's code link. Do not archive a note without the user asking for it.",
-    WRITE_RULE,
     WORKSPACE_RULE,
   ].join(" "),
   properties: { id: idProperty, archived: { type: "boolean", description: "true to archive, false to unarchive." } },

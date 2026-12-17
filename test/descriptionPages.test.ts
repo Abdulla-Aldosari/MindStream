@@ -291,6 +291,25 @@ describe("get_note_description (file 05 N2, N3)", () => {
     assert.strictEqual(query.pages.size, 0);
   });
 
+  it("drops every page object when a budget changes, while a list snapshot survives (N8)", async () => {
+    const { call, items, typeId, query } = setup();
+    const id = items.create({ typeId, title: "N", description: "v".repeat(20_000) }).id;
+    for (let i = 0; i < 3; i++) {
+      items.create({ typeId, title: `L${i}` });
+    }
+    ok(await call("get_note_description", { id, expectedRev: 1, page: 1 }));
+    const list = ok(await call("list_notes", { limit: 1 }));
+    assert.strictEqual(typeof list.token, "string");
+    assert.strictEqual(query.pages.size, 1);
+    assert.strictEqual(query.lists.size, 1);
+    query.budgetChanged();
+    assert.strictEqual(query.pages.size, 0);
+    assert.strictEqual(query.lists.size, 1);
+    refused(await call("get_note_description", { id, expectedRev: 1, page: 2 }), "PAGES_NOT_READY");
+    const next = ok(await call("list_notes", { token: list.token, offset: 1, limit: 1 }));
+    assert.strictEqual(next.offset, 1);
+  });
+
   it("refuses a page above pages with the numbers of the rule", async () => {
     const { call, items, typeId } = setup();
     const id = items.create({ typeId, title: "N", description: "short" }).id;

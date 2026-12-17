@@ -13,7 +13,7 @@ import { CategoriesRegistry } from "../categoriesRegistry";
 import { WorkPauseStore } from "../workPauseStore";
 import { LinkFileCauses, LinkFiles, LinkTracker } from "../linkTracker";
 import { PRIORITIES } from "../priority";
-import { ERROR_CODES, checkedId, idNotFound, noteNotFound, quoted } from "../domainError";
+import { checkedId, idNotFound, noteNotFound, quoted } from "../domainError";
 import { invalid } from "../noteInput";
 import { AGENT_RULES_VERSION } from "./agentRules";
 import { DescriptionPages, PAGE_NUMBER_STAND_IN, cutPages, fitsReply, pageBounds } from "./descriptionPages";
@@ -192,8 +192,6 @@ export interface ProjectSummary {
   workPaused: boolean;
   /** Why saving is off (the kind of problem and what to tell the user, never a file name or path), or `null` while saving works. */
   storageProblem: string | null;
-  /** Every code a refused write can carry. */
-  errorCodes: string[];
   /** The version of the current agent rules (the number in the heading of the snippet the user copies). */
   agentRulesVersion: number;
 }
@@ -492,6 +490,11 @@ export class NotesQuery {
 
   constructor(private readonly deps: NotesQueryDeps) {
     this.lists = new ListSnapshots(deps.clock);
+  }
+
+  /** A client's reply budget changed (`mindstream.mcp.replyBudget`): every page object is dropped (file `05` N8); the list snapshots stay. */
+  budgetChanged(): void {
+    this.pages.clear();
   }
 
   private refresh(): void {
@@ -846,7 +849,6 @@ export class NotesQuery {
       priorityEnabled: priorityEnabled(),
       workPaused: workPause.isPaused(),
       storageProblem: problem ? agentRefusalText(blockedSaveAgentRefusal(problem)) : null,
-      errorCodes: [...ERROR_CODES],
       agentRulesVersion: AGENT_RULES_VERSION,
     };
   }

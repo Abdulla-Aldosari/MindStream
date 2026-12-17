@@ -456,3 +456,72 @@ body {
   justify-content: space-between;
   gap: 10px;
 }
+
+/* The ignored values of mindstream.mcp.replyBudget, one line each; empty when there are none */
+.guide-notices:empty {
+  display: none;
+}
+
+.guide-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--vscode-inputValidation-warningBorder, var(--guide-border));
+  border-radius: var(--radius-lg);
+  background: var(--vscode-inputValidation-warningBackground, var(--guide-card-background));
+}
+
+.guide-notice .codicon {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+/* The reply budget of a client's page */
+.guide-budget {
+  padding: 12px;
+  border: 1px solid var(--guide-border);
+  border-radius: var(--radius-lg);
+  background: var(--guide-card-background);
+}
+
+.guide-budget-title {
+  margin: 0 0 6px;
+  font-size: 1.05em;
+}
+
+.guide-budget-text {
+  margin: 0 0 8px;
+}
+
+.guide-budget-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.guide-budget-input {
+  width: 9em;
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, var(--guide-border));
+  border-radius: var(--radius-sm);
+}
+
+.guide-budget-input:focus-visible {
+  outline: 1px solid var(--guide-accent);
+  outline-offset: 2px;
+}
+
+.guide-text-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.guide-budget-error {
+  margin: 6px 0 0;
+  color: var(--vscode-errorForeground);
+}

@@ -421,6 +421,65 @@
           "scope": "machine",
           "markdownDescription": "Advanced. The local port AI agents connect to (`http://127.0.0.1:<port>/mcp/<agent>`). Leave it empty: each editor then uses its own port (VS Code 18741, Cursor 18742, and so on up to 18798), so two editors on one machine never share one. Set it only if another program uses that port; every agent's MindStream entry must then be updated once."
         },
+        "mindstream.mcp.replyBudget": {
+          "type": "object",
+          "default": {},
+          "scope": "machine",
+          "properties": {
+            "copilot": {
+              "type": "integer",
+              "minimum": 6000,
+              "maximum": 100000
+            },
+            "claude-code": {
+              "type": "integer",
+              "minimum": 6000,
+              "maximum": 100000
+            },
+            "cursor": {
+              "type": "integer",
+              "minimum": 6000,
+              "maximum": 100000
+            },
+            "cline": {
+              "type": "integer",
+              "minimum": 6000,
+              "maximum": 100000
+            },
+            "codex": {
+              "type": "integer",
+              "minimum": 6000,
+              "maximum": 100000
+            },
+            "vibe": {
+              "type": "integer",
+              "minimum": 6000,
+              "maximum": 100000
+            },
+            "kilo": {
+              "type": "integer",
+              "minimum": 6000,
+              "maximum": 100000
+            },
+            "zoo": {
+              "type": "integer",
+              "minimum": 6000,
+              "maximum": 100000
+            },
+            "antigravity": {
+              "type": "integer",
+              "minimum": 6000,
+              "maximum": 100000
+            },
+            "other": {
+              "type": "integer",
+              "minimum": 6000,
+              "maximum": 100000
+            }
+          },
+          "additionalProperties": false,
+          "markdownDescription": "Advanced. The most bytes one reply of a MindStream tool may take, per agent: a key is the agent's id in its address (`/mcp/<agent>`; `other` is the plain `/mcp`), a value a whole number from 6000 to 100000. An agent with no key uses its own budget, the one MindStream measured for it. **Above that budget, the agent's replies may be cut or saved to a file instead of reaching the model whole.** A wrong value is ignored (the agent's own budget applies) and named once in the Output panel and in the Connect panel. A change applies from the next request. You can also set it on the agent's page of the Connect panel."
+        },
         "mindstream.noteForm.onCloseWithChanges": {
           "type": "string",
           "enum": [

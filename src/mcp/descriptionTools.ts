@@ -8,7 +8,7 @@
 import { DescriptionPartResult } from "../notesService";
 import { UploadAction } from "../uploadStore";
 import { ToolData, ToolDefinition } from "./mcpTypes";
-import { SchemaProperties, WORKSPACE_RULE, WRITE_RULE, defineTool } from "./toolKit";
+import { SchemaProperties, WORKSPACE_RULE, defineTool } from "./toolKit";
 import { agentWrite, changedList, noteReceipt } from "./writeReceipt";
 
 /**
@@ -62,7 +62,7 @@ function partTool(action: UploadAction, name: string, title: string, lead: strin
   return defineTool({
     name,
     title,
-    description: [...lead, PART_SIZE_RULE, WRITE_RULE, WORKSPACE_RULE].join(" "),
+    description: [...lead, PART_SIZE_RULE, WORKSPACE_RULE].join(" "),
     properties,
     required: ["id", "part", "text"],
     kind: "write",
@@ -116,7 +116,6 @@ export const editNoteDescription = defineTool({
     "Changes exact passages without resending the description. Each find must occur exactly once in the current text; all edits apply or none.",
     "NO_MATCH: read again. AMBIGUOUS_MATCH: use a longer passage.",
     "All find and replace text of one call together is at most limits.uploadPartChars characters; a larger change is several calls or replace_note_description.",
-    WRITE_RULE,
     WORKSPACE_RULE,
   ].join(" "),
   properties: {

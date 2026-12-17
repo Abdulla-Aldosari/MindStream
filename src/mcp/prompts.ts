@@ -5,7 +5,7 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { DATA_FILE_RULE, DATA_RULE, STATUS_RULE, TASKS_RULE } from "./toolKit";
+import { DATA_FILE_RULE, DATA_RULE, STATUS_RULE, TASKS_RULE, WORK_PAUSED_RULE } from "./toolKit";
 
 /**
  * The MCP prompts: ready-made instructions an agent client offers as slash
@@ -33,9 +33,6 @@ export interface PromptDefinition {
 const WORKSPACE_LINE =
   "Pass the absolute path of your project root (the folder open in VS Code) as `workspace` in every MindStream tool call. If a call answers WORKSPACE_NOT_OPEN, tell the user instead of guessing another path.";
 
-const WRITE_LINE =
-  "If a write is refused with WORK_PAUSED, do not retry, and do not ask the user to resume so that you can write: tell the user that work is paused. Only they resume it, by their own decision, in the MindStream sidebar.";
-
 function lines(...parts: string[]): string {
   return parts.join("\n\n");
 }
@@ -56,7 +53,7 @@ export const PROMPTS: readonly PromptDefinition[] = [
         "3. Say, in a few lines, where you propose to continue and why. Do not start working or change any note until the user agrees.",
         STATUS_RULE,
         DATA_RULE,
-        WRITE_LINE,
+        WORK_PAUSED_RULE,
         DATA_FILE_RULE
       ),
   },
@@ -74,7 +71,7 @@ export const PROMPTS: readonly PromptDefinition[] = [
         "3. Wait for its reply, then call `new_note_description` with the note's `id`, `part: 1`, `parts: 1` and what to check as `text` (it takes no rev).",
         "4. Wait for that receipt, then call `set_note_tasks` with the note's `id`, the `rev` of that receipt as `expectedRev`, and one task per manual check in `tasks`.",
         "5. Tell the user the note's id and what was recorded.",
-        WRITE_LINE,
+        WORK_PAUSED_RULE,
         DATA_FILE_RULE
       ),
   },
@@ -95,7 +92,7 @@ export const PROMPTS: readonly PromptDefinition[] = [
         STATUS_RULE,
         "4. Never archive a note without asking the user, and there is no tool that deletes one.",
         DATA_RULE,
-        WRITE_LINE,
+        WORK_PAUSED_RULE,
         DATA_FILE_RULE
       ),
   },

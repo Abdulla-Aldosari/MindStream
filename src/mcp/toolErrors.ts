@@ -10,6 +10,9 @@ import { ArchivedNoteError } from "../itemsStore";
 import { GENERIC_AGENT_STORAGE_REFUSAL, StorageError } from "../storage";
 import { ToolFailure } from "./mcpTypes";
 
+/** The `fix` of `WORK_PAUSED` (file `01` E2): also the end of the one Work Pause rule (`WORK_PAUSED_RULE`, file `11` § 0.8). */
+export const WORK_PAUSED_FIX = "Tell the user; do not retry, and do not ask them to resume.";
+
 /**
  * The next step an automated caller gets for a code whose step does not depend
  * on where the refusal was raised. The other codes keep the step written where
@@ -17,7 +20,7 @@ import { ToolFailure } from "./mcpTypes";
  * whose one step is the same for the user and an agent).
  */
 const AGENT_FIX: Partial<Record<MindStreamErrorCode, string>> = {
-  WORK_PAUSED: "Tell the user; do not retry, and do not ask them to resume.",
+  WORK_PAUSED: WORK_PAUSED_FIX,
   CONFLICT: "Read the note again, then redo your change on what you read.",
   DUPLICATE: "Use the existing entry, or pick another name.",
   NOTE_ARCHIVED: "Tell the user; unarchive with set_note_archived only if they ask.",

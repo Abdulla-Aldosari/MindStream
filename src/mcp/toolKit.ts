@@ -6,16 +6,17 @@
  *-------------------------------------------------*/
 
 import { quoted } from "../domainError";
-import { invalid } from "../noteInput";
+import { MAX_TASKS, invalid } from "../noteInput";
+import { MAX_TASK_TITLE } from "../tasks";
 import { ToolContext, ToolData, ToolDefinition, ToolKind } from "./mcpTypes";
 import type { ReplyContext } from "./replyBudget";
-import { toToolError } from "./toolErrors";
+import { WORK_PAUSED_FIX, toToolError } from "./toolErrors";
 
-/** Sentences every tool description carries, so no tool can miss one. */
+/** The sentence every tool description carries, so no tool can miss it. */
 export const WORKSPACE_RULE =
   "workspace is the absolute path of your project root. WORKSPACE_NOT_OPEN means that folder is not open in VS Code: tell the user; do not guess another path.";
-export const WRITE_RULE =
-  "While work is paused every write is refused with WORK_PAUSED; do not retry, and do not ask the user to resume so that you can write: tell the user. Resuming is their decision alone.";
+/** File `01` E2, `11` § 0.8: the one Work Pause rule, ending with the `WORK_PAUSED` fix itself (DEC-38). In the agent rules, not in the tool descriptions. */
+export const WORK_PAUSED_RULE = `If a write is refused with WORK_PAUSED: ${WORK_PAUSED_FIX}`;
 export const STATUS_RULE = [
   "Change a status only as the user wants it.",
   "When the user asks you to carry out a note, in any words or language (for example 'implement note 3', 'start note 3', 'fix this note', 'do it'), move it from pending to in-progress with set_note_status before you change anything for it. The user does not have to mention the status.",
@@ -43,6 +44,12 @@ export const PARALLEL_RULE =
 /** File `08` T5: which description tool to choose. */
 export const DESCRIPTION_TOOLS_RULE =
   "Read: get_note_description. Fix passages: edit_. Add at the end: append_. Rewrite: replace_. First description of a new note: new_. Compare descriptionLength with the length of the whole text you expect; if they differ, tell the user.";
+/** File `10` D9 (1): where a description page may begin; also in the `get_note_description` description. */
+export const TABLE_PAGE_RULE = "A description page can begin inside a table; the header row is on the page where the table starts, and rows are never cut.";
+/** File `10` D9 (2). */
+export const TABLE_SPACES_RULE = "Write Markdown tables without extra alignment spaces; spaces count against the description limit and the page size.";
+/** File `09` P1: ordered notes of a plan, with the limits of `set_note_tasks` (file `07` W8). No `order` field exists. */
+export const ORDERED_NOTES_RULE = `Ordered notes of a plan: steps short enough for a task (at most ${MAX_TASKS} tasks of ${MAX_TASK_TITLE} characters) are written as the checklist of one note: add_note, then set_note_tasks with the rev of the reply. If each step needs its own note, number the titles ("1. Repro", "2. Fix") and, when creation order also matters, create the notes one after another, each after the reply of the previous.`;
 /** File `03` R2: `rev` is not a history across restarts and hand-offs. */
 export const RESTART_RULE =
   "After a known window restart, checkout, or workspace handoff, read the note again and base the replacement on that content; do not just copy its new `rev` onto an old draft.";

@@ -69,6 +69,15 @@ function disabledReason(ready, copyId, state) {
   return state === "disabled" ? "The MCP server is turned off: turn on mindstream.mcp.enabled to copy this" : "MindStream is not ready yet: nothing to copy until it starts";
 }
 
+/** Why a typed reply budget is not sent, or an empty text when it is a whole number from `min` to `max`. The host checks it again. */
+function budgetInputProblem(text, min, max) {
+  const value = Number(String(text).trim());
+  if (String(text).trim() === "" || !Number.isInteger(value) || value < min || value > max) {
+    return `Enter a whole number from ${min} to ${max}.`;
+  }
+  return "";
+}
+
 if (typeof document !== "undefined") {
   const vscode = acquireVsCodeApi();
   const root = document.getElementById("guide");
@@ -163,12 +172,66 @@ if (typeof document !== "undefined") {
     return footer;
   }
 
-  function renderList(clients) {
+  /** The values of mindstream.mcp.replyBudget that are ignored, one line each; nothing when there are none. */
+  function buildNotices(notices) {
+    const box = el("div", "guide-notices");
+    box.setAttribute("role", "status");
+    (Array.isArray(notices) ? notices : []).forEach((notice) => {
+      const line = el("p", "guide-notice");
+      line.appendChild(el("span", "codicon codicon-warning"));
+      line.appendChild(el("span", "", String(notice)));
+      box.appendChild(line);
+    });
+    return box;
+  }
+
+  /** The reply budget of the client: what applies, a field to change it (above the client's own only after the host's confirmation), and a reset of this client's key. */
+  function buildBudget(budget, clientId) {
+    const section = el("section", "guide-budget");
+    const titleId = `budget-title-${clientId}`;
+    const title = el("h2", "guide-budget-title", "Reply budget");
+    title.id = titleId;
+    section.setAttribute("aria-labelledby", titleId);
+    section.appendChild(title);
+    section.appendChild(el("p", "guide-budget-text", budget.text));
+    const row = el("div", "guide-budget-row");
+    const input = el("input", "guide-budget-input");
+    input.type = "number";
+    input.min = String(budget.min);
+    input.max = String(budget.max);
+    input.step = "1";
+    input.value = String(budget.bytes);
+    input.setAttribute("aria-label", `Reply budget in bytes, from ${budget.min} to ${budget.max}`);
+    const error = el("p", "guide-budget-error");
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+    const save = textButton("save", "Save budget", () => {
+      const problem = budgetInputProblem(input.value, budget.min, budget.max);
+      error.textContent = problem;
+      error.hidden = problem === "";
+      if (problem === "") {
+        vscode.postMessage({ type: "setBudget", client: clientId, value: Number(input.value.trim()) });
+      }
+    });
+    save.dataset.action = "save-budget";
+    const reset = textButton("discard", "Use its own budget", () => vscode.postMessage({ type: "resetBudget", client: clientId }));
+    reset.dataset.action = "reset-budget";
+    reset.disabled = budget.set !== true;
+    row.appendChild(input);
+    row.appendChild(save);
+    row.appendChild(reset);
+    section.appendChild(row);
+    section.appendChild(error);
+    return section;
+  }
+
+  function renderList(clients, notices) {
     secretNodes.length = 0;
     root.replaceChildren();
     root.appendChild(el("h1", "guide-title", "Connect an AI agent"));
     root.appendChild(el("p", "guide-intro", "Pick the agent you use. MindStream shows how to set it up and gives you the values to copy."));
     root.appendChild(buildStrip());
+    root.appendChild(buildNotices(notices));
     const list = el("ul", "guide-clients");
     clients.forEach((client) => {
       const item = el("li");
@@ -301,7 +364,7 @@ if (typeof document !== "undefined") {
     return tabs;
   }
 
-  function renderClient(guide) {
+  function renderClient(guide, budget, notices) {
     secretNodes.length = 0;
     window.clearTimeout(view.revealTimer);
     root.replaceChildren();
@@ -309,11 +372,15 @@ if (typeof document !== "undefined") {
     bar.appendChild(textButton("arrow-left", "Back", () => vscode.postMessage({ type: "back" })));
     root.appendChild(bar);
     root.appendChild(el("h1", "guide-title", guide.label));
+    root.appendChild(buildNotices(notices));
     // Tabs only when the client has more than one way.
     if (guide.methods.length > 1) {
       root.appendChild(buildTabs(guide.methods));
     }
     guide.methods.forEach((method, index) => root.appendChild(buildMethod(method, index, guide.id)));
+    if (budget) {
+      root.appendChild(buildBudget(budget, guide.id));
+    }
     root.appendChild(
       el(
         "p",
@@ -326,16 +393,17 @@ if (typeof document !== "undefined") {
   }
 
   /** Draws the screen the host named, keeping the tab only while the same client stays open. */
-  function render(screen, guide, clients) {
+  function render(screen, message) {
     if (screen === "client") {
+      const guide = message.guide;
       view.tab = view.guide && view.guide.id === guide.id ? view.tab : 0;
       view.guide = guide;
       view.screen = "client";
-      renderClient(guide);
+      renderClient(guide, message.budget, message.notices);
     } else {
       view.guide = null;
       view.screen = "list";
-      renderList(clients);
+      renderList(message.clients, message.notices);
     }
   }
 
@@ -396,9 +464,9 @@ if (typeof document !== "undefined") {
       view.ready = message.ready === true;
       applyStatus();
     } else if (message.type === "list" && Array.isArray(message.clients)) {
-      render("list", null, message.clients);
+      render("list", message);
     } else if (message.type === "client" && message.guide) {
-      render("client", message.guide, null);
+      render("client", message);
     } else if (message.type === "copied" && typeof message.id === "string") {
       flashCopied(message.id);
     } else if (message.type === "revealed" && typeof message.header === "string") {
@@ -412,5 +480,5 @@ if (typeof document !== "undefined") {
 // Exposes the pure helpers to Node-based unit tests. This branch never runs in
 // a browser, where `module` is undefined.
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { tabAfterKey, copyLabel, blockLabel, stripClass, stripIcon, needsToken, disabledReason };
+  module.exports = { tabAfterKey, copyLabel, blockLabel, stripClass, stripIcon, needsToken, disabledReason, budgetInputProblem };
 }

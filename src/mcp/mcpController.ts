@@ -16,13 +16,16 @@ import { createDispatcher } from "./mcpRouter";
 import { createMindStreamMcpHandler, createNodeMcpHandler } from "./mcpServerCore";
 import { PortHold, PortRole, holdFixedPort } from "./portHolder";
 import { RouterRegistry, processExists } from "./routerRegistry";
-import { ClientId } from "./clientList";
+import { CLIENTS, ClientId } from "./clientList";
+import { PanelInput } from "./connectPanelLogic";
+import { BudgetSetting, PROFILE_REPLY_BYTES, REPLY_BUDGET_SETTING, profileOfClient } from "./replyBudget";
 import { runConnect, SERVER_NAME } from "./mcpConnectFlow";
 import { AGENT_RULES, AGENT_RULES_COPIED_MESSAGE } from "./agentRules";
 import { currentPlatform } from "./workspaceMatch";
 import { portForEditor } from "./editorPort";
 import {
   BLOCKED_WARNING_DELAY_MS,
+  BUDGET_SAVE_BUTTON,
   CONNECT_NOW_BUTTON,
   OLD_TOKEN_MESSAGE,
   REGENERATE_CONFIRMATION,
@@ -33,6 +36,10 @@ import {
   TOKEN_SECRET_KEY,
   authHeaders,
   blockedMessage,
+  budgetConfirmation,
+  budgetValueProblem,
+  nextBudgetStep,
+  withBudget,
   copilotServers,
   endpointUrl,
   generateToken,
@@ -100,6 +107,8 @@ export class McpController implements vscode.Disposable {
   /** The one timer of a `blocked` role: it confirms the role once. Nothing in this class polls. */
   private blockedTimer: NodeJS.Timeout | undefined;
   private disposed = false;
+  /** `mindstream.mcp.replyBudget` after the check, read on activation and at every change of it; each request reads it once. */
+  private budget: BudgetSetting = { overrides: {}, problems: [] };
 
   constructor(private readonly deps: McpControllerDeps) {
     const { context, folder, notes, query, view } = deps;
@@ -123,7 +132,7 @@ export class McpController implements vscode.Disposable {
     });
     const version = String((context.extension.packageJSON as { version?: unknown }).version ?? "0.0.0");
     const handler = createNodeMcpHandler(
-      createMindStreamMcpHandler(dispatch, { version }, (err) => this.log(`MCP error: ${err.message}`)),
+      createMindStreamMcpHandler(dispatch, { version, budgets: () => this.budget.overrides }, (err) => this.log(`MCP error: ${err.message}`)),
       (err) => this.log(`MCP error: ${err.message}`)
     );
     this.server = new McpHttpServer({
@@ -208,9 +217,62 @@ export class McpController implements vscode.Disposable {
         } else if (event.affectsConfiguration("mindstream.mcp.port")) {
           void this.restartHold();
         }
+        if (event.affectsConfiguration(REPLY_BUDGET_SETTING)) {
+          this.readBudget(false);
+        }
       })
     );
+    this.readBudget(true);
     await this.serving.reconcile();
+  }
+
+  /**
+   * Reads and checks `mindstream.mcp.replyBudget` (file `02` B5): each ignored value
+   * that is new or changed gets one Output line, and the panel shows every ignored
+   * one. When a client's budget changed, every page object is dropped (file `05`
+   * N8); list snapshots stay.
+   */
+  private readBudget(activation: boolean): void {
+    const step = nextBudgetStep(activation ? undefined : this.budget, vscode.workspace.getConfiguration("mindstream").get<unknown>("mcp.replyBudget"));
+    this.budget = step.setting;
+    for (const notice of step.notices) {
+      this.log(notice);
+    }
+    if (step.dropPages) {
+      this.deps.query.budgetChanged();
+    }
+    this.deps.panel.refresh();
+  }
+
+  /** The keys of `mindstream.mcp.replyBudget` at the scope the panel edits (the user's settings: the setting is `machine`). */
+  private budgetUserValue(): unknown {
+    return vscode.workspace.getConfiguration("mindstream").inspect<unknown>("mcp.replyBudget")?.globalValue;
+  }
+
+  /** Saves one client's budget from the panel; a value above the client's own is saved only after a confirmation. */
+  async setBudget(client: ClientId, value: number): Promise<void> {
+    if (budgetValueProblem(value) !== undefined) {
+      return;
+    }
+    const own = PROFILE_REPLY_BYTES[profileOfClient(client)];
+    if (value > own) {
+      const label = CLIENTS.find((c) => c.id === client)?.label ?? client;
+      const choice = await vscode.window.showWarningMessage(budgetConfirmation(label, value, own), { modal: true }, BUDGET_SAVE_BUTTON);
+      if (choice !== BUDGET_SAVE_BUTTON) {
+        return;
+      }
+    }
+    await this.writeBudget(client, value);
+  }
+
+  /** Removes one client's budget from the panel's scope, leaving every other key. */
+  async resetBudget(client: ClientId): Promise<void> {
+    await this.writeBudget(client, undefined);
+  }
+
+  private async writeBudget(client: ClientId, value: number | undefined): Promise<void> {
+    const next = withBudget(this.budgetUserValue(), client, value);
+    await vscode.workspace.getConfiguration("mindstream").update("mcp.replyBudget", next, vscode.ConfigurationTarget.Global);
   }
 
   /** Makes the window serve as the setting says now; a failure is logged and the next change tries again. */
@@ -356,8 +418,10 @@ export class McpController implements vscode.Disposable {
   }
 
   /** What the connect panel reads at every copy and every redraw: the values now, never a snapshot. */
-  currentValues(): { url: string; token: string; serverName: string; role: PortRole | undefined; port: number; enabled: boolean; blockedConfirmed: boolean } {
+  currentValues(): PanelInput {
+    const user = this.budgetUserValue();
     return {
+      budget: { setting: this.budget, userKeys: typeof user === "object" && user !== null && !Array.isArray(user) ? Object.keys(user) : [] },
       url: this.url,
       token: this.token,
       serverName: SERVER_NAME,

@@ -9,6 +9,7 @@ import * as http from "http";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { McpHttpServer } from "../src/mcp/mcpHttpServer";
 import { createMindStreamMcpHandler, createNodeMcpHandler } from "../src/mcp/mcpServerCore";
+import type { BudgetOverrides } from "../src/mcp/replyBudget";
 import { TEST_TOKEN, TestWindow, makeRegistryDir } from "./mcpWindow";
 
 /** What the result of a tool call looks like to an assertion. */
@@ -73,13 +74,15 @@ export class TestEndpoint {
   wrongTokens = 0;
   /** Every line the server logged. */
   readonly logs: string[] = [];
+  /** The user's reply budgets the handler reads at each request (`mindstream.mcp.replyBudget` after the check). */
+  budgets: BudgetOverrides = {};
 
   /** The processes the registry believes are alive: share it with every other window of the test. */
   readonly alive = new Set<number>();
 
   constructor(pid: number, folder = "/work/a") {
     this.win = new TestWindow(folder, pid, this.registry.dir, this.alive);
-    const handler = createNodeMcpHandler(createMindStreamMcpHandler(this.win.dispatcher(), { version: "0.0.0-test" })) as unknown as (
+    const handler = createNodeMcpHandler(createMindStreamMcpHandler(this.win.dispatcher(), { version: "0.0.0-test", budgets: () => this.budgets })) as unknown as (
       req: http.IncomingMessage,
       res: http.ServerResponse
     ) => Promise<void>;
