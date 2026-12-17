@@ -10,15 +10,18 @@
 import { $, DEFAULT_DESCRIPTION_HEIGHT, modalEl, state } from "./core.js";
 import { renderList } from "./list.js";
 import { markOpenPreviews } from "./card.js";
+import { renderAgentJobs } from "./agentJobs.js";
 import { fillPriorityControl } from "./priorityControl.js";
 import {
   applyFormDirection,
   checkOpenNoteChanged,
+  handleAgentWriteRefused,
   handleDescriptionEditorClosed,
   handleDescriptionEditorOpened,
   handleDescriptionEditorText,
   handleNoteCloseAnswer,
   handleNoteSaveResult,
+  refreshAgentLock,
   requestOpenAdd,
   takePendingFlashId,
 } from "./noteEditor.js";
@@ -84,6 +87,10 @@ export function initMessages() {
     }
     if (msg.type === "descriptionEditorClosed") {
       handleDescriptionEditorClosed(msg);
+      return;
+    }
+    if (msg.type === "agentWriteRefused") {
+      handleAgentWriteRefused(msg);
       return;
     }
     // Locked: only state messages (which carry the note) are processed.
@@ -155,6 +162,8 @@ export function initMessages() {
     state.copyIncludeNoteInfo = msg.copyIncludeNoteInfo !== false;
     state.noteFormCloseBehavior = msg.noteFormCloseBehavior === "discard" ? "discard" : "ask";
     state.previewOpenIds = Array.isArray(msg.notePreviewIds) ? msg.notePreviewIds : [];
+    state.agentJobs = Array.isArray(msg.agentJobs) ? msg.agentJobs : [];
+    renderAgentJobs();
     const prevPriorityEditor = state.priority.editor;
     state.priority = ViewOptions.normalizeFeatures(msg.priority);
     renderViewOptions();
@@ -200,6 +209,8 @@ export function initMessages() {
     refreshView();
     // The open note form warns, before Save, when its note changed elsewhere.
     checkOpenNoteChanged();
+    // ...and while an agent writes its description, with Save disabled.
+    refreshAgentLock();
 
     prevStatusById = {};
     newItems.forEach((it) => {

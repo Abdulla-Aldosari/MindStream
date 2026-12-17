@@ -225,6 +225,10 @@ describe("reply budget: coverage of the tools", () => {
     "get_work_pause_note",
     "add_note",
     "update_note",
+    "new_note_description",
+    "replace_note_description",
+    "append_note_description",
+    "edit_note_description",
     "set_note_status",
     "set_note_tasks",
     "set_task_completed",
@@ -380,6 +384,12 @@ describe("reply budget: the forwarded call", () => {
     const context: ReplyContext = { profile: "kilo", replyBytes: 40000 };
     const result = await answerOf({ protocol: PROTOCOL_VERSION, name: "project_summary", args: {}, context });
     assert.ok(result.ok);
-    assert.deepStrictEqual((result.data as { limits: unknown }).limits, { replyBytes: 40000, listPageMax: listPageMax(40000), descriptionChars: 50000 });
+    assert.deepStrictEqual((result.data as { limits: unknown }).limits, {
+      replyBytes: 40000,
+      listPageMax: listPageMax(40000),
+      descriptionChars: 50000,
+      uploadPartChars: 50000,
+      uploadPartsMax: 20,
+    });
   });
 });

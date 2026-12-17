@@ -95,12 +95,24 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
     this.notePreview.onDidChangeOpen((ids) => {
       void this._view?.webview.postMessage({ type: "notePreviewsOpen", ids });
     });
+    // The bar follows the open agent uploads, with no call: opened, saved, canceled, expired (file `13` K3, K13).
+    this.notes.uploads.onDidChange(() => this.postState());
+    // The open form of that note shows its waiting notice (file `13` K5). A hidden page keeps its context, so it gets it too.
+    this.notes.onDidRefuseAgentWrite(({ noteId, client }) => {
+      void this._view?.webview.postMessage({ type: "agentWriteRefused", noteId, clientName: client });
+    });
   }
 
   resolveWebviewView(webviewView: vscode.WebviewView, _context: vscode.WebviewViewResolveContext, _token: vscode.CancellationToken): void {
     this._view = webviewView;
-    // A new page has no note form, so a description tab left from the old one has nothing to belong to.
+    // A new page has no note form, so a description tab left from the old one has nothing to belong to,
+    // and no form has unsaved changes (file `13` K12).
     void this.descriptionEditor.close();
+    this.notes.clearEditorState();
+    webviewView.onDidDispose(() => {
+      // The form went with the view (file `13` K12).
+      this.notes.clearEditorState();
+    });
     webviewView.webview.options = {
       enableScripts: true,
       localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "dist", "media")],
@@ -151,7 +163,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
     const paused = this.workPause.isPaused();
     void vscode.commands.executeCommand("setContext", WORK_PAUSE_CONTEXT_KEY, paused);
     if (paused) {
-      // The lock hides the note form, so its description tab must go too, and the notes' previews with it.
+      // The lock hides the note form, so its description tab must go too, and the notes' previews with it;
+      // the form's unsaved changes no longer hold agent writes back (file `13` K12).
+      this.notes.clearEditorState();
       void this.descriptionEditor.close();
       void this.notePreview.closeAll();
     }
@@ -298,6 +312,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
         return;
       }
       if (msg.type === "refresh") {
+        // Only a page that has just loaded asks for its state, and a reloaded page has no note form (file `13` K12).
+        this.notes.clearEditorState();
         this.postState();
         return;
       }
@@ -319,7 +335,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
         return;
       }
       await this.controller.handleMessage(msg);
-      this.refresh();
+      // A form's report changes nothing the page draws.
+      if (msg.type !== "noteEditorState") {
+        this.refresh();
+      }
     } catch (err) {
       // A refused save restored the data, so the view is brought back in line too.
       this.refresh();
@@ -483,6 +502,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
       copyIncludeNoteInfo: this.getCopyIncludeNoteInfo(),
       noteFormCloseBehavior: this.getFormCloseBehavior(),
       notePreviewIds: this.notePreview.openIds(),
+      agentJobs: this.notes.agentJobs(),
       priority: {
         ...priorityFeatures(this.getPriorityStyle()),
         levels: PRIORITIES,
@@ -561,6 +581,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
   </div>
   <div id="empty" class="empty" hidden></div>
   <div id="list" class="list"></div>
+  <div id="agent-jobs" class="agent-jobs" role="status" aria-live="polite" hidden></div>
   <div id="modal" class="modal" hidden>
     <div class="modal-card">
       <div class="modal-header">
@@ -572,6 +593,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
         <div id="f-link" class="link-readonly"></div>
       </div>
       <div id="f-changed-notice" class="form-notice" role="status" hidden></div>
+      <div id="f-agent-lock" class="form-notice agent-notice" role="status" hidden></div>
+      <div id="f-agent-wait" class="form-notice agent-notice agent-wait" role="status" aria-live="polite" hidden>
+        <span class="codicon codicon-loading codicon-modifier-spin" aria-hidden="true"></span>
+        <span class="agent-wait-body">
+          <span>The AI agent is requesting to edit this note, but it is waiting for you to save your changes. Please save the note.</span>
+          <span class="agent-wait-meta"><bdi id="f-agent-wait-client" class="agent-wait-client"></bdi><span id="f-agent-wait-countdown" class="agent-wait-countdown"></span></span>
+        </span>
+      </div>
       <div class="field">
         <div class="field-label-row">
           <label for="f-title">Title</label>

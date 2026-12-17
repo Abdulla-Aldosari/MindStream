@@ -19,7 +19,7 @@ import {
 import { PROMPTS, findPrompt } from "../src/mcp/prompts";
 import { unwrapRules } from "../src/mcp/wrapRules";
 import { MCP_TOOLS } from "../src/mcp/tools";
-import { DATA_FILE_RULE, SHOW_IN_SIDEBAR_RULE, STATUS_RULE, TASKS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "../src/mcp/toolKit";
+import { DATA_FILE_RULE, RESTART_RULE, SHOW_IN_SIDEBAR_RULE, STATUS_RULE, TASKS_RULE, USER_FIRST_RULE, WORK_PAUSE_NOTE_RULE } from "../src/mcp/toolKit";
 
 /** The rules as one text with no line breaks inside a paragraph: a phrase is checked whole, wherever the copied text breaks its lines. */
 const RULES_TEXT = AGENT_RULES_SOURCE;
@@ -193,10 +193,10 @@ describe("the agent rules snippet", () => {
     }
   });
 
-  it("stays short: seven rules under the heading", () => {
+  it("stays short: ten rules under the heading (Stage 10 added the description tools, parallel calls and restart rules)", () => {
     const items = RULES_TEXT.split("\n").filter((line) => line.startsWith("- "));
-    assert.strictEqual(items.length, 7);
-    assert.ok(RULES_TEXT.length < 1800, String(RULES_TEXT.length));
+    assert.strictEqual(items.length, 10);
+    assert.ok(RULES_TEXT.length < 2300, String(RULES_TEXT.length));
   });
 
   it("carries the user-first, suggest-first, notes-are-records, empty-task-list, data-file, and reconnect rules", () => {
@@ -215,7 +215,8 @@ describe("the agent rules snippet", () => {
   });
 
   it("never tells the agent to write the Work Pause note or ties it to sessions", () => {
-    const rest = RULES_TEXT.split(", a hand-off").join("");
+    // The restart rule of file `03` R2 names a workspace handoff: it is about `rev`, not about sessions.
+    const rest = RULES_TEXT.split(", a hand-off").join("").split(RESTART_RULE).join("");
     assert.ok(!RULES_TEXT.includes("save_work_pause_note"));
     assert.ok(!SESSION_WORDS.test(rest), rest.match(SESSION_WORDS)?.[0]);
     assert.ok(!/session/i.test(rest));

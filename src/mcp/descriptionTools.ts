@@ -9,18 +9,22 @@ import { DescriptionPartResult } from "../notesService";
 import { UploadAction } from "../uploadStore";
 import { ToolData, ToolDefinition } from "./mcpTypes";
 import { SchemaProperties, WORKSPACE_RULE, WRITE_RULE, defineTool } from "./toolKit";
-import { changedList, noteReceipt, receiptCheck } from "./writeReceipt";
+import { agentWrite, changedList, noteReceipt } from "./writeReceipt";
 
 /**
- * The four description tools (file `08` T1 to T6, U-8, X1; file `11` § 0.5).
- * Built but not registered: they join `MCP_TOOLS` together with the locks of
- * file `13` (Stage 10), so until then no agent can call them (DEC-2). Every
- * rule is in `NotesService`; a handler checks the arguments, calls the service
- * once and awaits nothing before it (file `09` Q1).
+ * The four description tools (file `08` T1 to T6, U-8, X1; file `11` § 0.5),
+ * registered in `MCP_TOOLS` together with the locks of file `13`. Every rule is
+ * in `NotesService`; a handler checks the arguments, calls the service once
+ * with the client's name (`agentWrite`) and awaits nothing before it (file `09`
+ * Q1).
  */
 
 /** File `08` U-4: the part limit is a ceiling, not a size to aim for. */
 const PART_SIZE_RULE = "Parts may be smaller than this and of different lengths; split wherever your client or model needs to.";
+
+/** File `09` Q3: a single call has no protection against a repeat. */
+const UNKNOWN_OUTCOME_RULE =
+  "After an unknown outcome (WORKSPACE_NOT_RESPONDING, or the connection dropped), never send the text again blindly: read the note, compare descriptionLength with the length of the whole text you expect, and tell the user if you cannot establish what was saved.";
 
 const idProperty = { type: "string", description: "The note's id, from list_notes." };
 
@@ -64,7 +68,7 @@ function partTool(action: UploadAction, name: string, title: string, lead: strin
     kind: "write",
     destructive,
     replyBudget: "met",
-    run: (args, { notes, folder }, reply) => partReply(notes.writeDescriptionPart(action, args, { checkReceipt: receiptCheck(name, folder, reply) })),
+    run: (args, { notes, folder }, reply) => partReply(notes.writeDescriptionPart(action, args, agentWrite(name, folder, reply))),
   });
 }
 
@@ -76,6 +80,7 @@ export const newNoteDescription = partTool(
     "Writes the first description of a note that has none (right after add_note). Refused with DESCRIPTION_EXISTS if the note already has one.",
     "Text longer than limits.uploadPartChars: send part 1 alone with parts, then the other parts with the uploadId from its reply, in any order.",
     "Nothing is saved until saved: true. Text is stored exactly as sent.",
+    UNKNOWN_OUTCOME_RULE,
   ],
   false
 );
@@ -87,6 +92,7 @@ export const replaceNoteDescription = partTool(
   [
     "Replaces the whole description. Send expectedRev, the rev of your last read or receipt.",
     "Longer text: parts, as in new_note_description. A text sent in one call with empty text clears the description.",
+    UNKNOWN_OUTCOME_RULE,
   ],
   true
 );
@@ -135,12 +141,10 @@ export const editNoteDescription = defineTool({
   destructive: true,
   replyBudget: "met",
   run: (args, { notes, folder }, reply) => {
-    const { changed, captured, descriptionLength } = notes.editDescription(args.id, args.expectedRev, args.edits, {
-      checkReceipt: receiptCheck("edit_note_description", folder, reply),
-    });
+    const { changed, captured, descriptionLength } = notes.editDescription(args.id, args.expectedRev, args.edits, agentWrite("edit_note_description", folder, reply));
     return noteReceipt(captured, { changed: changedList(changed ? ["description"] : []), descriptionLength });
   },
 });
 
-/** The four tools, in the order of file `08` T1. Not in `MCP_TOOLS` until Stage 10 registers them with the locks. */
+/** The four tools, in the order of file `08` T1. */
 export const DESCRIPTION_TOOLS: readonly ToolDefinition[] = [newNoteDescription, replaceNoteDescription, appendNoteDescription, editNoteDescription];

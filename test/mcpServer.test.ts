@@ -44,7 +44,7 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
   });
 
   it("adds a note through a call and the data reaches the storage", async () => {
-    const answer = await endpoint.call(await endpoint.connect(), "add_note", { title: "From an agent", description: "Body" });
+    const answer = await endpoint.call(await endpoint.connect(), "add_note", { title: "From an agent" });
     assert.notStrictEqual(answer.isError, true, JSON.stringify(answer));
     const stored = endpoint.win.storage.getData().items[0];
     assert.deepStrictEqual(dataOf(answer), { ok: true, id: stored.id, title: "From an agent", rev: 1, workspace: "/work/a" });
@@ -55,14 +55,40 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
     assert.strictEqual(endpoint.win.storage.saved.length, 1);
   });
 
-  it("reads a note and appends to its description", async () => {
+  it("writes a description in parts, in any order, reads it, and appends to it (file `08` U-8, T2)", async () => {
     const client = await endpoint.connect();
-    const added = await endpoint.call(client, "add_note", { title: "N", description: "First" });
-    const id = dataOf<{ id: string }>(added).id;
+    const id = dataOf<{ id: string }>(await endpoint.call(client, "add_note", { title: "N" })).id;
+    const opened = dataOf<{ uploadId: string; saved: boolean; missing: number[] }>(await endpoint.call(client, "new_note_description", { id, part: 1, parts: 3, text: "One " }));
+    assert.deepStrictEqual([opened.saved, opened.missing], [false, [2, 3]]);
+    await endpoint.call(client, "new_note_description", { id, uploadId: opened.uploadId, part: 3, text: "three" });
+    const saved = dataOf<{ saved: boolean; rev: number; descriptionLength: number }>(
+      await endpoint.call(client, "new_note_description", { id, uploadId: opened.uploadId, part: 2, text: "two " })
+    );
+    assert.deepStrictEqual([saved.saved, saved.rev, saved.descriptionLength], [true, 2, 13]);
     const read = await endpoint.call(client, "get_note", { id });
-    assert.strictEqual(dataOf<{ description: string }>(read).description, "First");
-    await endpoint.call(client, "update_note", { id, appendDescription: "Second" });
-    assert.strictEqual(endpoint.win.items.get(id)!.description, "First\n\nSecond");
+    assert.strictEqual(dataOf<{ description: string }>(read).description, "One two three");
+    await endpoint.call(client, "append_note_description", { id, part: 1, parts: 1, text: "\n\nSecond" });
+    assert.strictEqual(endpoint.win.items.get(id)!.description, "One two three\n\nSecond");
+  });
+
+  it("refuses the old description inputs and expectedRev on a small write, and changes nothing (file `07` W1, W7, W9)", async () => {
+    const client = await endpoint.connect();
+    const id = dataOf<{ id: string }>(await endpoint.call(client, "add_note", { title: "N" })).id;
+    const before = JSON.stringify(endpoint.win.storage.getData());
+    for (const [name, args] of [
+      ["add_note", { title: "M", description: "Body" }],
+      ["update_note", { id, description: "New" }],
+      ["update_note", { id, appendDescription: "More" }],
+      ["update_note", { id, title: "T", expectedRev: 1 }],
+      ["set_note_status", { id, status: "completed", expectedRev: 1 }],
+      ["set_note_archived", { id, archived: true, expectedRev: 1 }],
+    ] as const) {
+      const answer = await endpoint.call(client, name, args);
+      // The SDK checks the schema first (MEAS-1): an unknown argument is its plain-text error, not MindStream's envelope.
+      assert.strictEqual(answer.isError, true, `${name} ${JSON.stringify(args)}`);
+      assert.ok((answer.content?.[0]?.text ?? "").includes("must NOT have additional properties"), JSON.stringify(answer));
+    }
+    assert.strictEqual(JSON.stringify(endpoint.win.storage.getData()), before);
   });
 
   it("returns a refusal as an error result with its code, and the data is unchanged", async () => {
@@ -116,8 +142,9 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
 
   it("answers with one text block that is exactly one JSON object starting with ok: true, no sentence and no structuredContent", async () => {
     const client = await endpoint.connect();
-    const added = await endpoint.call(client, "add_note", { title: "Plan", description: "Phase 1, then phase 2" });
+    const added = await endpoint.call(client, "add_note", { title: "Plan" });
     const id = dataOf<{ id: string }>(added).id;
+    await endpoint.call(client, "new_note_description", { id, part: 1, parts: 1, text: "Phase 1, then phase 2" });
     const read = await endpoint.call(client, "get_note", { id });
     assert.strictEqual(read.content?.length, 1);
     assert.strictEqual(read.structuredContent, undefined);

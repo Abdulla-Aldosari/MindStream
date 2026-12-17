@@ -26,6 +26,8 @@ export const MODAL_GUTTER = 24;
 
 export const state = {
   items: [],
+  // The open agent uploads ({ noteId, uploadId, client, title }), from the host's state.
+  agentJobs: [],
   types: [],
   categories: [],
   statusLabels: {},

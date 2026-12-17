@@ -52,7 +52,9 @@ export interface WebviewMessage {
     | "closeDescriptionEditor"
     | "openNotePreview"
     | "setTaskCompleted"
-    | "focusCategoryResult";
+    | "focusCategoryResult"
+    | "noteEditorState"
+    | "cancelAgentJob";
   id?: string;
   /** `focusCategoryResult` only: the host's request id echoed back, and what the page did. Never trusted as is (see `parseFocusAnswer`). */
   requestId?: number;
@@ -97,6 +99,11 @@ export interface WebviewMessage {
   completed?: boolean;
   /** `openDescriptionEditor`: show the description in the Markdown preview instead of the text editor. */
   preview?: boolean;
+  /** `noteEditorState`: the existing note the form edits (`null` when no such form is open), and whether it has unsaved changes (file `13` K12). `cancelAgentJob`: the note of the job. */
+  noteId?: unknown;
+  dirty?: unknown;
+  /** `cancelAgentJob`: the upload the bar showed, so a cancel never ends a newer upload of the same note (file `13` K3). */
+  uploadId?: unknown;
 }
 
 /** The answer to "this note form has changes: save, discard, or keep editing?". */
@@ -353,6 +360,8 @@ export class SidebarController {
       case "deleteItem": {
         const item = this.notes.getNote(msg.id);
         this.notes.checkWritable();
+        // A note an agent is writing is refused before the question, and again after it (file `13` K9).
+        this.notes.checkNoteFree(item.id);
         if (await this.ui.confirmDeleteNote(item.title)) {
           this.notes.deleteNote(item.id);
         }
@@ -377,6 +386,8 @@ export class SidebarController {
           // Refused with its reason before any question.
           this.notes.deleteCategory(cat.id);
         }
+        // A category that holds a note an agent is writing is refused before the question, and again after it.
+        this.notes.checkCategoryFree(cat.id);
         const count = this.categories.countItems(cat.id);
         if (await this.ui.confirmDeleteCategory(cat.label, count)) {
           this.notes.deleteCategory(cat.id);
@@ -438,6 +449,14 @@ export class SidebarController {
         if (await this.ui.confirmRestoreEmojiPalette()) {
           await this.emoji.setPalette(DEFAULT_EMOJI_PALETTE);
         }
+        break;
+      case "noteEditorState":
+        // The webview's report of its note form; the gate reads it (file `13` K4, K12).
+        this.notes.setEditorState(msg.noteId, msg.dirty);
+        break;
+      case "cancelAgentJob":
+        // The bar's Cancel (file `13` K3): only the job the bar showed ends.
+        this.notes.cancelUpload(msg.noteId, msg.uploadId);
         break;
       case "setDescriptionHeight":
         if (typeof msg.height === "number") {

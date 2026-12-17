@@ -9,10 +9,10 @@ import { writeReceiptTooLarge } from "../domainError";
 import { ID_LENGTH } from "../ids";
 import { MINDSTREAM_STATUSES } from "../models";
 import { MAX_ICON, MAX_LABEL, MAX_NOTE_DESCRIPTION, MAX_NOTE_TITLE, MAX_TASKS } from "../noteInput";
-import { CapturedNote } from "../notesService";
+import { CapturedNote, WriteOptions } from "../notesService";
 import { MAX_UPLOAD_PARTS, UPLOAD_ID_LENGTH } from "../uploadStore";
 import { ToolData } from "./mcpTypes";
-import { ReplyContext, replyBytesOf } from "./replyBudget";
+import { ReplyContext, agentName, replyBytesOf } from "./replyBudget";
 import { VIEW_FOCUS_REASONS, VIEW_NOT_SHOWN_MESSAGES } from "./viewPort";
 
 /**
@@ -126,4 +126,12 @@ export function receiptCheck(toolName: string, folder: string, reply: ReplyConte
       throw writeReceiptTooLarge();
     }
   };
+}
+
+/**
+ * The options of a write to an existing note by an agent (file `13` K9): the receipt check, and the
+ * client's name, so the write meets `NOTE_BEING_EDITED` (K4) and an upload shows who opened it (K7).
+ */
+export function agentWrite(toolName: string, folder: string, reply: ReplyContext): WriteOptions {
+  return { checkReceipt: receiptCheck(toolName, folder, reply), agent: agentName(reply.profile) };
 }

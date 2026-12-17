@@ -53,7 +53,7 @@ describe("NotesService refusals change nothing", () => {
     const writes: (() => unknown)[] = [
       () => notes.addNote({ title: "B" }),
       () => notes.updateNote(id, { title: "B" }),
-      () => notes.updateNote(id, { appendDescription: "x" }),
+      () => notes.writeDescriptionPart("append", { id, part: 1, parts: 1, text: "x" }),
       () => notes.changeStatus(id, "completed"),
       () => notes.setTaskCompleted(id, 0, "T", true),
       () => notes.deleteNote(id),
@@ -139,10 +139,12 @@ describe("NotesService refusals change nothing", () => {
       "LINK_INVALID",
       "LIST_EXPIRED",
       "NOTE_ARCHIVED",
+      "NOTE_BEING_EDITED",
       "NOTE_BUSY",
       "NOT_FOUND",
       "NO_MATCH",
       "STORAGE_BLOCKED",
+      "UPLOAD_CANCELED",
       "UPLOAD_UNKNOWN",
       "WORK_PAUSED",
       "WRITE_FAILED",
@@ -223,17 +225,12 @@ describe("NotesService notes", () => {
     assert.strictEqual(changes(), 0);
   });
 
-  it("appendDescription adds a paragraph without a base, trims nothing, and can never overwrite", () => {
+  it("the old appendDescription input is gone (file `07` W7): it is not a field of the patch, and nothing is appended", () => {
     const { notes, items, typeId } = setup();
-    const id = items.create({ typeId, title: "A", description: "First.\n" }).id;
-    notes.updateNote(id, { appendDescription: "  Cause: locked file.  " });
-    // File `08` X3: neither the stored end nor the added text is trimmed; only the blank line is added.
-    assert.strictEqual(items.get(id)!.description, "First.\n\n\n  Cause: locked file.  ");
-    const empty = items.create({ typeId, title: "B" }).id;
-    notes.updateNote(empty, { appendDescription: "Only" });
-    assert.strictEqual(items.get(empty)!.description, "Only");
-    assert.throws(() => notes.updateNote(id, { appendDescription: "  " }), code("INVALID_INPUT"));
-    assert.throws(() => notes.updateNote(id, { appendDescription: "x", description: "y" }, { expectedRev: items.get(id)!.rev }), code("INVALID_INPUT"));
+    const id = items.create({ typeId, title: "A", description: "First." }).id;
+    const patch: Record<string, unknown> = { appendDescription: "More" };
+    assert.deepStrictEqual(notes.updateNote(id, patch).changes, []);
+    assert.strictEqual(items.get(id)!.description, "First.");
   });
 
   it("changeStatus reports the status it replaced and writes nothing when it is the same", () => {
@@ -319,7 +316,7 @@ describe("NotesService concurrency", () => {
   it("commands need no base: status, append, a single task, and other fields still work on a note changed elsewhere", () => {
     const { notes, items, id } = readThenChangedElsewhere();
     notes.changeStatus(id, "in-progress");
-    notes.updateNote(id, { appendDescription: "Verified by hand." });
+    notes.writeDescriptionPart("append", { id, part: 1, parts: 1, text: "\n\nVerified by hand." });
     notes.setTaskCompleted(id, 0, "Repro", true);
     notes.updateNote(id, { title: "Fix the save", priority: "critical" });
     const note = items.get(id)!;

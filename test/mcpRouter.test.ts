@@ -143,8 +143,8 @@ describe("workspace router: routing among three windows in one process", () => {
   it("returns a CONFLICT of the other window with the note id and its current rev at the top level and no note", async () => {
     const note = b.items.create({ typeId: b.typeId, title: "N", description: "Old" });
     b.items.update(note.id, { description: "Older" });
-    const stale = { workspace: "/work/b", id: note.id, description: "New", expectedRev: 1 };
-    const failure = refused(await a.caller()("update_note", stale), "CONFLICT");
+    const stale = { workspace: "/work/b", id: note.id, part: 1, parts: 1, text: "New", expectedRev: 1 };
+    const failure = refused(await a.caller()("replace_note_description", stale), "CONFLICT");
     assert.deepStrictEqual(failure.fields, { id: note.id, rev: 2 });
     assert.strictEqual(failure.fix, "Read the note again, then redo your change on what you read.");
     assert.ok(!JSON.stringify(failure).includes("Old"), "the stored description is never sent");

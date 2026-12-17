@@ -389,7 +389,14 @@ export function activate(context: vscode.ExtensionContext): MindStreamExports {
   context.subscriptions.push(
     vscode.commands.registerCommand(
       "mindstream.importJson",
-      unlessWorkPaused(() => importJson(deps, storage, () => sidebar?.refresh()))
+      unlessWorkPaused(() =>
+        importJson(
+          deps,
+          storage,
+          () => sidebar?.refresh(),
+          () => notes.lockedNoteTitle()
+        )
+      )
     )
   );
   context.subscriptions.push(

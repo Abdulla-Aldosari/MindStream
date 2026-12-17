@@ -2799,3 +2799,116 @@ body.work-pause-locked:not(.data-file-locked) > :not(.work-pause):not(.work-paus
     display: none;
   }
 }
+
+/* ===== Agent jobs: the bar, the card badge and the form notices (file `13` K3 to K7) ===== */
+
+/* Fixed under the list: the list scrolls, the bar stays. */
+.agent-jobs {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px var(--gap);
+  border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  background: var(--vscode-sideBar-background, transparent);
+  font-size: 12px;
+}
+
+.agent-job {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.agent-job-spinner {
+  flex: none;
+}
+
+/* One line, cut with an ellipsis; the full title is in the tooltip. */
+.agent-job-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.agent-job-cancel {
+  flex: none;
+  padding: 2px 8px;
+}
+
+.agent-jobs-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+
+.agent-jobs-summary:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+.agent-jobs-count {
+  flex: 1;
+}
+
+.agent-jobs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.agent-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.card.agent-locked .card-actions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.agent-notice {
+  border-left-color: var(--vscode-progressBar-background, var(--vscode-focusBorder));
+}
+
+.agent-wait {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.agent-wait-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.agent-wait-meta {
+  display: flex;
+  gap: 8px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.agent-wait-countdown {
+  font-variant-numeric: tabular-nums;
+}

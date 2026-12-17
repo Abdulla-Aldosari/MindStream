@@ -27,6 +27,7 @@ import { DescriptionPages, MAX_PAGE_OBJECTS, PAGE_NUMBER_STAND_IN, cutPages, fit
 import { noteSummaryShape } from "../src/mcp/noteView";
 import { listPageMax } from "../src/mcp/listSnapshots";
 import { BLOCKED, FakeFiles, FakeView, InMemoryStorage, TEST_FOLDER, UNKNOWN_ID } from "./helpers";
+import { MAX_UPLOAD_PARTS, UPLOAD_PART_CHARS } from "../src/uploadStore";
 
 const SAFE = contextOf("safe");
 const ZOO = contextOf("zoo");
@@ -608,10 +609,17 @@ describe("get_work_pause_note in pages (file 11 A2)", () => {
 });
 
 describe("project_summary limits (file 11 F3, F4)", () => {
-  it("reports replyBytes, listPageMax and descriptionChars, never workspaceID", async () => {
+  it("reports replyBytes, listPageMax, descriptionChars, uploadPartChars and uploadPartsMax, never workspaceID", async () => {
     const { call } = setup();
     const data = ok(await call("project_summary", {}));
-    assert.deepStrictEqual(data.limits, { replyBytes: SAFE.replyBytes, listPageMax: listPageMax(SAFE.replyBytes), descriptionChars: MAX_NOTE_DESCRIPTION });
+    assert.deepStrictEqual(data.limits, {
+      replyBytes: SAFE.replyBytes,
+      listPageMax: listPageMax(SAFE.replyBytes),
+      descriptionChars: MAX_NOTE_DESCRIPTION,
+      uploadPartChars: UPLOAD_PART_CHARS,
+      uploadPartsMax: MAX_UPLOAD_PARTS,
+    });
+    assert.deepStrictEqual([UPLOAD_PART_CHARS, MAX_UPLOAD_PARTS], [50_000, 20], "DEC-36 and file 08 X4");
     assert.strictEqual("workspaceID" in data, false);
   });
 

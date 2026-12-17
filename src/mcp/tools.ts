@@ -8,6 +8,7 @@
 import { ToolDefinition } from "./mcpTypes";
 import { READ_TOOLS } from "./readTools";
 import { addNote, setNoteTasks, updateNote } from "./writeTools";
+import { DESCRIPTION_TOOLS } from "./descriptionTools";
 import { setNoteArchived, setNoteStatus, setTaskCompleted } from "./noteStateTools";
 import { addCategory, addType } from "./catalogTools";
 import { focusCategory } from "./viewTools";
@@ -24,6 +25,7 @@ export const MCP_TOOLS: readonly ToolDefinition[] = [
   ...READ_TOOLS,
   addNote,
   updateNote,
+  ...DESCRIPTION_TOOLS,
   setNoteStatus,
   setNoteTasks,
   setTaskCompleted,

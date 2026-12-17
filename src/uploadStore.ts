@@ -15,8 +15,11 @@ import { Clock, systemClock } from "./clock";
  * when the text is saved) is in `NotesService`, the one entry point for
  * writes. An upload ends 10 minutes after its last accepted part, found on
  * the spot by `find` or freed by the window's sweep, at a window reload (the
- * store lives in memory only), or when the service drops it. No cap on the
- * number of uploads and no `vscode` import.
+ * store lives in memory only), when the service drops it, or when the user
+ * cancels it (file `13` K3); a canceled `uploadId` is remembered for 10
+ * minutes (K11). Listeners hear every change of the open set, so the sidebar's
+ * bar follows it with no call (K13). No cap on the number of uploads and no
+ * `vscode` import.
  */
 
 /** Most parts one upload may have (file `08` X4; provisional, not measured). */
@@ -25,6 +28,8 @@ export const MAX_UPLOAD_PARTS = 20;
 export const UPLOAD_PART_CHARS = 50_000;
 /** An open upload ends this long after its last accepted part (file `08` U-5). */
 export const UPLOAD_IDLE_MS = 600_000;
+/** A canceled `uploadId` answers `UPLOAD_CANCELED` this long after the cancel, then `UPLOAD_UNKNOWN` (file `13` K11). */
+export const CANCEL_RECORD_MS = 600_000;
 /** Characters of an `uploadId`: base64url of 9 random bytes. Opaque to the caller (file `11` F6). */
 export const UPLOAD_ID_LENGTH = 12;
 
@@ -36,6 +41,8 @@ export interface OpenUpload {
   readonly noteId: string;
   readonly uploadId: string;
   readonly action: UploadAction;
+  /** The name of the client that opened it, as the sidebar's bar shows it (file `13` K7). */
+  readonly client: string;
   /** How many parts the whole text has. */
   readonly parts: number;
   /** UTF-16 units of the whole text, when part 1 sent it. */
@@ -52,6 +59,7 @@ export interface OpenUpload {
 /** What part 1 opens: everything but the text and the times. */
 export interface UploadOpening {
   action: UploadAction;
+  client: string;
   parts: number;
   totalLength?: number;
   expectedRev?: number;
@@ -61,6 +69,7 @@ interface Slot {
   noteId: string;
   uploadId: string;
   action: UploadAction;
+  client: string;
   parts: number;
   totalLength?: number;
   expectedRev?: number;
@@ -108,6 +117,9 @@ export function joinedTextWith(upload: OpenUpload, part: number, text: string): 
 
 export class UploadStore {
   private readonly slots = new Map<string, Slot>();
+  /** Canceled `uploadId` to its note and the time of the cancel (file `13` K11). */
+  private readonly canceled = new Map<string, { noteId: string; at: number }>();
+  private readonly listeners = new Set<() => void>();
 
   constructor(
     readonly clock: Clock = systemClock(),
@@ -118,14 +130,37 @@ export class UploadStore {
     return now - slot.lastAcceptedAt >= UPLOAD_IDLE_MS;
   }
 
+  /** Called after every change of the open uploads: opened, ended, canceled, expired. */
+  onDidChange(listener: () => void): { dispose(): void } {
+    this.listeners.add(listener);
+    return { dispose: () => this.listeners.delete(listener) };
+  }
+
+  private notify(): void {
+    for (const listener of [...this.listeners]) {
+      try {
+        listener();
+      } catch {
+        // A listener (the sidebar's refresh) never turns a change of the uploads into a failure.
+      }
+    }
+  }
+
   /** The open upload of a note, or `undefined`. An expired one is dropped on the spot (file `13` K13). */
   find(noteId: string): OpenUpload | undefined {
     const slot = this.slots.get(noteId);
     if (slot && this.expired(slot, this.clock())) {
       this.slots.delete(noteId);
+      this.notify();
       return undefined;
     }
     return slot;
+  }
+
+  /** Every open upload that has not expired, oldest first. Drops nothing, so it is safe inside a listener. */
+  list(): OpenUpload[] {
+    const now = this.clock();
+    return [...this.slots.values()].filter((slot) => !this.expired(slot, now));
   }
 
   /**
@@ -139,6 +174,7 @@ export class UploadStore {
       noteId,
       uploadId: restarted?.uploadId ?? this.newUploadId(),
       action: opening.action,
+      client: opening.client,
       parts: opening.parts,
       totalLength: opening.totalLength,
       expectedRev: opening.expectedRev,
@@ -147,6 +183,7 @@ export class UploadStore {
       lastAcceptedAt: this.clock(),
     };
     this.slots.set(noteId, slot);
+    this.notify();
     return slot;
   }
 
@@ -164,21 +201,66 @@ export class UploadStore {
 
   /** Ends the open upload of a note, if any: its parts are dropped and the note is free. */
   drop(noteId: string): void {
-    this.slots.delete(noteId);
+    if (this.slots.delete(noteId)) {
+      this.notify();
+    }
   }
 
-  /** Frees every expired upload; the sweep's task (file `13` K13). */
+  /**
+   * The user's cancel from the sidebar's bar (file `13` K3, K11): ends the open upload of the note when
+   * it is the one named, and remembers its `uploadId`. Returns whether it ended one.
+   */
+  cancel(noteId: string, uploadId: string): boolean {
+    const slot = this.find(noteId);
+    if (!slot || slot.uploadId !== uploadId) {
+      return false;
+    }
+    this.slots.delete(noteId);
+    this.canceled.set(uploadId, { noteId, at: this.clock() });
+    this.notify();
+    return true;
+  }
+
+  /** Whether the user canceled this upload of the note less than `CANCEL_RECORD_MS` ago. An expired record is dropped on the spot. */
+  isCanceled(noteId: string, uploadId: string): boolean {
+    const record = this.canceled.get(uploadId);
+    if (!record) {
+      return false;
+    }
+    if (this.clock() - record.at >= CANCEL_RECORD_MS) {
+      this.canceled.delete(uploadId);
+      return false;
+    }
+    return record.noteId === noteId;
+  }
+
+  /** Frees every expired upload and cancel record; the sweep's task (file `13` K13). Tells the listeners when an upload ended. */
   sweep(): void {
     const now = this.clock();
+    let freed = false;
     for (const [noteId, slot] of this.slots) {
       if (this.expired(slot, now)) {
         this.slots.delete(noteId);
+        freed = true;
       }
+    }
+    for (const [uploadId, record] of this.canceled) {
+      if (now - record.at >= CANCEL_RECORD_MS) {
+        this.canceled.delete(uploadId);
+      }
+    }
+    if (freed) {
+      this.notify();
     }
   }
 
   /** How many uploads are held, expired ones included until they are found or swept. */
   get size(): number {
     return this.slots.size;
+  }
+
+  /** How many cancel records are held, expired ones included until they are read or swept. */
+  get canceledSize(): number {
+    return this.canceled.size;
   }
 }

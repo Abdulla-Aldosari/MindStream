@@ -72,12 +72,14 @@ function at(result: ToolResult, path: string): unknown {
 }
 
 describe("MCP tool definitions", () => {
-  it("lists the 18 tools, with unique names", () => {
+  it("lists the 22 tools, with unique names", () => {
     const names = MCP_TOOLS.map((t) => t.name);
     assert.deepStrictEqual(names.slice().sort(), [
       "add_category",
       "add_note",
       "add_type",
+      "append_note_description",
+      "edit_note_description",
       "focus_category",
       "get_note",
       "get_note_description",
@@ -87,7 +89,9 @@ describe("MCP tool definitions", () => {
       "get_work_pause_note",
       "list_notes",
       "list_types_and_categories",
+      "new_note_description",
       "project_summary",
+      "replace_note_description",
       "set_note_archived",
       "set_note_status",
       "set_note_tasks",
@@ -218,13 +222,16 @@ describe("MCP tool definitions", () => {
   });
 
   it("describes the rules of update_note and add_note", () => {
-    assert.ok(findTool("update_note")!.description.includes("appendDescription"));
-    assert.ok(findTool("update_note")!.description.includes("expectedRev"));
-    assert.ok(!findTool("update_note")!.description.includes("expectedUpdatedAt"));
-    assert.ok(!("expectedUpdatedAt" in (findTool("update_note")!.inputSchema.properties as object)));
+    // File `07` W7, W9: four fields, no description input and no expectedRev.
+    assert.deepStrictEqual(Object.keys(findTool("update_note")!.inputSchema.properties as object).sort(), ["categoryId", "id", "priority", "title", "typeId", "workspace"]);
+    assert.ok(!findTool("update_note")!.description.includes("appendDescription"));
+    assert.ok(!findTool("update_note")!.description.includes("expectedRev"));
+    assert.ok(findTool("update_note")!.description.includes("new_note_description, replace_note_description, append_note_description, edit_note_description"));
     assert.ok(findTool("get_note")!.description.includes("expectedRev"));
-    assert.ok(findTool("update_note")!.description.includes("CONFLICT"));
     assert.ok(findTool("update_note")!.description.includes("Code links cannot be edited"));
+    // File `07` W1 and file `11` § 0.8: add_note takes no description and says where it goes.
+    assert.ok(!("description" in (findTool("add_note")!.inputSchema.properties as object)));
+    assert.ok(findTool("add_note")!.description.includes("write the description with new_note_description (it takes no rev)"));
     assert.ok(findTool("add_note")!.description.includes("verify by hand"));
     assert.ok(findTool("add_note")!.description.includes("Pick typeId from list_types_and_categories"));
     assert.ok(findTool("add_note")!.description.includes("relative to the project root"));
@@ -347,11 +354,11 @@ describe("MCP read tools", () => {
 describe("MCP write tools succeed", () => {
   it("add_note creates a note with defaults, and returns only its receipt: id, title, rev", async () => {
     const { call, storage } = setup();
-    const result = await call("add_note", { title: "Fix save", description: "Body", priority: "high" });
+    const result = await call("add_note", { title: "Fix save", priority: "high" });
     const stored = storage.getData().items[0];
     assert.deepStrictEqual(ok(result).data, { id: stored.id, title: "Fix save", rev: 1 });
     assert.strictEqual(stored.status, "pending");
-    assert.strictEqual(stored.description, "Body");
+    assert.strictEqual(stored.description, undefined);
     assert.strictEqual(storage.getData().items.length, 1);
   });
 
@@ -373,25 +380,38 @@ describe("MCP write tools succeed", () => {
     assert.deepStrictEqual(link.anchor!.text, ["two", "three"]);
   });
 
-  it("update_note appends to the description without a base, and reports the changed fields", async () => {
+  it("update_note changes the small fields without a base, and reports the changed fields", async () => {
     const { call, items, typeId } = setup();
     const id = items.create({ typeId, title: "N", description: "First" }).id;
-    const result = await call("update_note", { id, appendDescription: "Second", title: "N2" });
-    assert.deepStrictEqual(ok(result).data, { id, title: "N2", rev: 2, changed: ["title", "description"] });
-    assert.strictEqual(items.get(id)!.description, "First\n\nSecond");
+    const result = await call("update_note", { id, title: "N2" });
+    assert.deepStrictEqual(ok(result).data, { id, title: "N2", rev: 2, changed: ["title"] });
+    assert.strictEqual(items.get(id)!.description, "First");
     const same = await call("update_note", { id, title: "N2" });
     assert.deepStrictEqual(ok(same).data, { id, title: "N2", rev: 2, changed: [] });
     const none = await call("update_note", { id });
     assert.deepStrictEqual(ok(none).data, { id, title: "N2", rev: 2, changed: [] }, "a call with no field succeeds and changes nothing");
   });
 
-  it("update_note replaces the description only with the version it read", async () => {
-    const { call, items, typeId } = setup();
+  it("update_note takes no description, appendDescription or expectedRev: each is INVALID_INPUT as an unknown argument, and nothing changes (W7, W9)", async () => {
+    const { call, items, typeId, snapshot } = setup();
     const note = items.create({ typeId, title: "N", description: "Old" });
-    refused(await call("update_note", { id: note.id, description: "New" }), "INVALID_INPUT");
-    const done = await call("update_note", { id: note.id, description: "New", expectedRev: note.rev });
-    assert.deepStrictEqual(ok(done).data, { id: note.id, title: "N", rev: 2, changed: ["description"] });
-    assert.strictEqual(items.get(note.id)!.description, "New");
+    const unchanged = snapshot();
+    for (const args of [{ description: "New", expectedRev: note.rev }, { appendDescription: "More" }, { title: "T", expectedRev: note.rev }]) {
+      const failure = refused(await call("update_note", { id: note.id, ...args }), "INVALID_INPUT");
+      assert.ok(failure.message.startsWith("Unknown arguments"), failure.message);
+    }
+    refused(await call("set_note_status", { id: note.id, status: "completed", expectedRev: note.rev }), "INVALID_INPUT");
+    refused(await call("set_note_archived", { id: note.id, archived: true, expectedRev: note.rev }), "INVALID_INPUT");
+    refused(await call("add_note", { title: "M", description: "Body" }), "INVALID_INPUT");
+    unchanged();
+  });
+
+  it("a small write sent from an old view is applied and reported, with no expectedRev (W9, the owner's choice)", async () => {
+    const { call, items, typeId } = setup();
+    const id = items.create({ typeId, title: "N" }).id;
+    items.update(id, { title: "Renamed elsewhere" });
+    const result = ok(await call("set_note_status", { id, status: "completed" })).data;
+    assert.deepStrictEqual([result.title, result.previous, result.rev], ["Renamed elsewhere", "pending", 3]);
   });
 
   it("set_note_status returns the status and the previous one, and keeps rev when nothing changed", async () => {
@@ -403,12 +423,12 @@ describe("MCP write tools succeed", () => {
     assert.deepStrictEqual(ok(again).data, { id, title: "N", rev: 2, changed: [], status: "in-progress", previous: "in-progress" }, "a write that changes nothing keeps rev");
   });
 
-  it("update_note refuses an expectedRev that is not a whole number of 1 or more, and changes nothing", async () => {
+  it("replace_note_description refuses an expectedRev that is not a whole number of 1 or more, and changes nothing", async () => {
     const { call, items, typeId, snapshot } = setup();
     const id = items.create({ typeId, title: "N", description: "Old" }).id;
     const unchanged = snapshot();
     for (const expectedRev of [0, 1.5]) {
-      refused(await call("update_note", { id, description: "New", expectedRev }), "INVALID_INPUT");
+      refused(await call("replace_note_description", { id, part: 1, parts: 1, text: "New", expectedRev }), "INVALID_INPUT");
     }
     unchanged();
   });
@@ -765,7 +785,7 @@ describe("MCP write tools refuse and change nothing", () => {
     // 10:02: the user edits the note while the agent is still thinking.
     items.update(note.id, { description: "User wrote this" });
     // 10:03: the agent rewrites from its old copy.
-    const stale = refused(await call("update_note", { id: note.id, description: "Agent rewrite", expectedRev: readRev }), "CONFLICT");
+    const stale = refused(await call("replace_note_description", { id: note.id, part: 1, parts: 1, text: "Agent rewrite", expectedRev: readRev }), "CONFLICT");
     assert.deepStrictEqual(stale.fields, { id: note.id, rev: 2 });
     assert.strictEqual(stale.message, "The note changed since your rev 1 (now 2).");
     assert.strictEqual(stale.fix, "Read the note again, then redo your change on what you read.");
@@ -774,8 +794,8 @@ describe("MCP write tools refuse and change nothing", () => {
     // The agent reads the note again and redoes its change on it, with the new version.
     const again = await call("get_note", { id: note.id });
     assert.strictEqual(at(again, "description"), "User wrote this");
-    const retry = await call("update_note", { id: note.id, description: "User wrote this\n\nAgent addition", expectedRev: at(again, "rev") });
-    assert.deepStrictEqual(ok(retry).data, { id: note.id, title: "N", rev: 3, changed: ["description"] });
+    const retry = await call("replace_note_description", { id: note.id, part: 1, parts: 1, text: "User wrote this\n\nAgent addition", expectedRev: at(again, "rev") });
+    assert.deepStrictEqual(ok(retry).data, { id: note.id, title: "N", rev: 3, saved: true, changed: ["description"], descriptionLength: 31 });
     assert.strictEqual(items.get(note.id)!.description, "User wrote this\n\nAgent addition");
   });
 
@@ -806,7 +826,7 @@ describe("MCP write tools refuse and change nothing", () => {
     refused(await call("set_task_completed", { id, index: 0, title: "B", completed: true }), "CONFLICT");
     refused(await call("set_task_completed", { id, index: 0, title: "A", completed: true }), "NOTE_ARCHIVED");
     refused(await call("set_note_status", { id, status: "done" }), "INVALID_INPUT");
-    refused(await call("update_note", { id, expectedRev: 1, title: "B" }), "CONFLICT");
+    refused(await call("set_note_tasks", { id, expectedRev: 9, tasks: [] }), "CONFLICT");
     unchanged();
   });
 });

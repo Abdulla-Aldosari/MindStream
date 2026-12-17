@@ -16,6 +16,7 @@ import { flashCard } from "./list.js";
 import { fillPriorityControl } from "./priorityControl.js";
 import { bindLimitCounter, isOverLimit, refreshLimit } from "./limitCounter.js";
 import { getFormTasks, isFocusMode, resetTaskListScroll, setFormTasks } from "./taskEditor.js";
+import { agentJobFor } from "./agentJobs.js";
 
 const MIN_DESCRIPTION_HEIGHT = 55;
 const MAX_DESCRIPTION_HEIGHT = 600;
@@ -41,6 +42,17 @@ let openAfterSave = null;
 // True while the description is being edited in an editor tab. The textarea is
 // then read-only and shows the tab's text, so the text has a single source.
 let descExternal = false;
+
+// The form's state as last reported to the host ({ noteId, dirty }): the host's
+// gate refuses an agent's write of a note whose form has unsaved changes
+// (file `13` K4, K12). Only an existing note is reported; a new note never is.
+let reportedEditor = { noteId: null, dirty: false };
+let editorReportQueued = false;
+// The waiting notice of an agent refused because of this form (file `13` K5):
+// two minutes from the last refused try, counted here, not in the host.
+const AGENT_WAIT_MS = 120000;
+let agentWaitTimer = null;
+let agentWaitUntil = 0;
 
 const PREVIEW_HINT = "Ctrl+Click: open in the Markdown preview";
 const PREVIEW_HINT_EMPTY = "Ctrl+Click: Markdown preview (the description is empty)";
@@ -107,6 +119,7 @@ export function handleDescriptionEditorText(msg) {
     $("f-desc").value = msg.text;
     refreshLimit("f-desc");
     refreshPreviewHint();
+    queueEditorReport();
   }
 }
 
@@ -114,6 +127,7 @@ export function handleDescriptionEditorText(msg) {
 export function handleDescriptionEditorClosed(msg) {
   if (descExternal && !modalEl.hidden) {
     setDescExternal(false, msg.text);
+    queueEditorReport();
   }
 }
 
@@ -129,6 +143,89 @@ function currentForm() {
   });
 }
 
+// True when the open form of an existing note differs from what it opened with
+// (the description tab's edits included: they are in the textarea).
+function isFormDirty() {
+  return !modalEl.hidden && !!state.editingId && !!initialForm && NoteForm.hasChanges(initialForm, currentForm());
+}
+
+// Tells the host when the form's state changes: clean to unsaved, back to clean
+// (an undo included), a confirmed save or a close (the form is gone).
+function reportEditorState() {
+  editorReportQueued = false;
+  const noteId = !modalEl.hidden && state.editingId ? state.editingId : null;
+  const dirty = !!noteId && isFormDirty();
+  if (noteId === reportedEditor.noteId && dirty === reportedEditor.dirty) {
+    return;
+  }
+  reportedEditor = { noteId, dirty };
+  vscode.postMessage({ type: "noteEditorState", noteId, dirty });
+}
+
+// Every input, click or key may change a field (custom selects, the task list,
+// the priority control and the emoji picker change them by script), so the
+// check runs once after the page handled the event.
+function queueEditorReport() {
+  if (editorReportQueued) {
+    return;
+  }
+  editorReportQueued = true;
+  setTimeout(reportEditorState, 0);
+}
+
+function renderAgentWait() {
+  const left = Math.max(0, agentWaitUntil - Date.now());
+  if (left === 0 || modalEl.hidden) {
+    hideAgentWait();
+    return;
+  }
+  const seconds = Math.ceil(left / 1000);
+  $("f-agent-wait-countdown").textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function hideAgentWait() {
+  if (agentWaitTimer !== null) {
+    clearInterval(agentWaitTimer);
+    agentWaitTimer = null;
+  }
+  $("f-agent-wait").hidden = true;
+}
+
+// The host refused an agent's write because of unsaved changes. Only a form
+// still open on that note, and still changed, shows the notice; a new refusal
+// restarts the countdown, and at zero only the notice goes.
+export function handleAgentWriteRefused(msg) {
+  if (modalEl.hidden || !state.editingId || msg.noteId !== state.editingId || !isFormDirty()) {
+    return;
+  }
+  $("f-agent-wait-client").textContent = typeof msg.clientName === "string" ? msg.clientName : "";
+  agentWaitUntil = Date.now() + AGENT_WAIT_MS;
+  $("f-agent-wait").hidden = false;
+  renderAgentWait();
+  if (agentWaitTimer === null) {
+    agentWaitTimer = setInterval(renderAgentWait, 1000);
+  }
+}
+
+// While an agent writes the open note's description, the form says so and its
+// Save is disabled (comfort: the host refuses the Save anyway, keeping the text).
+function isFormAgentLocked() {
+  return !modalEl.hidden && !!state.editingId && !!agentJobFor(state.editingId);
+}
+
+function refreshSaveButton() {
+  $("modal-save").disabled = !!pendingNoteSave || isFormAgentLocked();
+}
+
+/** Called with every state: shows or hides the agent's lock notice of the open form. */
+export function refreshAgentLock() {
+  const job = !modalEl.hidden && state.editingId ? agentJobFor(state.editingId) : undefined;
+  const notice = $("f-agent-lock");
+  notice.hidden = !job;
+  notice.textContent = job ? `AI agent: ${job.client} is writing the description of this note. Wait for it to finish, or cancel it from the bar at the bottom of the sidebar.` : "";
+  refreshSaveButton();
+}
+
 // Remembers the fields a freshly opened form starts with.
 function rememberInitialForm() {
   closeConfirming = false;
@@ -138,6 +235,9 @@ function rememberInitialForm() {
   const item = state.editingId ? state.items.find((it) => it.id === state.editingId) : null;
   openedNote = item ? NoteForm.baseOf(item) : null;
   setChangedElsewhere([]);
+  hideAgentWait();
+  refreshAgentLock();
+  reportEditorState();
 }
 
 // The base the Save is checked against: what the form showed when it opened.
@@ -385,7 +485,7 @@ export function openEdit(item) {
 function clearPendingNoteSave() {
   pendingNoteSave = null;
   openAfterSave = null;
-  $("modal-save").disabled = false;
+  refreshSaveButton();
 }
 
 // The host's answer to the editor's Save: close on success; otherwise keep
@@ -417,6 +517,9 @@ export function closeModal(options) {
   openedNote = null;
   setChangedElsewhere([]);
   modalEl.hidden = true;
+  hideAgentWait();
+  refreshAgentLock();
+  reportEditorState();
   $("emoji-picker").hidden = true;
   $("emoji-edit-modal").hidden = true;
   state.emojiTarget = null;
@@ -440,7 +543,7 @@ export function closeModal(options) {
 }
 
 function saveModal() {
-  if (pendingNoteSave) {
+  if (pendingNoteSave || isFormAgentLocked()) {
     return;
   }
   const title = $("f-title").value.trim();
@@ -509,6 +612,17 @@ export function initNoteEditor() {
   $("modal-save").addEventListener("click", saveModal);
   $("f-desc-external").addEventListener("click", openDescriptionEditor);
   $("f-desc").addEventListener("input", refreshPreviewHint);
+  for (const type of ["input", "change", "click", "keyup"]) {
+    document.addEventListener(
+      type,
+      () => {
+        if (!modalEl.hidden) {
+          queueEditorReport();
+        }
+      },
+      true
+    );
+  }
 
   // Persist the description height only when the user manually resizes the
   // textarea (never on the programmatic apply that runs when the editor opens).

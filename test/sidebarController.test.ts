@@ -162,7 +162,7 @@ function setup(priorityEnabled = true) {
   const notes = new NotesService({ storage, items, types, categories, workPause, links, files, priorityEnabled: () => priorityEnabled });
   const controller = new SidebarController(items, types, categories, emoji, uiPrefs, workPause, notes, ui, () => priorityEnabled);
   const typeId = storage.getData().types[0].id;
-  return { storage, items, types, categories, emoji, uiPrefs, workPause, ui, controller, typeId, files };
+  return { storage, items, types, categories, emoji, uiPrefs, workPause, ui, controller, typeId, files, notes };
 }
 
 describe("SidebarController.handleMessage", () => {
@@ -1187,5 +1187,130 @@ describe("SidebarController note editor save answer", () => {
       await controller.handleMessage({ type: "openNotePreview", id: note.id });
       assert.deepStrictEqual(ui.notePreviews, []);
     });
+  });
+});
+
+describe("SidebarController: the note locks of an agent's upload (file `13` K1, K2, K9, K12)", () => {
+  const busy = (err: unknown) => err instanceof DomainError && err.code === "NOTE_BUSY";
+
+  /** A note with an open two-part upload of its description, opened by Cursor. */
+  function locked(title = "Plan") {
+    const env = setup();
+    const note = env.items.create({ typeId: env.typeId, title, description: "Old", tasks: [{ title: "T", completed: false }] });
+    const opened = env.notes.writeDescriptionPart("replace", { id: note.id, part: 1, parts: 2, text: "New ", expectedRev: 1 }, { agent: "Cursor" });
+    assert.strictEqual(opened.saved, false);
+    const uploadId = opened.saved ? "" : opened.uploadId;
+    return { ...env, note, uploadId };
+  }
+
+  it("the user's Save of a locked note is refused with NOTE_BUSY and the form keeps its text; after the agent's save the next Save gets CONFLICT", async () => {
+    const { controller, ui, items, notes, note, uploadId } = locked();
+    const base = { title: "Plan", description: "Old", typeId: note.typeId, categoryId: note.categoryId, tasks: [{ title: "T", completed: false }] };
+    const save = { type: "updateItem" as const, id: note.id, saveId: 7, title: "Mine", description: "Typed", typeId: note.typeId, categoryId: note.categoryId, base };
+    await assert.rejects(
+      controller.handleMessage(save),
+      (err: Error) =>
+        busy(err) &&
+        err.message ===
+          'Not saved: an AI agent is writing the description of "Plan". Nothing was changed. Wait for it to finish, or cancel it from the bar at the bottom of the sidebar.'
+    );
+    assert.deepStrictEqual(ui.saveAnswers, [{ saveId: 7, ok: false }], "the form stays open with its text");
+    notes.writeDescriptionPart("replace", { id: note.id, uploadId, part: 2, text: "text" }, { agent: "Cursor" });
+    assert.strictEqual(items.get(note.id)!.description, "New text");
+    await assert.rejects(controller.handleMessage({ ...save, saveId: 8 }), (err: Error) => err instanceof DomainError && err.code === "CONFLICT");
+    assert.deepStrictEqual(ui.saveAnswers[1], { saveId: 8, ok: false });
+    assert.strictEqual(items.get(note.id)!.title, "Plan");
+  });
+
+  it("status, archive, tick and delete of a locked note are refused; delete before its question", async () => {
+    const { controller, ui, items, note } = locked();
+    await assert.rejects(controller.handleMessage({ type: "changeStatus", id: note.id, status: "completed" }), busy);
+    await assert.rejects(controller.handleMessage({ type: "toggleArchive", id: note.id, archived: true }), busy);
+    await assert.rejects(controller.handleMessage({ type: "setTaskCompleted", id: note.id, index: 0, title: "T", completed: true }), busy);
+    await assert.rejects(controller.handleMessage({ type: "deleteItem", id: note.id }), busy);
+    assert.deepStrictEqual(ui.confirmedNotes, [], "the user is not asked for nothing");
+    const stored = items.get(note.id)!;
+    assert.strictEqual(stored.status, "pending");
+    assert.strictEqual(stored.archived, false);
+    assert.strictEqual(stored.tasks![0].completed, false);
+  });
+
+  it("an upload opened while the delete question is open is refused after it (the gate runs again)", async () => {
+    const env = setup();
+    const note = env.items.create({ typeId: env.typeId, title: "Plan" });
+    env.ui.confirmDeleteNote = async () => {
+      env.notes.writeDescriptionPart("new", { id: note.id, part: 1, parts: 2, text: "a" }, { agent: "Cursor" });
+      return true;
+    };
+    await assert.rejects(env.controller.handleMessage({ type: "deleteItem", id: note.id }), busy);
+    assert.ok(env.items.get(note.id));
+  });
+
+  it("deleting the category of a locked note is refused before the question and after it; another category is free", async () => {
+    const env = setup();
+    const category = env.categories.add("Plans");
+    const other = env.categories.add("Other");
+    const note = env.items.create({ typeId: env.typeId, title: "Plan", categoryId: category.id });
+    env.notes.writeDescriptionPart("new", { id: note.id, part: 1, parts: 2, text: "a" }, { agent: "Cursor" });
+    await assert.rejects(env.controller.handleMessage({ type: "deleteCategory", id: category.id }), busy);
+    assert.deepStrictEqual(env.ui.confirmedCategories, []);
+    await env.controller.handleMessage({ type: "deleteCategory", id: other.id });
+    assert.ok(!env.categories.get(other.id));
+
+    const late = setup();
+    const lateCategory = late.categories.add("Plans");
+    const lateNote = late.items.create({ typeId: late.typeId, title: "Plan", categoryId: lateCategory.id });
+    late.ui.confirmDeleteCategory = async () => {
+      late.notes.writeDescriptionPart("new", { id: lateNote.id, part: 1, parts: 2, text: "a" }, { agent: "Cursor" });
+      return true;
+    };
+    await assert.rejects(late.controller.handleMessage({ type: "deleteCategory", id: lateCategory.id }), busy);
+    assert.ok(late.items.get(lateNote.id));
+  });
+
+  it("Pause work is refused while an upload is open: neither the text nor the pause is saved (K2)", async () => {
+    const { controller, ui, workPause, storage } = locked();
+    const saves = storage.saved.length;
+    await assert.rejects(controller.handleMessage({ type: "saveWorkPauseNote", text: "Away", pause: true }), busy);
+    assert.deepStrictEqual(ui.workPauseSaveAnswers, [false]);
+    assert.deepStrictEqual(workPause.get(), { text: "", updatedAt: "", paused: false });
+    assert.strictEqual(storage.saved.length, saves);
+    // Saving the text without pausing changes no note, so it is not locked.
+    await controller.handleMessage({ type: "saveWorkPauseNote", text: "Away" });
+    assert.strictEqual(workPause.get().text, "Away");
+    assert.strictEqual(workPause.get().paused, false);
+  });
+
+  it("the bar's cancel ends only the upload it names and frees the note at once (K3)", async () => {
+    const { controller, notes, note, uploadId } = locked();
+    await controller.handleMessage({ type: "cancelAgentJob", noteId: note.id, uploadId: "not-this-one" });
+    assert.strictEqual(notes.agentJobs().length, 1);
+    await controller.handleMessage({ type: "cancelAgentJob", noteId: note.id, uploadId });
+    assert.deepStrictEqual(notes.agentJobs(), []);
+    await controller.handleMessage({ type: "changeStatus", id: note.id, status: "completed" });
+  });
+
+  it("noteEditorState sets the state the gate reads; anything but a note id with dirty true is clean (K12)", async () => {
+    const { controller, notes, note } = locked();
+    await controller.handleMessage({ type: "noteEditorState", noteId: note.id, dirty: true });
+    assert.strictEqual(notes.editedNote, note.id);
+    for (const [noteId, dirty] of [
+      [note.id, false],
+      [null, false],
+      [note.id, "yes"],
+      [42, true],
+    ] as const) {
+      await controller.handleMessage({ type: "noteEditorState", noteId: note.id, dirty: true });
+      await controller.handleMessage({ type: "noteEditorState", noteId, dirty });
+      assert.strictEqual(notes.editedNote, undefined, JSON.stringify([noteId, dirty]));
+    }
+  });
+
+  it("the user's own writes never meet NOTE_BEING_EDITED: the form with unsaved changes is the user's", async () => {
+    const env = setup();
+    const note = env.items.create({ typeId: env.typeId, title: "Mine" });
+    await env.controller.handleMessage({ type: "noteEditorState", noteId: note.id, dirty: true });
+    await env.controller.handleMessage({ type: "changeStatus", id: note.id, status: "in-progress" });
+    assert.strictEqual(env.items.get(note.id)!.status, "in-progress");
   });
 });

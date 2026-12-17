@@ -28,11 +28,13 @@ export type DomainErrorCode =
   | "NO_MATCH"
   | "AMBIGUOUS_MATCH"
   | "NOTE_BUSY"
-  | "UPLOAD_UNKNOWN";
+  | "NOTE_BEING_EDITED"
+  | "UPLOAD_UNKNOWN"
+  | "UPLOAD_CANCELED";
 
 /**
- * Every code a refused MindStream write can carry, and `LIST_EXPIRED` of the list reads (file `06` X4).
- * The description codes of file `08` X2 and file `13` K10 are listed from the stage that builds them.
+ * Every code a refused MindStream write can carry, and `LIST_EXPIRED` of the list reads (file `06` X4),
+ * with the description and lock codes of file `08` X2 and file `13` K10.
  */
 export const ERROR_CODES = [
   "WORK_PAUSED",
@@ -50,7 +52,9 @@ export const ERROR_CODES = [
   "NO_MATCH",
   "AMBIGUOUS_MATCH",
   "NOTE_BUSY",
+  "NOTE_BEING_EDITED",
   "UPLOAD_UNKNOWN",
+  "UPLOAD_CANCELED",
 ] as const;
 
 export type MindStreamErrorCode = (typeof ERROR_CODES)[number];
@@ -177,16 +181,38 @@ export function writeReceiptTooLarge(): DomainError {
 }
 
 /**
- * Another multi-part write of the note's description is open (file `08` U-9). The texts are those of
- * file `13` K10; the refusal carries the note's `id` only, never the `uploadId`.
+ * Another multi-part write of the note's description is open (file `08` U-9, file `13` K1). An agent
+ * reads the reason and fix of file `13` K10 and the note's `id` only, never the `uploadId`, the title or
+ * the client. The user, whose sidebar shows the whole message, reads which note is locked and how to
+ * free it (file `13` § 3).
  */
-export function noteBusy(noteId: string): DomainError {
+export function noteBusy(noteId: string, title: string): DomainError {
   return new DomainError(
     "NOTE_BUSY",
     "another write of this note's description is open",
     "Continue your open upload with its uploadId; restart with part 1 only to replace it. Otherwise wait.",
+    {
+      fields: { id: noteId },
+      message: refusal(`an AI agent is writing the description of "${title}"`, "Wait for it to finish, or cancel it from the bar at the bottom of the sidebar."),
+    }
+  );
+}
+
+/** An agent's write of a note whose form is open in the sidebar with unsaved changes (file `13` K4, K10). */
+export function noteBeingEdited(noteId: string): DomainError {
+  return new DomainError(
+    "NOTE_BEING_EDITED",
+    "the user is editing this note in MindStream and has not saved it",
+    "Tell the user you are waiting for them to save or cancel the edit, then send the same call again. Do not write another note instead.",
     { fields: { id: noteId } }
   );
+}
+
+/** A part of an upload the user canceled from the sidebar's bar, within the cancel record's 10 minutes (file `13` K3, K10, K11). */
+export function uploadCanceled(noteId: string): DomainError {
+  return new DomainError("UPLOAD_CANCELED", "the user canceled this write", "Do not send more parts and do not start again unless the user asks.", {
+    fields: { id: noteId },
+  });
 }
 
 /** No open upload of the note has this `uploadId`: it was saved, expired, dropped, or lost at a reload (file `08` U-8, file `13` K10). */

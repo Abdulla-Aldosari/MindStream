@@ -222,6 +222,11 @@ export async function exportJson(deps: CommandsDeps, storage: IStorage, storeWor
   await deps.showInformationMessage("MindStream: Exported data to JSON.");
 }
 
+/** Why Import is refused while an agent writes a note's description (file `13` § 3 text). */
+function importLockedMessage(title: string): string {
+  return `MindStream: Import is not possible right now. An AI agent is writing the description of "${title}". Nothing was changed. Wait for it to finish, or cancel it from the bar at the bottom of the sidebar.`;
+}
+
 /**
  * Imports a JSON data file (file `04` I5). The file must pass every load rule
  * (`validateImportData`) before anything is shown. `Merge` of a file with this
@@ -235,18 +240,25 @@ export async function exportJson(deps: CommandsDeps, storage: IStorage, storeWor
  * the file's ids, and keeps the project's own `workspaceID`. The file's `rev`
  * counters are ignored in both modes. Everything is computed in memory and
  * written once. After the dialog, Work Pause and the storage state are checked
- * again on the latest data; then a project with at least one note is backed up
+ * again on the latest data, with the note locks (an open agent upload refuses the
+ * whole import, file `04` I5 and file `13` K9, also before the dialog so the user
+ * is never asked for nothing); then a project with at least one note is backed up
  * to `importBackupDir` (a failed backup stops the import, and a failed write
  * removes the backup). Does nothing while the Work Pause lock is on. While the
  * data file cannot be saved, it explains why and changes nothing.
  */
-export async function importJson(deps: CommandsDeps, storage: IStorage, refresh: () => void): Promise<void> {
+export async function importJson(deps: CommandsDeps, storage: IStorage, refresh: () => void, lockedNoteTitle: () => string | undefined = () => undefined): Promise<void> {
   if (storage.getData().workPauseNote?.paused === true) {
     return;
   }
   const problem = storage.getProblem();
   if (problem) {
     await deps.showErrorMessage(`MindStream: Import is not possible right now. ${problem.message} Nothing was changed. ${problem.howToFix}`);
+    return;
+  }
+  const locked = lockedNoteTitle();
+  if (locked !== undefined) {
+    await deps.showErrorMessage(importLockedMessage(locked));
     return;
   }
   const uris = await deps.showOpenDialog();
@@ -312,6 +324,12 @@ export async function importJson(deps: CommandsDeps, storage: IStorage, refresh:
   const latestProblem = storage.getProblem();
   if (latestProblem) {
     await deps.showErrorMessage(`MindStream: Import is not possible right now. ${latestProblem.message} Nothing was changed. ${latestProblem.howToFix}`);
+    return;
+  }
+  // An agent may have opened an upload while the dialog was open: Import can replace that note.
+  const lockedNow = lockedNoteTitle();
+  if (lockedNow !== undefined) {
+    await deps.showErrorMessage(importLockedMessage(lockedNow));
     return;
   }
   const latest = storage.getData();

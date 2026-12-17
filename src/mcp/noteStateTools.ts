@@ -7,7 +7,7 @@
 
 import { MINDSTREAM_STATUSES } from "../models";
 import { STATUS_RULE, WORKSPACE_RULE, WRITE_RULE, defineTool } from "./toolKit";
-import { changedList, noteReceipt, receiptCheck } from "./writeReceipt";
+import { agentWrite, changedList, noteReceipt } from "./writeReceipt";
 
 const idProperty = { type: "string", description: "The note's id, from list_notes." };
 
@@ -27,7 +27,7 @@ export const setNoteStatus = defineTool({
   idempotent: true,
   replyBudget: "met",
   run: (args, { notes, folder }, reply) => {
-    const { previous, captured } = notes.changeStatus(args.id, args.status, { checkReceipt: receiptCheck("set_note_status", folder, reply) });
+    const { previous, captured } = notes.changeStatus(args.id, args.status, agentWrite("set_note_status", folder, reply));
     return noteReceipt(captured, { changed: changedList(captured.status === previous ? [] : ["status"]), status: captured.status, previous });
   },
 });
@@ -52,7 +52,7 @@ export const setTaskCompleted = defineTool({
   idempotent: true,
   replyBudget: "met",
   run: (args, { notes, folder }, reply) => {
-    const { previous, captured } = notes.setTaskCompleted(args.id, args.index, args.title, args.completed, { checkReceipt: receiptCheck("set_task_completed", folder, reply) });
+    const { previous, captured } = notes.setTaskCompleted(args.id, args.index, args.title, args.completed, agentWrite("set_task_completed", folder, reply));
     return noteReceipt(captured, { changed: changedList(previous === args.completed ? [] : ["tasks"]), taskCounts: captured.taskCounts });
   },
 });
@@ -73,7 +73,7 @@ export const setNoteArchived = defineTool({
   replyBudget: "met",
   run: async (args, { notes, folder }, reply) => {
     // The values were taken before unarchiving awaited the link (file `09` Q1); nothing is read again here.
-    const { previous, captured } = await notes.setArchived(args.id, args.archived, { checkReceipt: receiptCheck("set_note_archived", folder, reply) });
+    const { previous, captured } = await notes.setArchived(args.id, args.archived, agentWrite("set_note_archived", folder, reply));
     return noteReceipt(captured, { changed: changedList(captured.archived === previous ? [] : ["archived"]), archived: captured.archived, previous });
   },
 });

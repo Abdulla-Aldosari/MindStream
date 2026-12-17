@@ -824,6 +824,54 @@ describe("importJson", () => {
       // Nothing was changed, so the backup made right before the write is removed.
       assert.deepStrictEqual(deps.backups(), []);
     });
+
+    it("an agent's open upload refuses the import before its dialog (file `13` K9)", async () => {
+      const deps = new FakeDeps();
+      const storage = new InMemoryStorage(createEmptyData());
+      new ItemsStore(storage).create({ typeId: storage.getData().types[0].id, title: "Local", categoryId: GENERAL_CATEGORY_ID });
+      deps.openUris = [{ fsPath: makeImportFile(incomingData(IMPORTED_ID)) }];
+      deps.warningResult = "Replace";
+      const saves = storage.saved.length;
+
+      await importJson(
+        deps,
+        storage,
+        () => undefined,
+        () => "\u0637\u0648\u064a\u0644 Plan"
+      );
+
+      assert.deepStrictEqual(deps.errors, [
+        'MindStream: Import is not possible right now. An AI agent is writing the description of "\u0637\u0648\u064a\u0644 Plan". Nothing was changed. Wait for it to finish, or cancel it from the bar at the bottom of the sidebar.',
+      ]);
+      assert.deepStrictEqual(deps.warningMessages, [], "the user is not asked for nothing");
+      assert.strictEqual(storage.saved.length, saves);
+      assert.deepStrictEqual(deps.backups(), []);
+    });
+
+    it("an upload opened while the dialog was open refuses the import after it, before the backup: nothing saved, no backup (I5)", async () => {
+      const deps = new FakeDeps();
+      const storage = new InMemoryStorage(createEmptyData());
+      new ItemsStore(storage).create({ typeId: storage.getData().types[0].id, title: "Local", categoryId: GENERAL_CATEGORY_ID });
+      const before = JSON.stringify(storage.getData());
+      deps.openUris = [{ fsPath: makeImportFile(incomingData(IMPORTED_ID)) }];
+      deps.warningResult = "Replace";
+      const saves = storage.saved.length;
+      let asked = 0;
+
+      await importJson(
+        deps,
+        storage,
+        () => undefined,
+        () => (asked++ === 0 ? undefined : "Plan")
+      );
+
+      assert.strictEqual(deps.warningMessages.length, 1, "the dialog was shown");
+      assert.strictEqual(deps.errors.length, 1);
+      assert.ok(deps.errors[0].includes('An AI agent is writing the description of "Plan".'), deps.errors[0]);
+      assert.strictEqual(storage.saved.length, saves);
+      assert.strictEqual(JSON.stringify(storage.getData()), before);
+      assert.deepStrictEqual(deps.backups(), []);
+    });
   });
 
   describe("merge by name, newest note, and backup", () => {

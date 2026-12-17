@@ -38,8 +38,8 @@ describe("Stage 9: the upload store", () => {
 
   it("opens one upload per note with a fresh opaque uploadId of base64url characters", () => {
     const store = new UploadStore();
-    const a = store.open("note0001", { action: "new", parts: 3 }, "one");
-    const b = store.open("note0002", { action: "append", parts: 2, totalLength: 9 }, "two");
+    const a = store.open("note0001", { action: "new", client: "Cursor", parts: 3 }, "one");
+    const b = store.open("note0002", { action: "append", client: "Cursor", parts: 2, totalLength: 9 }, "two");
     assert.match(a.uploadId, new RegExp(`^[A-Za-z0-9_-]{${UPLOAD_ID_LENGTH}}$`));
     assert.notStrictEqual(a.uploadId, b.uploadId);
     assert.strictEqual(store.find("note0001"), a);
@@ -49,7 +49,7 @@ describe("Stage 9: the upload store", () => {
 
   it("holds parts in any order, replaces a part sent again, and reports missing parts and the held length", () => {
     const store = new UploadStore();
-    const up = store.open("note0001", { action: "replace", parts: 4, expectedRev: 3 }, "aa");
+    const up = store.open("note0001", { action: "replace", client: "Cursor", parts: 4, expectedRev: 3 }, "aa");
     assert.deepStrictEqual(missingParts(up), [2, 3, 4]);
     store.accept(up, 4, "dddd");
     store.accept(up, 3, "c");
@@ -64,9 +64,9 @@ describe("Stage 9: the upload store", () => {
 
   it("a restart replaces every held part and keeps the uploadId (U-6)", () => {
     const store = new UploadStore();
-    const first = store.open("note0001", { action: "new", parts: 3, totalLength: 30 }, "old");
+    const first = store.open("note0001", { action: "new", client: "Cursor", parts: 3, totalLength: 30 }, "old");
     store.accept(first, 2, "old2");
-    const again = store.open("note0001", { action: "new", parts: 2 }, "new");
+    const again = store.open("note0001", { action: "new", client: "Cursor", parts: 2 }, "new");
     assert.strictEqual(again.uploadId, first.uploadId);
     assert.strictEqual(again.parts, 2);
     assert.strictEqual(again.totalLength, undefined);
@@ -78,7 +78,7 @@ describe("Stage 9: the upload store", () => {
   it("ends an upload exactly 10 minutes after its last accepted part, found on the spot (K13)", () => {
     const time = manualClock();
     const store = new UploadStore(time.clock);
-    const up = store.open("note0001", { action: "new", parts: 2 }, "a");
+    const up = store.open("note0001", { action: "new", client: "Cursor", parts: 2 }, "a");
     time.advance(UPLOAD_IDLE_MS - 1);
     assert.strictEqual(store.find("note0001"), up);
     store.accept(up, 2, "b");
@@ -92,9 +92,9 @@ describe("Stage 9: the upload store", () => {
   it("the sweep frees only the expired uploads", () => {
     const time = manualClock();
     const store = new UploadStore(time.clock);
-    store.open("note0001", { action: "new", parts: 2 }, "a");
+    store.open("note0001", { action: "new", client: "Cursor", parts: 2 }, "a");
     time.advance(UPLOAD_IDLE_MS / 2);
-    store.open("note0002", { action: "new", parts: 2 }, "b");
+    store.open("note0002", { action: "new", client: "Cursor", parts: 2 }, "b");
     time.advance(UPLOAD_IDLE_MS / 2);
     assert.strictEqual(store.size, 2);
     store.sweep();
@@ -105,8 +105,8 @@ describe("Stage 9: the upload store", () => {
 
   it("drop ends the upload of one note and leaves the others", () => {
     const store = new UploadStore();
-    store.open("note0001", { action: "new", parts: 2 }, "a");
-    store.open("note0002", { action: "new", parts: 2 }, "b");
+    store.open("note0001", { action: "new", client: "Cursor", parts: 2 }, "a");
+    store.open("note0002", { action: "new", client: "Cursor", parts: 2 }, "b");
     store.drop("note0001");
     store.drop("note0003");
     assert.strictEqual(store.find("note0001"), undefined);
@@ -116,9 +116,9 @@ describe("Stage 9: the upload store", () => {
   it("a new store (a window reload) holds nothing, and a new upload after an end gets a new uploadId", () => {
     const ids = ["first-id-000", "second-id-00"];
     const store = new UploadStore(undefined, () => ids.shift()!);
-    const first = store.open("note0001", { action: "new", parts: 2 }, "a");
+    const first = store.open("note0001", { action: "new", client: "Cursor", parts: 2 }, "a");
     store.drop("note0001");
-    const second = store.open("note0001", { action: "new", parts: 2 }, "a");
+    const second = store.open("note0001", { action: "new", client: "Cursor", parts: 2 }, "a");
     assert.strictEqual(first.uploadId, "first-id-000");
     assert.strictEqual(second.uploadId, "second-id-00");
     assert.strictEqual(new UploadStore().find("note0001"), undefined);

@@ -6,6 +6,7 @@
  *-------------------------------------------------*/
 
 import { invalid } from "../noteInput";
+import { UNNAMED_AGENT } from "../notesService";
 import { CLIENTS, ClientId } from "./clientList";
 import { ToolFailure, ToolKind, ToolResult } from "./mcpTypes";
 
@@ -50,6 +51,11 @@ export interface ReplyContext {
 
 function isProfileId(value: unknown): value is ProfileId {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(PROFILE_REPLY_BYTES, value);
+}
+
+/** The client name the user sees for an agent's job (file `13` K7): the client's label, or "An AI agent" for the plain address. */
+export function agentName(profile: ProfileId): string {
+  return CLIENTS.find((client) => client.id === profile)?.label ?? UNNAMED_AGENT;
 }
 
 /** The context of a profile, with the profile's own budget. */

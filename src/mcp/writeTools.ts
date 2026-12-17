@@ -12,7 +12,7 @@ import { MAX_TASKS, invalid } from "../noteInput";
 import { MAX_TASK_TITLE } from "../tasks";
 import { TASKS_RULE, WORKSPACE_RULE, WRITE_RULE, defineTool } from "./toolKit";
 import { focusQuietly } from "./viewPort";
-import { changedList, noteReceipt, receiptCheck } from "./writeReceipt";
+import { agentWrite, changedList, noteReceipt, receiptCheck } from "./writeReceipt";
 
 const idProperty = { type: "string", description: "The note's id, from list_notes." };
 
@@ -21,7 +21,7 @@ export const addNote = defineTool({
   title: "Add a note",
   description: [
     "Creates a note with its title and small fields. Use it for out-of-scope findings you must not fix now and for 'verify by hand' items.",
-    "To give the note tasks, call set_note_tasks afterwards with the id and the rev of this reply.",
+    "It takes no description and no tasks: write the description with new_note_description (it takes no rev), and the tasks with set_note_tasks with the id and the rev of the latest receipt.",
     "If the result of add_note is unknown (WORKSPACE_NOT_RESPONDING, or the connection dropped), never call it again blindly: look for the note with list_notes by title and category, inspect the candidates with get_note, and tell the user if you are not sure.",
     "codeLocation links the note to code: filePath is relative to the project root with / separators, and the lines must exist; the extension builds the link from the file's real content.",
     "Pick typeId from list_types_and_categories when a type's label fits the note (a problem found, a plan, an open question); omit it to use the category's default type, and omit categoryId to use General. Omit priority to use the default; while priority is turned off a priority is refused.",
@@ -37,7 +37,6 @@ export const addNote = defineTool({
       type: "boolean",
       description: "Default false. Separately asks the sidebar to show the note's category and scroll the note into view. Returns nothing; do not wait for it.",
     },
-    description: { type: "string", description: "Details, at most 50000 characters." },
     typeId: { type: "string", description: "A type id from list_types_and_categories." },
     categoryId: { type: "string", description: "A category id from list_types_and_categories." },
     priority: { type: "string", enum: [...PRIORITIES] },
@@ -82,10 +81,8 @@ export const updateNote = defineTool({
   name: "update_note",
   title: "Update a note",
   description: [
-    "Changes a note's fields. To add findings, use appendDescription: it adds a paragraph and never overwrites.",
-    "To replace the description, pass expectedRev: the rev from get_note or from the receipt of your last write to the note; if the note changed meanwhile you get CONFLICT with its current rev: read it again with get_note and redo your change on what you read.",
-    "Title, type, category and priority change at once. Code links cannot be edited. Archived notes are read-only (NOTE_ARCHIVED).",
-    "Use set_note_status to change the status, set_note_tasks to replace the task list, and set_task_completed to tick one task.",
+    "Changes a note's title, type, category or priority, at once; a call with none of them changes nothing. Code links cannot be edited. Archived notes are read-only (NOTE_ARCHIVED).",
+    "Use set_note_status to change the status, set_note_tasks to replace the task list, set_task_completed to tick one task, and the description tools (new_note_description, replace_note_description, append_note_description, edit_note_description) for the description.",
     TASKS_RULE,
     WRITE_RULE,
     WORKSPACE_RULE,
@@ -96,17 +93,14 @@ export const updateNote = defineTool({
     typeId: { type: "string" },
     categoryId: { type: "string" },
     priority: { type: "string", enum: [...PRIORITIES] },
-    appendDescription: { type: "string", description: "Text added as a new paragraph after the description." },
-    description: { type: "string", description: "Replaces the whole description. Needs expectedRev." },
-    expectedRev: { type: "integer", minimum: 1, description: "The note's rev as you read it." },
   },
   required: ["id"],
   kind: "write",
   destructive: true,
   replyBudget: "met",
   run: (args, { notes, folder }, reply) => {
-    const { id, expectedRev, ...patch } = args;
-    const { changes, captured } = notes.updateNote(id, patch, { expectedRev }, { checkReceipt: receiptCheck("update_note", folder, reply) });
+    const { id, ...patch } = args;
+    const { changes, captured } = notes.updateNote(id, patch, {}, agentWrite("update_note", folder, reply));
     return noteReceipt(captured, { changed: changedList(changes.map((change) => change.field)) });
   },
 });
@@ -141,7 +135,7 @@ export const setNoteTasks = defineTool({
   destructive: true,
   replyBudget: "met",
   run: (args, { notes, folder }, reply) => {
-    const { changed, captured } = notes.setTasks(args.id, args.tasks, args.expectedRev, { checkReceipt: receiptCheck("set_note_tasks", folder, reply) });
+    const { changed, captured } = notes.setTasks(args.id, args.tasks, args.expectedRev, agentWrite("set_note_tasks", folder, reply));
     return noteReceipt(captured, { changed: changedList(changed ? ["tasks"] : []), taskCounts: captured.taskCounts });
   },
 });

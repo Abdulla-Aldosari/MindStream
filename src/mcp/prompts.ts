@@ -70,9 +70,10 @@ export const PROMPTS: readonly PromptDefinition[] = [
         `Record a "verify by hand" note for this change: ${topic ?? "(no topic given: ask the user)"}`,
         WORKSPACE_LINE,
         '1. Call `list_types_and_categories`. If there is no verification category, tell the user and ask before you create one with `add_category` (for example "Verify by hand"); if the name exists, use the one it returns.',
-        "2. Call `add_note` in that category. Give it a short title, put what to check in the description, and link it to the code you changed with `codeLocation` (a path relative to the project root with / separators, and lines that exist).",
-        "3. Wait for its reply, then call `set_note_tasks` with the note's `id`, the `rev` of that reply as `expectedRev`, and one task per manual check in `tasks`.",
-        "4. Tell the user the note's id and what was recorded.",
+        "2. Call `add_note` in that category. Give it a short title, and link it to the code you changed with `codeLocation` (a path relative to the project root with / separators, and lines that exist).",
+        "3. Wait for its reply, then call `new_note_description` with the note's `id`, `part: 1`, `parts: 1` and what to check as `text` (it takes no rev).",
+        "4. Wait for that receipt, then call `set_note_tasks` with the note's `id`, the `rev` of that receipt as `expectedRev`, and one task per manual check in `tasks`.",
+        "5. Tell the user the note's id and what was recorded.",
         WRITE_LINE,
         DATA_FILE_RULE
       ),

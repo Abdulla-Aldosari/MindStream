@@ -10,6 +10,7 @@
 // cycle and no Edit.
 
 import { esc, state, typeOf, vscode } from "./core.js";
+import { agentJobFor } from "./agentJobs.js";
 import { buildLinkBadge, linkRowObserver } from "./linkBadge.js";
 import { openEdit } from "./noteEditor.js";
 import { openNotePreview, openView } from "./noteViewer.js";
@@ -127,10 +128,21 @@ function buildPriorityDot(level, label) {
 
 export function buildCard(item) {
   const card = buildCardBase(item);
+  // While an agent writes the description, the card says so and its buttons
+  // are disabled; the host's gate refuses those writes anyway (file `13` § 3).
+  const job = agentJobFor(item.id);
+  if (job) {
+    card.classList.add("agent-locked");
+    const badge = document.createElement("span");
+    badge.className = "agent-badge";
+    badge.dataset.tooltip = `AI agent: ${job.client} is writing the description`;
+    badge.innerHTML = `<span class="codicon codicon-loading codicon-modifier-spin" aria-hidden="true"></span><span class="agent-badge-label">AI agent</span>`;
+    card.querySelector(".card-head").insertBefore(badge, card.querySelector(".card-type"));
+  }
 
   // An archived note is read-only: its status is a plain badge and it has no
   // Edit button (the host refuses those writes too, see ItemsStore).
-  if (!item.archived) {
+  if (!item.archived && !job) {
     const status = card.querySelector(".card-footer .status");
     status.dataset.tooltip = statusTooltip(item.status);
     status.addEventListener("click", (e) => cycleStatus(item, e));
@@ -161,6 +173,9 @@ export function buildCard(item) {
   actions.appendChild(btnIcon("codicon-archive", item.archived ? "Unarchive" : "Archive", () => toggleArchive(item)));
   actions.appendChild(btnIcon("codicon-trash", "Delete permanently", () => deleteItem(item), true));
 
+  if (job) {
+    actions.querySelectorAll("button:not(.card-view-btn)").forEach((b) => (b.disabled = true));
+  }
   footer.appendChild(actions);
 
   card.addEventListener("dblclick", (e) => {

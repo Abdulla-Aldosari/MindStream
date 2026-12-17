@@ -9,6 +9,7 @@ import { MINDSTREAM_STATUSES } from "../models";
 import { MAX_NOTE_DESCRIPTION } from "../noteInput";
 import { PRIORITIES } from "../priority";
 import { listPageMax } from "./listSnapshots";
+import { MAX_UPLOAD_PARTS, UPLOAD_PART_CHARS } from "../uploadStore";
 import { MAX_EXCERPT_CONTEXT } from "./notesQuery";
 import { DATA_RULE, LIST_RULE, TASKS_RULE, WORKSPACE_RULE, WORK_PAUSE_NOTE_RULE, defineTool } from "./toolKit";
 
@@ -19,7 +20,7 @@ const projectSummary = defineTool({
   title: "Project summary",
   description: [
     "Counts of notes per status, priority and code-link state, how many are archived, whether priority is turned off, whether work is paused, whether saving is off, the list of refusal codes, the version of the current agent rules (agentRulesVersion), and the limits in force for your client (limits).",
-    "Every value in limits is a ceiling, never a promised count: limits.replyBytes is the most one tool reply may take for your client, limits.listPageMax is the highest limit list_notes takes from your client, and limits.descriptionChars is the longest description a note may have.",
+    "Every value in limits is a ceiling, never a promised count: limits.replyBytes is the most one tool reply may take for your client, limits.listPageMax is the highest limit list_notes takes from your client, limits.descriptionChars is the longest description a note may have, limits.uploadPartChars is the most text one part of a description tool may carry, and limits.uploadPartsMax the most parts of one upload.",
     "...Chars limits count UTF-16 code units (an emoji counts 2); replyBytes counts UTF-8 bytes.",
     "Call it before working with the notes to see their state. Use list_notes for the notes themselves.",
     WORKSPACE_RULE,
@@ -29,7 +30,13 @@ const projectSummary = defineTool({
   replyBudget: "met",
   run: (_args, { query }, reply) => ({
     ...query.projectSummary(),
-    limits: { replyBytes: reply.replyBytes, listPageMax: listPageMax(reply.replyBytes), descriptionChars: MAX_NOTE_DESCRIPTION },
+    limits: {
+      replyBytes: reply.replyBytes,
+      listPageMax: listPageMax(reply.replyBytes),
+      descriptionChars: MAX_NOTE_DESCRIPTION,
+      uploadPartChars: UPLOAD_PART_CHARS,
+      uploadPartsMax: MAX_UPLOAD_PARTS,
+    },
   }),
 });
 

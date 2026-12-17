@@ -93,10 +93,12 @@ export class Agent {
     private readonly workspace: string
   ) {}
 
-  static async connect(session: Session): Promise<Agent> {
+  /** Connects to the plain `/mcp`, or to `/mcp/<clientId>` as that client's setup does (its name shows in the sidebar). */
+  static async connect(session: Session, clientId?: string): Promise<Agent> {
     const { url, token } = await connectionOf(session);
     const client = new Client({ name: "e2e-agent", version: "1.0.0" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+    const endpoint = clientId ? `${url}/${clientId}` : url;
+    await client.connect(new StreamableHTTPClientTransport(new URL(endpoint), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
     return new Agent(client, session.workspace);
   }
 

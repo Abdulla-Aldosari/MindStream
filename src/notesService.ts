@@ -32,9 +32,11 @@ import {
   descriptionExists,
   errorCodeOf,
   idNotFound,
+  noteBeingEdited,
   noteBusy,
   quoted,
   refusal,
+  uploadCanceled,
   uploadUnknown,
   workPaused,
 } from "./domainError";
@@ -76,10 +78,8 @@ export interface NewNoteInput {
 /** An omitted field is left untouched. */
 export interface NotePatch {
   title?: unknown;
-  /** Replaces the whole description (needs a base, see `UpdateGuard`). */
+  /** Replaces the whole description (needs a base, see `UpdateGuard`). The sidebar's form only: agents write descriptions with the description tools. */
   description?: unknown;
-  /** Adds a paragraph at the end of the description. Needs no base: it cannot overwrite anything. */
-  appendDescription?: unknown;
   typeId?: unknown;
   categoryId?: unknown;
   priority?: unknown;
@@ -146,7 +146,19 @@ export interface WriteOptions {
    * save (file `11` § 0.7), so a refused call changes nothing.
    */
   checkReceipt?: () => void;
+  /**
+   * Set by an agent's tool: the client's name (file `13` K7). An agent's write of a note whose form is
+   * open in the sidebar with unsaved changes is refused with `NOTE_BEING_EDITED` (K4); the sidebar's
+   * writes leave it out.
+   */
+  agent?: string;
 }
+
+/** The client name of an agent whose kind is not known (the plain `/mcp` address, file `13` K7). */
+export const UNNAMED_AGENT = "An AI agent";
+
+/** The user's sidebar form refused an agent's write: the note and the client (file `13` K5). */
+export type AgentWriteRefusal = { noteId: string; client: string };
 
 export interface CodeLocation {
   /** Relative to the workspace folder, with `/` separators. */
@@ -256,8 +268,14 @@ function checkContinuation(action: UploadAction, part: CleanPart, open: OpenUplo
  */
 export class NotesService {
   private readonly listeners = new Set<() => void>();
+  private readonly refusalListeners = new Set<(refusal: AgentWriteRefusal) => void>();
   /** The open multi-part description writes of this window (file `08` U-8, U-9). */
   readonly uploads: UploadStore;
+  /**
+   * The note whose sidebar form has unsaved changes, or `undefined` (file `13` K12): one value per
+   * window, reported by the webview and reset by the sidebar's host. The gate reads it.
+   */
+  private editedNoteId: string | undefined;
 
   constructor(private readonly deps: NotesServiceDeps) {
     this.uploads = deps.uploads ?? new UploadStore();
@@ -334,6 +352,107 @@ export class NotesService {
     }
     storage.saveData(storage.getData());
     return true;
+  }
+
+  // --- The locks of file `13` (K1, K4, K9, K12) ---
+
+  /**
+   * The webview's report of the note form (file `13` K12): `noteId` of an existing note and whether
+   * the form differs from what it opened with. Anything but a note id with `dirty: true` is clean.
+   */
+  setEditorState(noteId: unknown, dirty: unknown): void {
+    this.editedNoteId = typeof noteId === "string" && noteId !== "" && dirty === true ? noteId : undefined;
+  }
+
+  /** Resets the editor state: the form closed, the view was disposed or resolved again, Pause work replaced the form (K12). */
+  clearEditorState(): void {
+    this.editedNoteId = undefined;
+  }
+
+  /** The note whose form has unsaved changes, or `undefined`. */
+  get editedNote(): string | undefined {
+    return this.editedNoteId;
+  }
+
+  /** Called when an agent's write is refused with `NOTE_BEING_EDITED`, so the form can show its notice (K5). */
+  onDidRefuseAgentWrite(listener: (refusal: AgentWriteRefusal) => void): { dispose(): void } {
+    this.refusalListeners.add(listener);
+    return { dispose: () => this.refusalListeners.delete(listener) };
+  }
+
+  private refuseBeingEdited(noteId: string, client: string): never {
+    for (const listener of [...this.refusalListeners]) {
+      try {
+        listener({ noteId, client });
+      } catch {
+        // The notice is comfort only: it never changes the refusal.
+      }
+    }
+    throw noteBeingEdited(noteId);
+  }
+
+  /**
+   * The locks of a write to an existing note, after its input and before `expectedRev` (file `13` K9):
+   * `NOTE_BUSY` while an upload of the note is open, for every writer (the user's sidebar and agents);
+   * then, for an agent only, `NOTE_BEING_EDITED` while the user's form of the note has unsaved changes.
+   */
+  private checkLocks(note: MindStreamItem, options: WriteOptions): void {
+    if (this.uploads.find(note.id)) {
+      throw noteBusy(note.id, note.title);
+    }
+    if (options.agent !== undefined && this.editedNoteId === note.id) {
+      this.refuseBeingEdited(note.id, options.agent);
+    }
+  }
+
+  /** The first note with an open upload that `filter` accepts, or `undefined`. */
+  private lockedNote(filter: (note: MindStreamItem) => boolean = () => true): MindStreamItem | undefined {
+    for (const upload of this.uploads.list()) {
+      const note = this.deps.items.get(upload.noteId);
+      if (note && filter(note)) {
+        return note;
+      }
+    }
+    return undefined;
+  }
+
+  /** The title of a note with an open upload, or `undefined`: Import is refused while there is one (file `04` I5, file `13` K9). */
+  lockedNoteTitle(): string | undefined {
+    return this.lockedNote()?.title;
+  }
+
+  /** Refuses with `NOTE_BUSY` when the note has an open upload; the sidebar asks it before a confirm dialog (K9). */
+  checkNoteFree(id: unknown): void {
+    const note = this.getNote(id);
+    if (this.uploads.find(note.id)) {
+      throw noteBusy(note.id, note.title);
+    }
+  }
+
+  /** Refuses with `NOTE_BUSY` when a note of the category has an open upload: deleting the category would delete it (K9). */
+  checkCategoryFree(id: unknown): void {
+    const category = this.requireCategory(id);
+    const locked = this.lockedNote((note) => note.categoryId === category.id);
+    if (locked) {
+      throw noteBusy(locked.id, locked.title);
+    }
+  }
+
+  /** The open uploads, for the sidebar's bar (file `13` K3, K7): note, title, client, and the `uploadId` its cancel names. */
+  agentJobs(): { noteId: string; uploadId: string; client: string; title: string }[] {
+    return this.uploads.list().flatMap((upload) => {
+      const note = this.deps.items.get(upload.noteId);
+      return note ? [{ noteId: note.id, uploadId: upload.uploadId, client: upload.client, title: note.title }] : [];
+    });
+  }
+
+  /**
+   * The user's cancel from the bar (file `13` K3, K11): drops the held parts of the named upload and
+   * frees the note at once; its later parts get `UPLOAD_CANCELED`. Nothing is saved, so it needs no
+   * storage check. Returns whether an upload ended.
+   */
+  cancelUpload(noteId: unknown, uploadId: unknown): boolean {
+    return typeof noteId === "string" && typeof uploadId === "string" && this.uploads.cancel(noteId, uploadId);
   }
 
   // --- Lookups ---
@@ -462,7 +581,7 @@ export class NotesService {
   /**
    * Edits a note's fields. Replacing the description or the task list needs a
    * `guard` (the version it is based on), so text written elsewhere in the
-   * meantime is never overwritten; `appendDescription` needs none.
+   * meantime is never overwritten.
    */
   updateNote(id: unknown, patch: NotePatch, guard: UpdateGuard = {}, options: WriteOptions = {}): NoteUpdateResult {
     this.beginWrite();
@@ -471,11 +590,9 @@ export class NotesService {
     const next = this.cleanPatch(note, patch);
     const replacesContent = patch.description !== undefined || patch.tasks !== undefined;
     if (replacesContent && guard.base === undefined && guard.expectedRev === undefined) {
-      throw invalid(
-        "replacing the description or the task list needs the version it is based on",
-        "Pass expectedRev (the note's rev when you read it), or use appendDescription to add text."
-      );
+      throw invalid("replacing the description or the task list needs the version it is based on", "Pass expectedRev (the note's rev when you read it).");
     }
+    this.checkLocks(note, options);
     this.checkBase(note, guard);
     this.assertNotArchived(note);
     options.checkReceipt?.();
@@ -505,21 +622,8 @@ export class NotesService {
     if (patch.title !== undefined) {
       next.title = cleanTitle(patch.title);
     }
-    if (patch.description !== undefined && patch.appendDescription !== undefined) {
-      throw invalid("the description cannot be replaced and appended to at once", "Send either the description or the text to append.");
-    }
     if (patch.description !== undefined) {
       next.description = cleanDescription(patch.description);
-    }
-    if (patch.appendDescription !== undefined) {
-      // Nothing is trimmed, neither the added text nor the stored end (file `08` X3); a blank line still
-      // separates them until the description tools replace this input (Stage 10).
-      const added = cleanDescription(patch.appendDescription);
-      if (!added.trim()) {
-        throw invalid("the text to append is empty", "Send the text to add to the description.");
-      }
-      const current = note.description ?? "";
-      next.description = cleanDescription(current ? `${current}\n\n${added}` : added);
     }
     if (patch.typeId !== undefined) {
       next.typeId = this.requireType(patch.typeId).id;
@@ -567,6 +671,7 @@ export class NotesService {
     this.beginWrite();
     const note = this.getNote(id);
     const next = cleanStatus(status);
+    this.checkLocks(note, options);
     this.assertNotArchived(note);
     options.checkReceipt?.();
     const previous = note.status;
@@ -590,6 +695,7 @@ export class NotesService {
     if (typeof archived !== "boolean") {
       throw invalid("archived must be true or false", "Send true to archive the note or false to unarchive it.");
     }
+    this.checkLocks(note, options);
     options.checkReceipt?.();
     const previous = note.archived;
     if (previous === archived) {
@@ -626,6 +732,7 @@ export class NotesService {
     if (!Number.isInteger(index) || (index as number) < 0 || typeof title !== "string" || typeof completed !== "boolean") {
       throw invalid("the task request is not complete", "Send the task's 0-based index, its current title, and completed as true or false.");
     }
+    this.checkLocks(note, options);
     const position = index as number;
     const task = note.tasks?.[position];
     if (!task || task.title !== title) {
@@ -665,6 +772,10 @@ export class NotesService {
     if (expectedRev === undefined) {
       throw invalid("replacing the task list needs expectedRev", "Pass the note's rev as you read it.");
     }
+    if (!isStoredRev(expectedRev)) {
+      throw invalid("expectedRev must be a whole number of 1 or more", "Pass the note's rev as you read it.");
+    }
+    this.checkLocks(note, options);
     this.checkBase(note, { expectedRev });
     this.assertNotArchived(note);
     options.checkReceipt?.();
@@ -680,7 +791,7 @@ export class NotesService {
     return { note, changed, captured };
   }
 
-  // --- Description writes (file `08`; not yet reachable by an agent: registered with the locks, Stage 10) ---
+  // --- Description writes (file `08`; the four description tools) ---
 
   /**
    * One part, or the whole text, of `new_`, `replace_` or `append_note_description` (file `08` U-8, T2,
@@ -727,17 +838,26 @@ export class NotesService {
     const part = cleanPartInput(action, input);
     const open = this.uploads.find(note.id);
     let upload: OpenUpload | undefined;
+    const client = options.agent ?? UNNAMED_AGENT;
+    // The locks (file `13` K9): a part that carries the open uploadId passes both; a canceled one is
+    // UPLOAD_CANCELED for the time of its record (K11); NOTE_BEING_EDITED only on a single call or the
+    // part 1 that opens.
     if (part.uploadId !== undefined) {
       if (!open || open.uploadId !== part.uploadId) {
-        throw uploadUnknown(note.id);
+        throw this.uploads.isCanceled(note.id, part.uploadId) ? uploadCanceled(note.id) : uploadUnknown(note.id);
       }
       checkContinuation(action, part, open);
       upload = open;
     } else if (open) {
-      throw noteBusy(note.id);
+      throw noteBusy(note.id, note.title);
+    } else if (this.editedNoteId === note.id) {
+      this.refuseBeingEdited(note.id, client);
     }
     // Part 1 (a restart too) sets what the upload is; a later part continues what part 1 set.
-    const spec: UploadOpening = part.part === 1 ? { action, parts: part.parts as number, totalLength: part.totalLength, expectedRev: part.expectedRev } : (upload as OpenUpload);
+    const spec: UploadOpening =
+      part.part === 1
+        ? { action, client: upload?.client ?? client, parts: part.parts as number, totalLength: part.totalLength, expectedRev: part.expectedRev }
+        : (upload as OpenUpload);
     const stored = note.description ?? "";
     if (action === "replace") {
       this.checkBase(note, { expectedRev: spec.expectedRev });
@@ -817,7 +937,10 @@ export class NotesService {
       throw invalid("expectedRev must be a whole number of 1 or more", "Pass the note's rev as you read it.");
     }
     if (this.uploads.find(note.id)) {
-      throw noteBusy(note.id);
+      throw noteBusy(note.id, note.title);
+    }
+    if (this.editedNoteId === note.id) {
+      this.refuseBeingEdited(note.id, options.agent ?? UNNAMED_AGENT);
     }
     this.checkBase(note, { expectedRev });
     this.assertNotArchived(note);
@@ -845,6 +968,7 @@ export class NotesService {
   deleteNote(id: unknown): void {
     this.beginWrite();
     const note = this.getNote(id);
+    this.checkLocks(note, {});
     this.deps.items.delete(note.id);
     this.emit();
   }
@@ -902,6 +1026,7 @@ export class NotesService {
     if (category.id === GENERAL_CATEGORY_ID) {
       throw invalid(`the built-in category "${category.label}" cannot be deleted`, "Rename it instead, or delete another category.");
     }
+    this.checkCategoryFree(category.id);
     const removed = this.deps.categories.removeWithNotes(category.id);
     this.emit();
     return removed;
@@ -1010,6 +1135,11 @@ export class NotesService {
       );
     }
     const pause = options.pause === true;
+    // Work is paused only in a stable state (file `13` K2): checked before any text or pause state is saved.
+    const locked = pause ? this.lockedNote() : undefined;
+    if (locked) {
+      throw noteBusy(locked.id, locked.title);
+    }
     if (clean === current.text && (!pause || current.paused)) {
       return { note: current, changed: false };
     }

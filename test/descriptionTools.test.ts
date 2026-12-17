@@ -43,7 +43,8 @@ function setup() {
   const notes = new NotesService(deps);
   const ctx = { notes, query: new NotesQuery(deps), view: new FakeView(), folder: TEST_FOLDER };
   const typeId = types.list()[0].id;
-  const tool = (name: string) => DESCRIPTION_TOOLS.find((t) => t.name === name)!;
+  // Through the public registry (Stage 10): the private contracts of Stage 9 run as an agent reaches them.
+  const tool = (name: string) => findTool(name)!;
   const call = (name: string, args: unknown, reply: ReplyContext = SAFE): Promise<ToolResult> => tool(name).handler(args, ctx, reply);
   /** A new window over the same data: the open uploads are gone. */
   const reloaded = () => {
@@ -93,13 +94,13 @@ function split(text: string, parts: number): string[] {
   return Array.from({ length: parts }, (_, i) => text.slice(i * size, (i + 1) * size));
 }
 
-describe("Stage 9: the description tools (built, not registered)", () => {
-  it("are absent from public discovery: not in MCP_TOOLS and not found by name", () => {
+describe("the description tools (file 08; registered in Stage 10)", () => {
+  it("are discoverable: in MCP_TOOLS and found by name, the same definitions", () => {
     const names = DESCRIPTION_TOOLS.map((t) => t.name);
     assert.deepStrictEqual(names, ["new_note_description", "replace_note_description", "append_note_description", "edit_note_description"]);
-    for (const name of names) {
-      assert.strictEqual(findTool(name), undefined, name);
-      assert.ok(!MCP_TOOLS.some((t) => t.name === name), name);
+    for (const t of DESCRIPTION_TOOLS) {
+      assert.strictEqual(findTool(t.name), t, t.name);
+      assert.strictEqual(MCP_TOOLS.filter((m) => m.name === t.name).length, 1, t.name);
     }
     for (const t of DESCRIPTION_TOOLS) {
       assert.strictEqual(t.kind, "write");
@@ -451,7 +452,12 @@ describe("Stage 9: the description tools (built, not registered)", () => {
       const n = env.note("old");
       const uploadId = ok(await env.call("replace_note_description", { id: n.id, part: 1, parts: 4, text: "a", expectedRev: 1 })).uploadId;
       ok(await env.call("replace_note_description", { id: n.id, uploadId, part: 2, text: "b" }));
-      env.notes.updateNote(n.id, { title: "Changed elsewhere" });
+      // The gate refuses every writer of this window (file `13` K9); a change from outside it (another window, the file) still lands.
+      assert.throws(
+        () => env.notes.updateNote(n.id, { title: "Changed here" }),
+        (err: Error & { code?: string }) => err.code === "NOTE_BUSY"
+      );
+      env.items.update(n.id, { title: "Changed elsewhere" });
       const unchanged = env.snapshot();
       assert.deepStrictEqual(refused(await env.call("replace_note_description", { id: n.id, uploadId, part: 3, text: "c" }), "CONFLICT").fields, { id: n.id, rev: 2 });
       unchanged();
@@ -463,7 +469,7 @@ describe("Stage 9: the description tools (built, not registered)", () => {
       const env = setup();
       const n = env.note();
       const uploadId = ok(await env.call("new_note_description", { id: n.id, part: 1, parts: 2, text: "a" })).uploadId;
-      env.notes.updateNote(n.id, { description: "written elsewhere" }, { expectedRev: 1 });
+      env.items.update(n.id, { description: "written elsewhere" });
       assert.deepStrictEqual(refused(await env.call("new_note_description", { id: n.id, uploadId, part: 2, text: "b" }), "DESCRIPTION_EXISTS").fields, { id: n.id, rev: 2 });
       refused(await env.call("new_note_description", { id: n.id, uploadId, part: 2, text: "b" }), "UPLOAD_UNKNOWN");
       assert.strictEqual(env.items.get(n.id)!.description, "written elsewhere");
@@ -473,7 +479,7 @@ describe("Stage 9: the description tools (built, not registered)", () => {
       const env = setup();
       const n = env.note("one");
       const uploadId = ok(await env.call("append_note_description", { id: n.id, part: 1, parts: 2, text: "+a" })).uploadId;
-      env.notes.updateNote(n.id, { description: "two" }, { expectedRev: 1 });
+      env.items.update(n.id, { description: "two" });
       ok(await env.call("append_note_description", { id: n.id, uploadId, part: 2, text: "+b" }));
       assert.strictEqual(env.items.get(n.id)!.description, "two+a+b");
     });
@@ -481,7 +487,7 @@ describe("Stage 9: the description tools (built, not registered)", () => {
     it("NOTE_ARCHIVED, NOT_FOUND and WORK_PAUSED at a middle part drop the held parts", async () => {
       const cases: [string, (env: ReturnType<typeof setup>, id: string) => void][] = [
         ["NOTE_ARCHIVED", (env, id) => env.items.setArchived(id, true)],
-        ["NOT_FOUND", (env, id) => env.notes.deleteNote(id)],
+        ["NOT_FOUND", (env, id) => env.items.delete(id)],
         ["WORK_PAUSED", (env) => env.workPause.save("Away", true)],
       ];
       for (const [code, act] of cases) {

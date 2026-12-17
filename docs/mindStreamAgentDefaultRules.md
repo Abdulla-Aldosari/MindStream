@@ -13,6 +13,14 @@
   there is nothing to do.
 - A list is a picture taken at page 1 and ends at most 30 minutes later. Collect the ids first;
   before you report or act on a note, call get_note (a deleted note gives NOT_FOUND).
+- Read: get_note_description. Fix passages: edit_. Add at the end: append_. Rewrite: replace_. First
+  description of a new note: new_. Compare descriptionLength with the length of the whole text you
+  expect; if they differ, tell the user.
+- Wait for a dependent write's receipt. Pass its rev only when the next tool requires expectedRev.
+  During an upload, send only its parts to that note. Wait for part 1's uploadId; then send numbered
+  parts in any order. Do not restart while an earlier part's outcome is unknown.
+- After a known window restart, checkout, or workspace handoff, read the note again and base the
+  replacement on that content; do not just copy its new `rev` onto an old draft.
 - Never read, search, list, or edit `.vscode/mindstream.data.json` with any tool or command (file
   reads, code search, grep, cat, scripts). Exclude it from every search you run; if it appears in a
   result anyway, ignore its content. Use the MindStream tools only.

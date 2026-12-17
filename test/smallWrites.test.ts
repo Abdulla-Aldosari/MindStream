@@ -16,7 +16,6 @@ import { DomainError } from "../src/domainError";
 import { NotesService } from "../src/notesService";
 import { NotesQuery } from "../src/mcp/notesQuery";
 import { MCP_TOOLS } from "../src/mcp/tools";
-import { DESCRIPTION_TOOLS } from "../src/mcp/descriptionTools";
 import { ToolResult } from "../src/mcp/mcpTypes";
 import { MIN_REPLY_BYTES, ReplyContext, contextOf, replyBytesOf } from "../src/mcp/replyBudget";
 import { VIEW_FOCUS_REASONS, VIEW_NOT_SHOWN_MESSAGES } from "../src/mcp/viewPort";
@@ -25,9 +24,8 @@ import { findPrompt } from "../src/mcp/prompts";
 import { FakeFiles, FakeView, InMemoryStorage, TEST_FOLDER } from "./helpers";
 import { TestWindow, makeRegistryDir, refused } from "./mcpWindow";
 
-/** The write tools of this stage: every one answers with a small receipt. */
-/** The registered tools and the description tools built before their registration (Stage 9). */
-const ALL_TOOLS = [...MCP_TOOLS, ...DESCRIPTION_TOOLS];
+/** The registered tools, the four description tools among them (Stage 10). */
+const ALL_TOOLS = MCP_TOOLS;
 const WRITE_TOOLS = ALL_TOOLS.filter((tool) => tool.kind === "write").map((tool) => tool.name);
 
 /** Titles of 300 UTF-16 units that JSON escapes, or that take several UTF-8 bytes. */
@@ -401,7 +399,7 @@ describe("Stage 6: receipts report what the write left (Q1, G2)", () => {
     const { call, items, typeId } = setup();
     const note = items.create({ typeId, title: "N", description: "SECRET-DESC", tasks: [{ title: "SECRET-TASK", completed: false }] });
     for (const result of [
-      await call("update_note", { id: note.id, appendDescription: "MORE-SECRET" }),
+      await call("append_note_description", { id: note.id, part: 1, parts: 1, text: "MORE-SECRET" }),
       await call("set_task_completed", { id: note.id, index: 0, title: "SECRET-TASK", completed: true }),
       await call("set_note_tasks", { id: note.id, expectedRev: items.get(note.id)!.rev, tasks: [{ title: "NEW-SECRET", completed: false }] }),
     ]) {
@@ -419,14 +417,15 @@ describe("Stage 6: receipts report what the write left (Q1, G2)", () => {
   });
 });
 
-describe("Stage 6: the interim record_verification prompt", () => {
-  it("creates the note with add_note, then its tasks with set_note_tasks on the rev of that reply, and the steps run", async () => {
+describe("Stage 10: the record_verification prompt", () => {
+  it("creates the note with add_note, writes its description with new_note_description, then its tasks on the rev of that reply, and the steps run", async () => {
     const text = findPrompt("record_verification")!.build({ topic: "the router timeout" });
-    assert.ok(text.includes("`add_note`") && text.includes("`set_note_tasks`") && text.includes("`expectedRev`"), text);
+    assert.ok(text.includes("`add_note`") && text.includes("`new_note_description`") && text.includes("`set_note_tasks`"), text);
     assert.ok(!/add one task per manual check in `tasks`, and link/.test(text), "add_note no longer takes tasks");
     const { call, items } = setup();
-    const added = ok(await call("add_note", { title: "Verify the router timeout", description: "What to check." }));
-    const tasks = ok(await call("set_note_tasks", { id: added.id, expectedRev: added.rev, tasks: [{ title: "Unplug the network", completed: false }] }));
+    const added = ok(await call("add_note", { title: "Verify the router timeout" }));
+    const written = ok(await call("new_note_description", { id: added.id, part: 1, parts: 1, text: "What to check." }));
+    const tasks = ok(await call("set_note_tasks", { id: added.id, expectedRev: written.rev, tasks: [{ title: "Unplug the network", completed: false }] }));
     assert.deepStrictEqual(tasks.taskCounts, { done: 0, total: 1 });
     assert.strictEqual(items.get(added.id as string)!.description, "What to check.");
   });

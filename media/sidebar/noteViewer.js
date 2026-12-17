@@ -13,6 +13,7 @@ import { closeAllModals } from "./overlays.js";
 import { buildLinkBadge, linkRowObserver } from "./linkBadge.js";
 import { flashCard } from "./list.js";
 import { openEdit } from "./noteEditor.js";
+import { isAgentLocked } from "./agentJobs.js";
 import { buildProgressBar, buildTaskCheck, setTaskCheck } from "./taskProgress.js";
 
 let viewingItem = null;
@@ -116,7 +117,7 @@ function buildViewTaskRow(task, index, readOnly) {
 // Flips one task right away, then asks the host to store it. The host checks
 // the title at that index, and its next state confirms or corrects the view.
 function toggleTask(index) {
-  if (!viewingItem || viewingItem.archived || !viewingItem.tasks || !viewingItem.tasks[index]) {
+  if (!viewingItem || viewingItem.archived || isAgentLocked(viewingItem.id) || !viewingItem.tasks || !viewingItem.tasks[index]) {
     return;
   }
   const task = viewingItem.tasks[index];
@@ -170,6 +171,8 @@ function renderView(item) {
   // An archived note is read-only: unarchive it to edit. The hint says why
   // there is no Edit button.
   $("view-edit").hidden = !!item.archived;
+  // While an agent writes the description the note cannot be edited (file `13` § 3).
+  $("view-edit").disabled = isAgentLocked(item.id);
   $("view-archived-hint").hidden = !item.archived;
   refreshPreviewOption(item);
 }
@@ -277,7 +280,7 @@ export function initNoteViewer() {
   $("view-close-btn").addEventListener("click", closeView);
   $("view-edit").addEventListener("click", () => {
     const item = viewingItem;
-    if (item && item.archived) {
+    if (item && (item.archived || isAgentLocked(item.id))) {
       return;
     }
     closeView({ skipFlash: true });
