@@ -872,7 +872,8 @@ nothing at all, and its message alone explains it.
   character; as written, no case folding), ids distinct per kind; note title
   (one line, no outer spaces, not empty, 300); `status` (required, known);
   `priority`, `archived`, `rev` (a safe integer of 1 or more), `description`
-  (text; its length is not checked until the 200,000 raise); the link
+  (text, at most `MAX_NOTE_DESCRIPTION` 100,000 UTF-16 units; lowering the
+  constant later would stop a workspace that holds a longer one); the link
   (`filePath`, lines, `state`, the anchor lines as link tracking stores them:
   1 to 5 lines of at most 200 characters, no outer spaces); tasks (at most
   `MAX_TASKS` 40, each title one line, not empty, at most `MAX_TASK_TITLE` 250,
@@ -1236,7 +1237,7 @@ Every write, in order:
    silent no-op, never "deleted"). `NotesQuery.getNote()`, the `list_notes`
    id filters and `focus_category` use the same step. Then the input
    (`INVALID_INPUT`, `LINK_INVALID`), with the limits in `noteInput.ts` (title
-   300, description 50000, names 80, 40 tasks of 250). Input over a limit is
+   300, description 100000, names 80, 40 tasks of 250). Input over a limit is
    refused, never cut. Nothing else cuts text either: `WorkPauseStore.save()`,
    `normalizeWorkPauseNote()`, and the task cleaners keep what they are given,
    and loading the data file never cuts a title, a description, a task, or the

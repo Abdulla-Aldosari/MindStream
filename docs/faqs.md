@@ -131,10 +131,10 @@ emoji you added will be lost](https://raw.githubusercontent.com/Abdulla-Aldosari
 
 ### How long can a note be?
 
-A title can have up to 300 characters, a description up to 50,000, and a note
+A title can have up to 300 characters, a description up to 100,000, and a note
 up to 40 tasks of 250 characters each. Type and category names can have up to
 80 characters. Text over a limit is refused, never cut: the title, the
-description, and the Work Pause note show a counter (such as `1,234 / 50,000`)
+description, and the Work Pause note show a counter (such as `1,234 / 100,000`)
 once you are close to the limit, turn it red over it, and **Save** waits until
 you shorten the text. What you pasted stays in the field.
 
@@ -438,10 +438,10 @@ away or replaced), the sidebar comes back by itself; no reload is needed.
 
 The data file (`.vscode/mindstream.data.json`) holds a value that breaks one of
 its rules, for example after a hand edit or a bad merge in Git: a value over a
-limit (a title over 300 characters, more than 40 tasks in a note, a task over
-250 characters, a name over 80, a Work Pause note over 10,000), an ID that is
-not in MindStream's form, or a field of the wrong kind. The file may also not be
-valid JSON at all.
+limit (a title over 300 characters, a description over 100,000, more than 40
+tasks in a note, a task over 250 characters, a name over 80, a Work Pause note
+over 10,000), an ID that is not in MindStream's form, or a field of the wrong
+kind. The file may also not be valid JSON at all.
 
 **What MindStream does.** It stops in that project, the same way as for a file
 from a newer version: it shows no notes, never repairs, cuts or drops anything,
