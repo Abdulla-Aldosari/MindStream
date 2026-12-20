@@ -87,16 +87,39 @@ test("a description over the limit is kept whole, flagged, and refused", async (
   expect(fs.existsSync(session.dataFile)).toBe(false);
 });
 
-test("opening a note whose stored text is over the limit shows the error at once", async ({ launch }) => {
-  const long = "d".repeat(MAX_NOTE_DESCRIPTION + 10);
-  const session = await launch({ data: buildData([{ title: "Edited by hand", description: long }]) });
+test("a stored description over the limit stops the workspace at once: the place and the rule, never the text, and the file is never cut", async ({ launch }) => {
+  const text = JSON.stringify(buildData([{ title: "Edited by hand", description: "d".repeat(MAX_NOTE_DESCRIPTION + 1) }]), null, 2);
+  const session = await launch({ rawData: text });
   const sidebar = await showSidebar(session.page);
 
-  await sidebar.locator(".card", { hasText: "Edited by hand" }).locator('[data-tooltip="Edit"]').click();
+  const notice = sidebar.locator("#data-file-lock");
+  await expect(notice).toBeVisible();
+  await expect(sidebar.locator("#list")).toBeHidden();
+  await expect(notice).toContainText(`field "description": it is ${MAX_NOTE_DESCRIPTION + 1} characters long; the limit is ${MAX_NOTE_DESCRIPTION}`);
+  await expect(notice).not.toContainText("Edited by hand");
+  await expect(notice).not.toContainText("dddd");
+  expect(fs.readFileSync(session.dataFile, "utf8")).toBe(text);
+});
+
+test("a stored description of exactly the limit opens whole; one more character keeps the draft and the stored note", async ({ launch }) => {
+  const long = "d".repeat(MAX_NOTE_DESCRIPTION);
+  const session = await launch({ data: buildData([{ title: "At the limit", description: long }]) });
+  const sidebar = await showSidebar(session.page);
+  const before = fs.readFileSync(session.dataFile, "utf8");
+
+  await sidebar.locator(".card", { hasText: "At the limit" }).locator('[data-tooltip="Edit"]').click();
   await expect(sidebar.locator("#modal")).toBeVisible();
+  expect(await sidebar.locator("#f-desc").inputValue()).toBe(long);
+  await expect(sidebar.locator("#f-desc-limit")).not.toHaveClass(/over/);
+  await expect(sidebar.locator("#f-desc")).toHaveAttribute("aria-invalid", "false");
+
+  await sidebar.locator("#f-desc").fill(`${long}d`);
   await expect(sidebar.locator("#f-desc-limit")).toHaveClass(/over/);
-  await expect(sidebar.locator("#f-desc")).toHaveAttribute("aria-invalid", "true");
-  // The stored text is untouched until the user shortens it.
+  await sidebar.locator("#modal-save").click();
+  await expect(sidebar.locator("#modal")).toBeVisible();
+  await expect(sidebar.locator("#f-desc")).toBeFocused();
+  expect(await sidebar.locator("#f-desc").inputValue()).toHaveLength(MAX_NOTE_DESCRIPTION + 1);
+  expect(fs.readFileSync(session.dataFile, "utf8")).toBe(before);
   expect(readData(session).items[0].description).toBe(long);
 });
 

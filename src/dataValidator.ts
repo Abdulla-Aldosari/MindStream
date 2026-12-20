@@ -9,7 +9,7 @@ import { ID_ALPHABET, ID_LENGTH, idFault } from "./ids";
 import { MINDSTREAM_STATUSES, isStatus } from "./models";
 import { PRIORITIES, isPriority } from "./priority";
 import { LINK_STATES, MAX_ANCHOR_LINES, MAX_LINE_CHARS, isSafeRelativePath, normalizeLine } from "./linkResolver";
-import { ICON_PATTERN, MAX_ICON, MAX_LABEL, MAX_NOTE_TITLE, MAX_TASKS, foldLabel, oneLine } from "./noteInput";
+import { ICON_PATTERN, MAX_ICON, MAX_LABEL, MAX_NOTE_DESCRIPTION, MAX_NOTE_TITLE, MAX_TASKS, foldLabel, oneLine } from "./noteInput";
 import { MAX_TASK_TITLE } from "./tasks";
 import { MAX_WORK_PAUSE_TEXT } from "./workPause";
 import { isStoredRev } from "./revision";
@@ -22,7 +22,6 @@ import { isStoredRev } from "./revision";
  * A stored value is valid when the input checks that write it would accept it unchanged: nothing
  * is cut, folded, dropped or repaired here or later. A field that is absent keeps its documented
  * default, and keys this version does not know (an `images` list, a newer field) are kept unread.
- * The description length is not checked yet.
  */
 
 /** Where a stored value breaks a rule, and which rule. It never holds the value itself. */
@@ -223,8 +222,13 @@ function noteFault(note: unknown, index: number, seen: Map<string, number>): Dat
   if (title) {
     return { where: at(entry, "title"), rule: title };
   }
-  if (has(note, "description") && typeof note.description !== "string") {
-    return { where: at(entry, "description"), rule: "it must be text" };
+  if (has(note, "description")) {
+    if (typeof note.description !== "string") {
+      return { where: at(entry, "description"), rule: "it must be text" };
+    }
+    if (note.description.length > MAX_NOTE_DESCRIPTION) {
+      return { where: at(entry, "description"), rule: lengthRule(note.description.length, MAX_NOTE_DESCRIPTION) };
+    }
   }
   if (!isStatus(note.status)) {
     return { where: at(entry, "status"), rule: `it must be one of: ${MINDSTREAM_STATUSES.join(", ")}` };

@@ -388,7 +388,7 @@ describe("reply budget: the forwarded call", () => {
     assert.deepStrictEqual((result.data as { limits: unknown }).limits, {
       replyBytes: 40000,
       listPageMax: listPageMax(40000),
-      descriptionChars: 50000,
+      descriptionChars: 100000,
       uploadPartChars: 50000,
       uploadPartsMax: 20,
     });

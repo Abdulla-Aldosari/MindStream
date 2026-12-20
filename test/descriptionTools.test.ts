@@ -14,7 +14,7 @@ import { WorkPauseStore } from "../src/workPauseStore";
 import { LinkTracker } from "../src/linkTracker";
 import { NotesService } from "../src/notesService";
 import { MAX_NOTE_DESCRIPTION } from "../src/noteInput";
-import { UPLOAD_IDLE_MS, UPLOAD_PART_CHARS, UploadStore } from "../src/uploadStore";
+import { MAX_UPLOAD_PARTS, UPLOAD_IDLE_MS, UPLOAD_PART_CHARS, UploadStore } from "../src/uploadStore";
 import { NotesQuery } from "../src/mcp/notesQuery";
 import { MCP_TOOLS, findTool } from "../src/mcp/tools";
 import { DESCRIPTION_TOOLS } from "../src/mcp/descriptionTools";
@@ -427,8 +427,11 @@ describe("the description tools (file 08; registered in Stage 10)", () => {
     it("a held total above the description limit is INVALID_INPUT and keeps the held parts (X4)", async () => {
       const env = setup();
       const n = env.note();
-      const uploadId = ok(await env.call("new_note_description", { id: n.id, part: 1, parts: 2, text: "x".repeat(UPLOAD_PART_CHARS) })).uploadId;
-      refused(await env.call("new_note_description", { id: n.id, uploadId, part: 2, text: "y" }), "INVALID_INPUT");
+      // Two full parts hold exactly the limit (100,000 = 2 x 50,000); one more unit is over it.
+      assert.strictEqual(MAX_NOTE_DESCRIPTION, 2 * UPLOAD_PART_CHARS);
+      const uploadId = ok(await env.call("new_note_description", { id: n.id, part: 1, parts: 3, text: "x".repeat(UPLOAD_PART_CHARS) })).uploadId;
+      ok(await env.call("new_note_description", { id: n.id, uploadId, part: 2, text: "x".repeat(UPLOAD_PART_CHARS) }));
+      refused(await env.call("new_note_description", { id: n.id, uploadId, part: 3, text: "y" }), "INVALID_INPUT");
       const appendTo = env.note("z".repeat(MAX_NOTE_DESCRIPTION - 1));
       refused(await env.call("append_note_description", { id: appendTo.id, part: 1, parts: 1, text: "ab" }), "INVALID_INPUT");
       ok(await env.call("append_note_description", { id: appendTo.id, part: 1, parts: 1, text: "a" }));
@@ -513,6 +516,85 @@ describe("the description tools (file 08; registered in Stage 10)", () => {
     });
   });
 
+  describe("at the description limit of 100,000 (Stage 12, DEC-42)", () => {
+    /** Natural Arabic words, 10 UTF-16 units, so every multiple of 10 is a whole number of words. */
+    const WORDS = "\u0645\u0631\u062d\u0628\u0627 \u0628\u0643\u0645 ";
+    const arabic = (units: number) => WORDS.repeat(Math.ceil(units / WORDS.length)).slice(0, units);
+
+    it("the upload caps hold the limit: 2 parts of the part limit, or 20 parts of 5,000", () => {
+      assert.strictEqual(MAX_NOTE_DESCRIPTION, 100000);
+      assert.strictEqual(2 * UPLOAD_PART_CHARS, MAX_NOTE_DESCRIPTION);
+      assert.strictEqual(MAX_UPLOAD_PARTS * 5000, MAX_NOTE_DESCRIPTION);
+    });
+
+    it("new_ in 2 parts of 50,000 and in 20 parts of 5,000 stores exactly 100,000 units, joined as sent", async () => {
+      for (const parts of [2, MAX_UPLOAD_PARTS]) {
+        const env = setup();
+        const n = env.note();
+        const size = MAX_NOTE_DESCRIPTION / parts;
+        const texts = Array.from({ length: parts }, (_, i) => `${String(i).padStart(4, "0")}${arabic(size - 4)}`);
+        let uploadId: unknown;
+        for (let part = 1; part <= parts; part++) {
+          const args = part === 1 ? { id: n.id, part, parts, text: texts[0], totalLength: MAX_NOTE_DESCRIPTION } : { id: n.id, uploadId, part, text: texts[part - 1] };
+          const data = ok(await env.call("new_note_description", args));
+          uploadId = part === 1 ? data.uploadId : uploadId;
+          if (part === parts) {
+            assert.strictEqual(data.descriptionLength, MAX_NOTE_DESCRIPTION);
+          }
+        }
+        assert.strictEqual(env.items.get(n.id)!.description, texts.join(""));
+        assert.strictEqual(env.uploads.size, 0);
+      }
+    });
+
+    it("append_ fills a note of 90,000 to exactly 100,000; 10,001 more is refused with the note and the file unchanged", async () => {
+      const env = setup();
+      const full = env.note(arabic(90000));
+      const tail = arabic(10000);
+      const data = ok(await env.call("append_note_description", { id: full.id, part: 1, parts: 1, text: tail }));
+      assert.strictEqual(data.descriptionLength, MAX_NOTE_DESCRIPTION);
+      assert.strictEqual(env.items.get(full.id)!.description, `${arabic(90000)}${tail}`, "appended exactly, nothing trimmed");
+
+      const over = env.note(arabic(90000));
+      const unchanged = env.snapshot();
+      const refusal = refused(await env.call("append_note_description", { id: over.id, part: 1, parts: 1, text: `${tail}x` }), "INVALID_INPUT");
+      assert.ok(refusal.message.includes("100001") && refusal.message.includes(String(MAX_NOTE_DESCRIPTION)), refusal.message);
+      assert.ok(!refusal.message.includes(WORDS.trim()), "the refusal never shows the text");
+      unchanged();
+    });
+
+    it("edit_ may grow a note to exactly 100,000; one unit more is refused and nothing changes", async () => {
+      const env = setup();
+      const n = env.note(`[slot] ${arabic(MAX_NOTE_DESCRIPTION - 20)}`);
+      const unchanged = env.snapshot();
+      refused(await env.call("edit_note_description", { id: n.id, expectedRev: 1, edits: [{ find: "[slot]", replace: "y".repeat(20) }] }), "INVALID_INPUT");
+      unchanged();
+      const data = ok(await env.call("edit_note_description", { id: n.id, expectedRev: 1, edits: [{ find: "[slot]", replace: "y".repeat(19) }] }));
+      assert.strictEqual(data.descriptionLength, MAX_NOTE_DESCRIPTION);
+      assert.strictEqual(env.items.get(n.id)!.description, `${"y".repeat(19)} ${arabic(MAX_NOTE_DESCRIPTION - 20)}`);
+    });
+
+    it("an upload that would pass the limit is refused at whichever part passes it: the held parts and the note stay", async () => {
+      for (let crossing = 1; crossing <= MAX_UPLOAD_PARTS; crossing++) {
+        const env = setup();
+        // A stored text that leaves room for crossing - 1 parts of 5,000 and 4,999 units of the next one.
+        const n = env.note(arabic(MAX_NOTE_DESCRIPTION - 5000 * crossing + 1));
+        const unchanged = env.snapshot();
+        let uploadId: unknown;
+        for (let part = 1; part < crossing; part++) {
+          const args = part === 1 ? { id: n.id, part, parts: MAX_UPLOAD_PARTS, text: arabic(5000) } : { id: n.id, uploadId, part, text: arabic(5000) };
+          const data = ok(await env.call("append_note_description", args));
+          uploadId = part === 1 ? data.uploadId : uploadId;
+        }
+        const last = crossing === 1 ? { id: n.id, part: 1, parts: MAX_UPLOAD_PARTS, text: arabic(5000) } : { id: n.id, uploadId, part: crossing, text: arabic(5000) };
+        const refusal = refused(await env.call("append_note_description", last), "INVALID_INPUT");
+        assert.ok(refusal.message.includes(`above the limit of ${MAX_NOTE_DESCRIPTION}`), `part ${crossing}: ${refusal.message}`);
+        unchanged();
+        assert.strictEqual(env.uploads.size, crossing === 1 ? 0 : 1, `part ${crossing}: a refused first part opens nothing; a later one keeps the held parts`);
+      }
+    });
+  });
+
   describe("refused saves (Q5, D11)", () => {
     for (const code of ["WRITE_FAILED", "STORAGE_BLOCKED"] as const) {
       it(`a ${code} final save leaves note, rev and data unchanged, drops the parts, and the note is writable again`, async () => {
@@ -563,7 +645,8 @@ describe("the description tools (file 08; registered in Stage 10)", () => {
       env.items.setArchived(archived.id, true);
       const archivedRev = env.items.get(archived.id)!.rev;
       const big = "x".repeat(UPLOAD_PART_CHARS);
-      const uploadId = ok(await env.call("replace_note_description", { id: n.id, part: 1, parts: 2, text: big, expectedRev: 1 })).uploadId;
+      const uploadId = ok(await env.call("replace_note_description", { id: n.id, part: 1, parts: 3, text: big, expectedRev: 1 })).uploadId;
+      ok(await env.call("replace_note_description", { id: n.id, uploadId, part: 2, text: big }));
       const r = (args: Record<string, unknown>, reply: ReplyContext = SAFE) => env.call("replace_note_description", args, reply);
       refused(await r({ id: "bad", part: 0, text: "x" }), "INVALID_INPUT");
       refused(await r({ id: UNKNOWN_ID, part: 0, text: "x" }), "NOT_FOUND");
@@ -571,7 +654,7 @@ describe("the description tools (file 08; registered in Stage 10)", () => {
       refused(await r({ id: n.id, part: 1, parts: 1, text: "x", expectedRev: 9 }), "NOTE_BUSY");
       refused(await r({ id: archived.id, part: 1, parts: 1, text: "x", expectedRev: 9 }), "CONFLICT");
       refused(await r({ id: archived.id, part: 1, parts: 1, text: "x", expectedRev: archivedRev }), "NOTE_ARCHIVED");
-      refused(await r({ id: n.id, uploadId, part: 2, text: "y" }, TINY), "INVALID_INPUT");
+      refused(await r({ id: n.id, uploadId, part: 3, text: "y" }, TINY), "INVALID_INPUT");
       assert.strictEqual(env.uploads.find(n.id)?.uploadId, uploadId, "the held-length refusal kept the parts");
       env.storage.problem = BLOCKED;
       assert.throws(

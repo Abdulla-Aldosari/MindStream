@@ -16,6 +16,7 @@ import { CategoriesRegistry } from "../src/categoriesRegistry";
 import { GENERAL_CATEGORY_ID, MindStreamData } from "../src/models";
 import { DONT_SHOW_AGAIN } from "../src/markdownCheck";
 import { withCheckCharacter } from "../src/ids";
+import { MAX_NOTE_DESCRIPTION } from "../src/noteInput";
 import {
   CommandsDeps,
   EXPORT_ANYWAY,
@@ -652,6 +653,37 @@ describe("importJson", () => {
     assert.strictEqual(refreshed, false);
     assert.strictEqual(JSON.stringify(storage.getData()), before);
     assert.strictEqual(storage.saved.length, 0);
+  });
+
+  it("takes a description of exactly the limit whole, and refuses one unit more before the dialog and the backup (file 04 I9)", async () => {
+    const atLimit = "م".repeat(MAX_NOTE_DESCRIPTION);
+    const accept = new FakeDeps();
+    const kept = new InMemoryStorage(createEmptyData());
+    accept.openUris = [{ fsPath: makeImportFile({ ...incomingData(IMPORTED_ID), items: [{ ...incomingItem(IMPORTED_ID), description: atLimit }] }) }];
+    accept.warningResult = "Merge";
+    await importJson(accept, kept, () => {});
+    assert.deepStrictEqual(accept.errors, []);
+    assert.strictEqual(kept.getData().items.length, 1);
+    assert.strictEqual(kept.getData().items[0].description, atLimit, "nothing is cut");
+
+    const deps = new FakeDeps();
+    const storage = new InMemoryStorage(createEmptyData());
+    const before = JSON.stringify(storage.getData());
+    deps.openUris = [{ fsPath: makeImportFile({ ...incomingData(IMPORTED_ID), items: [{ ...incomingItem(IMPORTED_ID), description: `${atLimit}x` }] }) }];
+    deps.warningResult = "Replace";
+    let refreshed = false;
+
+    await importJson(deps, storage, () => (refreshed = true));
+
+    assert.strictEqual(deps.warningMessages.length, 0, "no dialog");
+    assert.strictEqual(deps.errors.length, 1);
+    assert.ok(deps.errors[0].includes(`field "description": it is ${MAX_NOTE_DESCRIPTION + 1} characters long; the limit is ${MAX_NOTE_DESCRIPTION}`), deps.errors[0]);
+    assert.ok(!deps.errors[0].includes("م"), "the refusal never shows the value");
+    assert.ok(deps.errors[0].includes("Nothing was changed"));
+    assert.strictEqual(refreshed, false);
+    assert.strictEqual(JSON.stringify(storage.getData()), before);
+    assert.strictEqual(storage.saved.length, 0);
+    assert.deepStrictEqual(deps.backups(), [], "no backup");
   });
 
   it("merges the imported data on Merge", async () => {

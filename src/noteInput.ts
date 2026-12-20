@@ -19,8 +19,12 @@ import { DomainError, quoted } from "./domainError";
 
 /** Longest note title, in characters (a title is one line). */
 export const MAX_NOTE_TITLE = 300;
-/** Longest note description, in characters. */
-export const MAX_NOTE_DESCRIPTION = 50000;
+/**
+ * Longest note description, in characters (UTF-16 units). The storage gate checks it on load,
+ * on import and on every save (`findDataFault`), so lowering it later would stop a workspace
+ * that already holds a longer description.
+ */
+export const MAX_NOTE_DESCRIPTION = 100000;
 /** Longest type or category name, in characters. */
 export const MAX_LABEL = 80;
 /** Most tasks one note can hold (with `MAX_TASK_TITLE`, the whole list is at most 10,000 characters). */

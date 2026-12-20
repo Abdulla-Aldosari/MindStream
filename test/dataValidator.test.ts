@@ -16,7 +16,7 @@ import { StorageError, StorageService, createEmptyData, normalizeData, parseData
 import { GENERAL_CATEGORY_ID, MindStreamData } from "../src/models";
 import { withCheckCharacter } from "../src/ids";
 import { checkedId, DomainError } from "../src/domainError";
-import { MAX_TASKS, MAX_NOTE_TITLE, MAX_LABEL, MAX_ICON, cleanTasks } from "../src/noteInput";
+import { MAX_TASKS, MAX_NOTE_DESCRIPTION, MAX_NOTE_TITLE, MAX_LABEL, MAX_ICON, cleanDescription, cleanTasks } from "../src/noteInput";
 import { MAX_TASK_TITLE } from "../src/tasks";
 import { MAX_WORK_PAUSE_TEXT } from "../src/workPause";
 import { ItemsStore } from "../src/itemsStore";
@@ -112,6 +112,7 @@ describe("findDataFault: the storage gate (file 04 I9, I6)", () => {
     { what: "the Work Pause text", set: (f, n) => (f.workPauseNote.text = "w".repeat(n)), limit: MAX_WORK_PAUSE_TEXT },
     { what: "a task title", set: (f, n) => (note(f).tasks[1].title = "s".repeat(n)), limit: MAX_TASK_TITLE },
     { what: "an anchor line", set: (f, n) => (note(f).link.anchor.text[0] = "a".repeat(n)), limit: 200 },
+    { what: "a note description", set: (f, n) => (note(f).description = "d".repeat(n)), limit: MAX_NOTE_DESCRIPTION },
   ];
   for (const { what, set, limit } of limits) {
     it(`accepts ${what} at its limit (${limit}) and refuses one more, naming the length and the limit`, () => {
@@ -123,6 +124,83 @@ describe("findDataFault: the storage gate (file 04 I9, I6)", () => {
       assert.ok(faultOf(over)?.endsWith(`it is ${limit + 1} characters long; the limit is ${limit}`), faultOf(over));
     });
   }
+
+  describe("the description length (file 04 I9, file 10 D3 and D7, DEC-42)", () => {
+    const ARABIC = "مرحبا بكم "; // 10 units
+    const EMOJI = "\u{1F600}";
+
+    it("is 100,000 UTF-16 units, the same constant the input check, the sidebar and limits.descriptionChars read", () => {
+      assert.strictEqual(MAX_NOTE_DESCRIPTION, 100000);
+      assert.strictEqual(cleanDescription("d".repeat(MAX_NOTE_DESCRIPTION)).length, MAX_NOTE_DESCRIPTION);
+      assert.throws(() => cleanDescription("d".repeat(MAX_NOTE_DESCRIPTION + 1)), /longer than 100000 characters/);
+    });
+
+    it("counts UTF-16 units: Arabic and emoji at the limit pass, one unit more is refused", () => {
+      const arabic = ARABIC.repeat(MAX_NOTE_DESCRIPTION / ARABIC.length);
+      const emoji = EMOJI.repeat(MAX_NOTE_DESCRIPTION / 2);
+      for (const atLimit of [arabic, emoji, `${"\u0001".repeat(MAX_NOTE_DESCRIPTION - 1)}\n`]) {
+        assert.strictEqual(atLimit.length, MAX_NOTE_DESCRIPTION);
+        const file = validFile();
+        note(file).description = atLimit;
+        assert.strictEqual(faultOf(file), undefined);
+        note(file).description = `${atLimit}a`;
+        assert.strictEqual(faultOf(file), `note 1 in "items" (ID "${NOTE_ID}"), field "description": it is 100001 characters long; the limit is 100000`);
+      }
+      // An emoji cut in half at the end is still one unit over.
+      const file = validFile();
+      note(file).description = `${emoji.slice(0, -1)}${EMOJI}`;
+      assert.strictEqual(note(file).description.length, MAX_NOTE_DESCRIPTION + 1);
+      assert.ok(faultOf(file)?.endsWith("it is 100001 characters long; the limit is 100000"));
+    });
+
+    it("on load: 100,000 loads whole; 100,001 is an invalid problem that names the place and the rule, never the text, and nothing is cut", () => {
+      const atLimit = validFile();
+      note(atLimit).description = ARABIC.repeat(MAX_NOTE_DESCRIPTION / ARABIC.length);
+      const loaded = parseDataText(JSON.stringify(atLimit));
+      assert.ok("data" in loaded, JSON.stringify(loaded).slice(0, 200));
+      assert.strictEqual(loaded.data.items[0].description, note(atLimit).description);
+
+      const over = validFile();
+      note(over).description = `${note(atLimit).description}z`;
+      const text = JSON.stringify(over);
+      const refused = parseDataText(text);
+      assert.ok("problem" in refused);
+      assert.strictEqual(refused.problem.kind, "invalid");
+      assert.strictEqual(
+        refused.problem.message,
+        `MindStream's data file (.vscode/mindstream.data.json) is not valid: note 1 in "items" (ID "${NOTE_ID}"), field "description": it is 100001 characters long; the limit is 100000.`
+      );
+      assert.ok(!JSON.stringify(refused.problem).includes(ARABIC.trim()), "the problem never carries the text");
+      assert.strictEqual(JSON.stringify(over), text, "the parsed input is not changed");
+    });
+
+    it("on a real data file: 100,001 stops the workspace, the file stays byte for byte, and nothing is written next to it", () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mindstream-gate-"));
+      try {
+        const file = path.join(dir, ".vscode", "mindstream.data.json");
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        const over = validFile();
+        note(over).description = "d".repeat(MAX_NOTE_DESCRIPTION + 1);
+        const text = JSON.stringify(over, null, 2);
+        fs.writeFileSync(file, text, "utf8");
+        const storage = StorageService.forDir(dir);
+        assert.strictEqual(storage.getProblem()?.kind, "invalid");
+        assert.ok(storage.getProblem()?.message.includes('field "description": it is 100001 characters long; the limit is 100000'));
+        assert.throws(
+          () => storage.saveData(storage.getData()),
+          (e: unknown) => e instanceof StorageError
+        );
+        assert.strictEqual(fs.readFileSync(file, "utf8"), text, "the file is never overwritten or cut");
+        assert.deepStrictEqual(
+          fs.readdirSync(path.dirname(file)).filter((name) => name !== "mindstream.data.json"),
+          [],
+          "no backup and no temporary file next to it"
+        );
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  });
 
   it("accepts 40 tasks and refuses 41 (W8), and the input check refuses 41 too", () => {
     assert.strictEqual(MAX_TASKS, 40);
@@ -319,6 +397,35 @@ describe("the save candidate is checked before it is written", () => {
     });
   });
 
+  it("a candidate description of 100,000 is written whole; 100,001 is refused with the file and the memory as last saved (file 04 I9)", () => {
+    withDir((dir, file) => {
+      const storage = StorageService.forDir(dir);
+      const items = new ItemsStore(storage);
+      const typeId = storage.getData().types[0].id;
+      const id = items.create({ typeId, title: "Long", categoryId: GENERAL_CATEGORY_ID, description: "kept" } as never).id;
+      const live = storage.getData();
+      live.items[0].description = "\u{1F600}".repeat(MAX_NOTE_DESCRIPTION / 2);
+      storage.saveData(live);
+      const onDisk = fs.readFileSync(file, "utf8");
+      assert.strictEqual((JSON.parse(onDisk) as MindStreamData).items[0].description?.length, MAX_NOTE_DESCRIPTION);
+
+      // Callers change getData() in place before saveData; the gate runs even when a caller skipped the input check.
+      storage.getData().items[0].description = `${"\u{1F600}".repeat(MAX_NOTE_DESCRIPTION / 2)}x`;
+      assert.throws(
+        () => storage.saveData(storage.getData()),
+        (e: unknown) =>
+          e instanceof StorageError &&
+          e.code === "WRITE_FAILED" &&
+          e.message.includes(`note 1 in "items" (ID "${id}"), field "description": it is 100001 characters long; the limit is 100000`) &&
+          !e.message.includes("\u{1F600}") &&
+          !e.agentRefusal!.message.includes("description")
+      );
+      assert.strictEqual(fs.readFileSync(file, "utf8"), onDisk);
+      assert.strictEqual(storage.getData().items[0].description?.length, MAX_NOTE_DESCRIPTION, "the live memory is restored");
+      assert.strictEqual(storage.getProblem(), undefined, "a refused candidate never stops a healthy workspace");
+    });
+  });
+
   it("a second workspace is not affected by a stopped one", () => {
     withDir((badDir, badFile) => {
       withDir((goodDir) => {
@@ -344,7 +451,12 @@ describe("the import file passes the same gate", () => {
     note(tooMany).tasks = Array.from({ length: 41 }, () => ({ title: "t", completed: false }));
     const badWorkspace = validFile();
     badWorkspace.workspaceID = "short";
-    for (const file of [badId, tooMany, badWorkspace]) {
+    const atLimit = validFile();
+    note(atLimit).description = "d".repeat(MAX_NOTE_DESCRIPTION);
+    assert.deepStrictEqual(validateImportData(atLimit), { ok: true });
+    const tooLong = validFile();
+    note(tooLong).description = "d".repeat(MAX_NOTE_DESCRIPTION + 1);
+    for (const file of [badId, tooMany, badWorkspace, tooLong]) {
       const check = validateImportData(file);
       assert.ok(!check.ok, JSON.stringify(file).slice(0, 80));
     }
@@ -490,6 +602,38 @@ describe("a stopped workspace refuses every MCP tool (file 04 I9, file 13 K9)", 
     assert.strictEqual((await call("list_notes", {})).ok, true);
     const write = await call("add_note", { title: "X" });
     assert.ok(!write.ok && write.code === "STORAGE_BLOCKED");
+  });
+
+  it("a stored description of 100,001 stops every tool with STORAGE_BLOCKED, paused or not, and no reply carries the text, an id or a path (Stage 12)", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mindstream-gate-"));
+    try {
+      const file = path.join(dir, ".vscode", "mindstream.data.json");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const good = createEmptyData();
+      const marker = "SECRET-TEXT ";
+      const description = marker.repeat(Math.ceil((MAX_NOTE_DESCRIPTION + 1) / marker.length)).slice(0, MAX_NOTE_DESCRIPTION + 1);
+      const item = { id: NOTE_ID, typeId: good.types[0].id, categoryId: GENERAL_CATEGORY_ID, title: "Hand edited", status: "pending", rev: 1, description };
+      const paused = { text: "Away", updatedAt: "2026-01-02T00:00:00.000Z", paused: true };
+      const text = JSON.stringify({ ...good, items: [item], workPauseNote: paused });
+      fs.writeFileSync(file, text, "utf8");
+      const { call } = context(StorageService.forDir(dir));
+      for (const tool of MCP_TOOLS) {
+        const result = await call(tool.name, { id: NOTE_ID, title: "X" });
+        const reply = JSON.stringify(result);
+        assert.ok(!result.ok && result.code === "STORAGE_BLOCKED", `${tool.name}: ${reply.slice(0, 200)}`);
+        for (const secret of ["SECRET", NOTE_ID, "Hand edited", dir, dir.split(path.sep).join("/"), "100001"]) {
+          assert.ok(!reply.includes(secret), `${tool.name} names ${secret.slice(0, 20)}`);
+        }
+      }
+      assert.strictEqual(fs.readFileSync(file, "utf8"), text, "the file is never written");
+      fs.writeFileSync(file, JSON.stringify({ ...good, items: [{ ...item, description: description.slice(0, MAX_NOTE_DESCRIPTION) }], workPauseNote: paused }), "utf8");
+      const read = await call("get_note", { id: NOTE_ID });
+      assert.ok(read.ok, JSON.stringify(read).slice(0, 200));
+      const write = await call("add_note", { title: "X" });
+      assert.ok(!write.ok && write.code === "WORK_PAUSED", "after the fix, the pause answers again");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("the stop clears by itself once the file is fixed", async () => {
