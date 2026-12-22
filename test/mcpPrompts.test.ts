@@ -13,22 +13,26 @@ import {
   AGENT_RULES_SOURCE,
   AGENT_RULES_HEADING_PREFIX,
   AGENT_RULES_VERSION,
-  RULES_VERSION_RULE,
+  MAX_SERVER_INSTRUCTIONS,
   SERVER_INSTRUCTIONS,
   SHARED_RULES,
+  rulesVersionRule,
 } from "../src/mcp/agentRules";
 import { PROMPTS, findPrompt } from "../src/mcp/prompts";
 import { unwrapRules } from "../src/mcp/wrapRules";
 import { MCP_TOOLS } from "../src/mcp/tools";
 import {
   DATA_FILE_RULE,
+  DATA_RULE,
   DESCRIPTION_TOOLS_RULE,
   LIST_RULE,
+  MARKDOWN_RULE,
   ORDERED_NOTES_RULE,
   PARALLEL_RULE,
   RESTART_RULE,
   SHOW_IN_SIDEBAR_RULE,
   STATUS_RULE,
+  STATUS_START_RULE,
   TABLE_PAGE_RULE,
   TABLE_SPACES_RULE,
   TASKS_RULE,
@@ -142,7 +146,7 @@ describe("MCP prompts", () => {
 
   it("tells the agent that an empty task list is not an empty plan in every prompt that judges notes", () => {
     for (const name of ["continue_work", "review_stale_links"]) {
-      assert.ok(findPrompt(name)!.build({}).includes("task list is optional"), name);
+      assert.ok(findPrompt(name)!.build({}).includes(TASKS_RULE), name);
     }
   });
 
@@ -179,13 +183,48 @@ describe("the server instructions", () => {
     assert.ok(!/Bearer|127\.0\.0\.1/.test(SERVER_INSTRUCTIONS));
   });
 
-  it("puts the user's own instructions first, and carries the status and Work Pause rules", () => {
-    assert.ok(SERVER_INSTRUCTIONS.includes(USER_FIRST_RULE));
-    assert.ok(SERVER_INSTRUCTIONS.includes(STATUS_RULE));
-    assert.ok(SERVER_INSTRUCTIONS.includes(SHOW_IN_SIDEBAR_RULE));
-    assert.ok(SERVER_INSTRUCTIONS.includes(DATA_FILE_RULE));
-    assert.ok(SERVER_INSTRUCTIONS.includes(WORK_PAUSED_RULE));
-    assert.ok(SERVER_INSTRUCTIONS.includes("only when the user asks about it"));
+  it("carries each rule an agent needs before it opens a tool once, the most important first", () => {
+    const places = [
+      USER_FIRST_RULE,
+      DATA_FILE_RULE,
+      DATA_RULE,
+      STATUS_START_RULE,
+      TASKS_RULE,
+      DESCRIPTION_TOOLS_RULE,
+      PARALLEL_RULE,
+      RESTART_RULE,
+      ORDERED_NOTES_RULE,
+      SHOW_IN_SIDEBAR_RULE,
+      MARKDOWN_RULE,
+      TABLE_SPACES_RULE,
+    ].map((rule) => {
+      assert.strictEqual(SERVER_INSTRUCTIONS.split(rule).length, 2, rule);
+      return SERVER_INSTRUCTIONS.indexOf(rule);
+    });
+    assert.deepStrictEqual(
+      places,
+      [...places].sort((a, b) => a - b)
+    );
+  });
+
+  it("stays below the length a client was seen to cut it at, with the version sentence too", () => {
+    assert.strictEqual(MAX_SERVER_INSTRUCTIONS, 4096);
+    assert.ok(SERVER_INSTRUCTIONS.length + 1 + rulesVersionRule(99)!.length <= MAX_SERVER_INSTRUCTIONS, String(SERVER_INSTRUCTIONS.length));
+  });
+
+  it("leaves to the tools and the refusals what they already say", () => {
+    for (const rule of [STATUS_RULE, LIST_RULE, TABLE_PAGE_RULE, WORK_PAUSE_NOTE_RULE, WORK_PAUSED_RULE]) {
+      assert.ok(!SERVER_INSTRUCTIONS.includes(rule), rule);
+    }
+    const inTool: [string, string][] = [
+      ["set_note_status", STATUS_RULE],
+      ["list_notes", LIST_RULE],
+      ["get_note_description", TABLE_PAGE_RULE],
+      ["get_work_pause_note", WORK_PAUSE_NOTE_RULE],
+    ];
+    for (const [name, rule] of inTool) {
+      assert.ok(MCP_TOOLS.find((t) => t.name === name)!.description.includes(rule), name);
+    }
   });
 
   it("never tells the agent to read the Work Pause note on its own or ties it to sessions", () => {
@@ -210,11 +249,9 @@ describe("the rule sentences of file 11 § 0.8 (build plan § 7 e-9)", () => {
     WORK_PAUSED_RULE,
   ];
 
-  it("puts each agent-rules sentence, in one wording, both in the copied rules and in the server instructions", () => {
+  it("puts each agent-rules sentence once in the copied rules", () => {
     for (const sentence of AGENT_RULE_SENTENCES) {
       assert.ok(AGENT_RULES_SOURCE.includes(sentence), sentence);
-      assert.ok(SERVER_INSTRUCTIONS.includes(sentence), sentence);
-      assert.strictEqual(SERVER_INSTRUCTIONS.split(sentence).length, 2, `once in the server instructions: ${sentence}`);
       assert.strictEqual(AGENT_RULES_SOURCE.split(sentence).length, 2, `once in the copied rules: ${sentence}`);
     }
     for (const rule of SHARED_RULES) {
@@ -300,6 +337,9 @@ describe("the agent rules snippet", () => {
 });
 
 describe("the agent rules version", () => {
+  /** The sentence as an agent gets it from version 2 on. */
+  const RULES_VERSION_RULE = rulesVersionRule(2)!;
+
   it("is a positive whole number", () => {
     assert.ok(Number.isInteger(AGENT_RULES_VERSION) && AGENT_RULES_VERSION >= 1);
   });
@@ -321,8 +361,11 @@ describe("the agent rules version", () => {
   });
 
   it("is told to the agent on connect, with the heading to look for and what to say to the user", () => {
-    assert.ok(SERVER_INSTRUCTIONS.includes(RULES_VERSION_RULE));
-    assert.ok(RULES_VERSION_RULE.includes(`rules are v${AGENT_RULES_VERSION}`));
+    assert.strictEqual(rulesVersionRule(1), undefined, "no copy older than version 1 can exist");
+    const current = rulesVersionRule(AGENT_RULES_VERSION);
+    assert.strictEqual(SERVER_INSTRUCTIONS.includes("agent rules are v"), current !== undefined);
+    assert.ok(SERVER_INSTRUCTIONS.endsWith(current ?? TABLE_SPACES_RULE));
+    assert.ok(RULES_VERSION_RULE.includes("rules are v2."));
     assert.ok(RULES_VERSION_RULE.includes(`"${AGENT_RULES_HEADING_PREFIX}"`));
     assert.ok(RULES_VERSION_RULE.includes("tell the user once"));
     assert.ok(RULES_VERSION_RULE.includes('"MindStream: Copy agent rules for MCP"'));

@@ -15,13 +15,12 @@ import {
   PARALLEL_RULE,
   RESTART_RULE,
   SHOW_IN_SIDEBAR_RULE,
-  STATUS_RULE,
+  STATUS_START_RULE,
   TABLE_PAGE_RULE,
   TABLE_SPACES_RULE,
   TASKS_RULE,
   USER_FIRST_RULE,
   WORK_PAUSED_RULE,
-  WORK_PAUSE_NOTE_RULE,
 } from "./toolKit";
 import { wrapRules } from "./wrapRules";
 
@@ -49,7 +48,7 @@ export const AGENT_RULES_COPIED_MESSAGE =
  *
  * Raise it whenever the MEANING of the rules, a tool name, or a refusal code they
  * mention changes. Rewording alone does not raise it. The number is in the heading
- * of the snippet (`AGENT_RULES_HEADING`), in `SERVER_INSTRUCTIONS`, and in the
+ * of the snippet (`AGENT_RULES_HEADING`), in `SERVER_INSTRUCTIONS` (above version 1), and in the
  * `project_summary` data, so an agent can compare it with the copy it was given.
  */
 export const AGENT_RULES_VERSION = 1;
@@ -61,9 +60,9 @@ export const AGENT_RULES_HEADING_PREFIX = "## MindStream notes (MCP) - rules v";
 export const AGENT_RULES_HEADING = `${AGENT_RULES_HEADING_PREFIX}${AGENT_RULES_VERSION}`;
 
 /**
- * The rule sentences of file `11` § 0.8 that live in "the agent rules": each is written once (in `toolKit.ts`)
- * and used both in the copied snippet (`AGENT_RULES_SOURCE`) and in `SERVER_INSTRUCTIONS` (build plan § 7 e-9,
- * DEC-9), in this order. The two sentences of file `10` D9 share one item.
+ * The rule sentences the copied snippet takes from `toolKit.ts`, in this order. `SERVER_INSTRUCTIONS` uses the ones an
+ * agent needs before it opens a tool; the others reach every agent in a tool's description or in a refusal's `fix`.
+ * The two sentences of file `10` D9 share one item.
  */
 export const SHARED_RULES: readonly string[] = [
   TASKS_RULE,
@@ -98,23 +97,40 @@ export const AGENT_RULES_WIDTH = 100;
 export const AGENT_RULES = wrapRules(AGENT_RULES_SOURCE, AGENT_RULES_WIDTH);
 
 /**
- * The instructions the server sends when a client connects (MCP
- * `instructions`). Clients that support it put this in the model's context, so
- * the core rules reach the agent without the user copying anything.
+ * What to tell the user when the rules file they copied is older than the current version, or `undefined` for version 1:
+ * no older copy can exist then, so the sentence would only take space.
  */
-/** One sentence: the current version, and what to tell the user when the rules file they copied is older. */
-export const RULES_VERSION_RULE = `The current MindStream agent rules are v${AGENT_RULES_VERSION}. If the user's rules file has the heading "${AGENT_RULES_HEADING_PREFIX}" followed by a lower number, tell the user once that the rules are out of date and can be copied again with "MindStream: Copy agent rules for MCP".`;
+export function rulesVersionRule(version: number): string | undefined {
+  if (version <= 1) {
+    return undefined;
+  }
+  return `The current MindStream agent rules are v${version}. If the user's rules file has the heading "${AGENT_RULES_HEADING_PREFIX}" followed by a lower number, tell the user once that the rules are out of date and can be copied again with "MindStream: Copy agent rules for MCP".`;
+}
 
+/** The most characters the server instructions may have: a client was seen to cut them after 4,096, and what is cut never reaches the agent. */
+export const MAX_SERVER_INSTRUCTIONS = 4096;
+
+/**
+ * The instructions the server sends when a client connects (MCP `instructions`). Clients that support it put this in
+ * the model's context, so the core rules reach the agent without the user copying anything. They hold only what an agent
+ * needs before it opens a tool, the most important rules first; the rest is in the description of the tool it is about.
+ */
 export const SERVER_INSTRUCTIONS = [
   "MindStream keeps this project's notes: what is pending, what is in progress, and what must be verified by hand.",
   USER_FIRST_RULE,
   DATA_FILE_RULE,
-  RULES_VERSION_RULE,
-  "Pass the absolute path of your project root as workspace in every tool call. If a call answers WORKSPACE_NOT_OPEN, tell the user instead of guessing another path.",
-  ...SHARED_RULES,
-  STATUS_RULE,
-  WORK_PAUSE_NOTE_RULE,
+  "Pass the absolute path of your project root as workspace in every call. If a call answers WORKSPACE_NOT_OPEN, tell the user; do not guess another path.",
+  DATA_RULE,
+  STATUS_START_RULE,
+  TASKS_RULE,
+  DESCRIPTION_TOOLS_RULE,
+  PARALLEL_RULE,
+  RESTART_RULE,
+  ORDERED_NOTES_RULE,
   SHOW_IN_SIDEBAR_RULE,
   MARKDOWN_RULE,
-  DATA_RULE,
-].join(" ");
+  TABLE_SPACES_RULE,
+  rulesVersionRule(AGENT_RULES_VERSION),
+]
+  .filter((rule) => rule !== undefined)
+  .join(" ");

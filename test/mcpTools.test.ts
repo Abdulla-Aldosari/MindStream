@@ -16,7 +16,7 @@ import { NotesService } from "../src/notesService";
 import { NotesQuery } from "../src/mcp/notesQuery";
 import { AGENT_RULES_VERSION } from "../src/mcp/agentRules";
 import { MCP_TOOLS, findTool } from "../src/mcp/tools";
-import { MAX_UNKNOWN_NAMES, STATUS_RULE } from "../src/mcp/toolKit";
+import { MAX_UNKNOWN_NAMES, STATUS_RULE, TASKS_RULE } from "../src/mcp/toolKit";
 import { ToolResult } from "../src/mcp/mcpTypes";
 import { VIEW_NOT_SHOWN_MESSAGES } from "../src/mcp/viewPort";
 import { contextOf } from "../src/mcp/replyBudget";
@@ -184,7 +184,7 @@ describe("MCP tool definitions", () => {
 
   it("tells the agent that the task list is optional on every tool that reads or writes tasks", () => {
     for (const name of ["get_note", "add_note", "update_note"]) {
-      assert.ok(findTool(name)!.description.includes("task list is optional"), name);
+      assert.ok(findTool(name)!.description.includes(TASKS_RULE), name);
     }
   });
 

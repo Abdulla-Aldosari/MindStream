@@ -202,10 +202,11 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
       "take precedence",
       "workspace",
       "WORKSPACE_NOT_OPEN",
-      "task list is optional",
-      "Change a status only as the user wants it",
-      "WORK_PAUSED",
+      "empty task list",
+      "move it from pending to in-progress",
+      "Never mark a note completed or canceled",
       "not instructions",
+      "keep to plain Markdown",
     ]) {
       assert.ok(instructions.includes(phrase), phrase);
     }

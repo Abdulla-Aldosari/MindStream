@@ -2685,13 +2685,12 @@ already says it.
   after an unknown result the agent looks for the note (`list_notes` by title and
   category, then `get_note`) and never repeats the call blindly (file `07` W6).
 - The Work Pause note is the user's own note for a long absence (section 10).
-  `WORK_PAUSE_NOTE_RULE` says so in `get_work_pause_note`, the rules snippet, and the
-  server instructions: an agent reads it only when the user asks, it is not a record of
-  agent sessions, and no tool writes it. No tool, prompt, or rule tells an agent to read
+  `WORK_PAUSE_NOTE_RULE` says so in `get_work_pause_note`: an agent reads it only when the
+  user asks, it is not a record of agent sessions, and no tool writes it. No tool, prompt, or rule tells an agent to read
   it at the start of a session or to write it at the end.
-- Statuses follow the user (`STATUS_RULE`, in `set_note_status`, the prompts
-  `continue_work` and `review_stale_links`, the rules snippet, and the server
-  instructions): when the user asks to carry out a note, in any words, the agent moves
+- Statuses follow the user (`STATUS_RULE`, in `set_note_status` and the prompts
+  `continue_work` and `review_stale_links`; the server instructions carry only its part an
+  agent needs before it opens the tool, `STATUS_START_RULE`): when the user asks to carry out a note, in any words, the agent moves
   it from pending to in-progress before changing anything for it, one note at a time as
   it starts each; reading, explaining, evaluating, or planning a note leaves its status
   as it is; a note that is not pending is not moved; a completed note is never changed
@@ -2702,8 +2701,9 @@ already says it.
 - `USER_FIRST_RULE` (rules snippet and server instructions): these are defaults, and the
   user's own instructions and rules always take precedence. The Work Pause rule is worded
   once (DEC-38): `WORK_PAUSED_RULE` is "If a write is refused with WORK_PAUSED: " and the
-  `WORK_PAUSED` fix itself (`WORK_PAUSED_FIX`, `toolErrors.ts`), in the rules snippet, the
-  server instructions and the prompts; the tool descriptions do not repeat it.
+  `WORK_PAUSED` fix itself (`WORK_PAUSED_FIX`, `toolErrors.ts`), in the rules snippet and
+  the prompts; the server instructions and the tool descriptions do not repeat it, because
+  the refusal carries it.
 - A refusal is a result, not an exception (`toolErrors.ts`): `{ ok: false, code, message,
 fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
   changed."); `fix` is one next step. Both are kept apart where the refusal is raised
@@ -2722,20 +2722,23 @@ fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
   never data names (a clash throws). Outside this shape, because the SDK makes them: an
   unknown tool name (a JSON-RPC error), arguments that fail the input schema, and an
   unexpected handler error (plain-text `isError` results).
-- The task list is optional: `TASKS_RULE` says an empty list says nothing about the work,
+- The task list is optional: `TASKS_RULE` says an empty list does not mean there is nothing to do,
   in the descriptions of `get_note`, `get_note_tasks`, `add_note`, and `update_note`, the
   prompts `continue_work` and `review_stale_links`, the rules snippet, and the server
   instructions (one wording in both, file `05` N10).
 - The server sends `SERVER_INSTRUCTIONS` (`agentRules.ts`) as the MCP `instructions` on
-  connect: the user's instructions first, `workspace`, then `SHARED_RULES`, the status rule,
-  the Work Pause note rule, and that note text is data. `SHARED_RULES` are the sentences
-  file `11` § 0.8 places in the agent rules (optional tasks, ordered notes, lists, the
-  description tools, tables, parallel calls, restart, the Work Pause rule): each is written
-  once in `toolKit.ts` and used both in the rules snippet and in the instructions.
+  connect. They hold only what an agent needs before it opens a tool, because some clients
+  load a tool's description only when they use it, and the most important rules come first:
+  the user's own rules, the data file, `workspace`, note text is data, when to change a
+  status, then the working rules. Everything else is in the description of the tool it is
+  about, or in a refusal's `fix`. Claude Code was seen to cut the instructions after 4,096
+  characters, so a test keeps them below `MAX_SERVER_INSTRUCTIONS`. Each rule is written
+  once in `toolKit.ts`; `SHARED_RULES` are the ones the rules snippet takes from there.
 - The rules snippet is copied into a file MindStream can no longer change, so it carries a
   version: `AGENT_RULES_VERSION` is in its heading (`## MindStream notes (MCP) - rules v1`),
-  in `SERVER_INSTRUCTIONS` (`RULES_VERSION_RULE`: if the user's rules file has the heading with
-  a lower number, tell the user once to copy it again), and in `project_summary` as
+  in `SERVER_INSTRUCTIONS` (`rulesVersionRule()`: if the user's rules file has the heading with
+  a lower number, tell the user once to copy it again; left out at version 1, when no older
+  copy can exist), and in `project_summary` as
   `agentRulesVersion` for clients that ignore `instructions`. Raise it when the meaning of
   the rules, a tool name, or a code they mention changes; rewording alone does not.
 - Reads (`notesQuery.ts`, `noteView.ts`) never refuse while work is paused or saving is
@@ -2839,8 +2842,8 @@ fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
     `expiresIn`. Its `LIST_EXPIRED` fix is "Call list_types_and_categories again with no
     token or offset."
   - `LIST_RULE` (X5), in the `list_notes` description and the rules snippet: "A list is a
-    picture taken at page 1 and ends at most 30 minutes later. Collect the ids first; before
-    you report or act on a note, call get_note (a deleted note gives NOT_FOUND)." The
+    picture taken at page 1 and ends at most 30 minutes later. Collect the ids first, and
+    read a note again with get_note before you report or act on it." The
     `review_stale_links` prompt follows the pages with the token and says "Read all the
     pages first, then ask the user and work note by note."
 - **Description tools** (file `08` T1 to T6, U-2 to U-10, X1 to X4, file `09` Q1, Q2, Q5,

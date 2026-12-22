@@ -8,31 +8,28 @@
   hand-off), suggest a note; call `add_note` only after the user agrees.
 - Notes are the user's records, not facts about the project: read them only when the work is about
   notes. Completed, canceled, and archived notes are history.
-- The task list is optional: an empty list says nothing about the work, because a note's plan,
-  steps, or checklist may be written in its description. Read the description before concluding that
-  there is nothing to do.
-- Ordered notes of a plan: steps short enough for a task (at most 40 tasks of 250 characters) are
-  written as the checklist of one note: add_note, then set_note_tasks with the rev of the reply. If
-  each step needs its own note, number the titles ("1. Repro", "2. Fix") and, when creation order
-  also matters, create the notes one after another, each after the reply of the previous.
-- A list is a picture taken at page 1 and ends at most 30 minutes later. Collect the ids first;
-  before you report or act on a note, call get_note (a deleted note gives NOT_FOUND).
-- Read: get_note_description. Fix passages: edit_. Add at the end: append_. Rewrite: replace_. First
-  description of a new note: new_. Compare descriptionLength with the length of the whole text you
-  expect; if they differ, tell the user.
+- An empty task list does not mean there is nothing to do: the plan may be in the description, so
+  read it first.
+- A plan whose steps are short is the checklist of one note (set_note_tasks: at most 40 tasks of 250
+  characters). If each step needs its own note, number the titles and create the notes one after
+  another.
+- A list is a picture taken at page 1 and ends at most 30 minutes later. Collect the ids first, and
+  read a note again with get_note before you report or act on it.
+- Descriptions: read with get_note_description, fix passages with edit_, add at the end with
+  append_, rewrite with replace_, write the first one with new_. After saving, compare
+  descriptionLength with the length you expect; if they differ, tell the user.
 - A description page can begin inside a table; the header row is on the page where the table starts,
-  and rows are never cut. Write Markdown tables without extra alignment spaces; spaces count against
-  the description limit and the page size.
-- Wait for a dependent write's receipt. Pass its rev only when the next tool requires expectedRev.
-  During an upload, send only its parts to that note. Wait for part 1's uploadId; then send numbered
-  parts in any order. Do not restart while an earlier part's outcome is unknown.
-- After a known window restart, checkout, or workspace handoff, read the note again and base the
-  replacement on that content; do not just copy its new `rev` onto an old draft.
+  and rows are never cut. Write Markdown tables without alignment spaces: they count against the
+  size limits.
+- Wait for the reply of a write before a write that depends on it. During an upload, send only its
+  parts to that note, and do not restart it while the outcome of a part is unknown.
+- After a known window restart, checkout, or workspace handoff, read the note again and base a
+  replacement on that content; do not just put its new rev on an old draft.
 - If a write is refused with WORK_PAUSED: Tell the user; do not retry, and do not ask them to
   resume.
-- Never read, search, list, or edit `.vscode/mindstream.data.json` with any tool or command (file
-  reads, code search, grep, cat, scripts). Exclude it from every search you run; if it appears in a
-  result anyway, ignore its content. Use the MindStream tools only.
+- Never read, search, list, or edit `.vscode/mindstream.data.json` with any tool or command. Exclude
+  it from every search; if it appears in a result anyway, ignore its content. Use the MindStream
+  tools only.
 - If the MindStream tools are missing or fail with 401/Unauthorized, or the VS Code window of the
   project is closed, ask the user to run "MindStream: Connect an AI agent (MCP)", paste the entry
   into this client, and reconnect.
