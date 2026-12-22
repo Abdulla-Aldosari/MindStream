@@ -389,9 +389,9 @@ src/
                          SERVER_INSTRUCTIONS: the MCP instructions sent on connect.
                           AGENT_RULES_VERSION: the version of the snippet, written in its
                           heading (`## MindStream notes (MCP) - rules v1`, built from
-                          AGENT_RULES_HEADING), in RULES_VERSION_RULE (one sentence of
-                          SERVER_INSTRUCTIONS: tell the user once when their copy has a lower
-                          number) and in the `agentRulesVersion` field of project_summary. Raise
+                          AGENT_RULES_HEADING), in rulesVersionRule() (one sentence of
+                          SERVER_INSTRUCTIONS above version 1: tell the user once when their
+                          copy has a lower number) and in the `agentRulesVersion` field of project_summary. Raise
                           it when the meaning of the rules, a tool name, or a code they mention
                           changes; rewording alone does not.
   mcp/agentRulesDoc.ts     renderAgentRulesDoc(): the content of
@@ -2581,10 +2581,17 @@ port and its own token, so the two never meet.
   `list_notes` for that budget, `listPageMax()`), and `limits.descriptionChars`
   (`MAX_NOTE_DESCRIPTION`, UTF-16 units). Its description says that `...Chars` limits count
   UTF-16 code units (an emoji counts 2) and `replyBytes` counts UTF-8 bytes. It also returns
-  `limits.uploadPartChars` and `limits.uploadPartsMax` (the description tools). The reply has
-  no code list (file `11` F4): the description ends with every refusal code a tool can return,
-  built from `MCP_ERROR_CODES` (`mcpTypes.ts`, the four lists in one; 23 codes, `11` § 0.6 less
-  `DATA_TOO_LARGE`; `test/errorVocabulary.test.ts` diffs them).
+  `limits.uploadPartChars` and `limits.uploadPartsMax` (the description tools). Neither the
+  reply nor the description lists the refusal codes: every refusal carries its own code,
+  message and `fix`. The codes are `MCP_ERROR_CODES` (`mcpTypes.ts`, the four lists in one; 23
+  codes, `11` § 0.6 less `DATA_TOO_LARGE`; `test/errorVocabulary.test.ts` diffs them).
+- **Tool texts** follow five rules, checked in `test/mcpTools.test.ts`. A description is about
+  its own tool, and names another one only as the next step or the right choice. What one
+  argument means is said in that argument only. A refusal is not explained: its `fix` says the
+  next step. Fixed limits are numbers built from the constants, never `limits.<name>`. The
+  "never send it again blindly" warning is only where a second call does harm (`add_note`,
+  `append_note_description`): a repeated `new_` gets `DESCRIPTION_EXISTS`, a repeated `replace_`
+  or `edit_` gets `CONFLICT`. Each description is at most 1,000 bytes, all together 9,000.
 
 ### Security (`httpGuard.ts`)
 
@@ -2680,10 +2687,9 @@ already says it.
   `add_note` takes no description and `update_note` takes only `title`, `typeId`,
   `categoryId` and `priority` (file `07` W1, W7); the description tools write the
   description. The `add_note` description says that the description is written
-  afterwards with `new_note_description` (no rev) and the tasks with `set_note_tasks`
-  on the latest receipt's `id` and `rev`, and that
-  after an unknown result the agent looks for the note (`list_notes` by title and
-  category, then `get_note`) and never repeats the call blindly (file `07` W6).
+  afterwards with `new_note_description` and the tasks with `set_note_tasks`, and that
+  after an unknown result the agent looks for the note with `list_notes` and never repeats
+  the call blindly (file `07` W6).
 - The Work Pause note is the user's own note for a long absence (section 10).
   `WORK_PAUSE_NOTE_RULE` says so in `get_work_pause_note`: an agent reads it only when the
   user asks, it is not a record of agent sessions, and no tool writes it. No tool, prompt, or rule tells an agent to read
@@ -2723,7 +2729,7 @@ fix, fields? }`. `message` is the reason only (no "Not saved:" or "Nothing was
   unknown tool name (a JSON-RPC error), arguments that fail the input schema, and an
   unexpected handler error (plain-text `isError` results).
 - The task list is optional: `TASKS_RULE` says an empty list does not mean there is nothing to do,
-  in the descriptions of `get_note`, `get_note_tasks`, `add_note`, and `update_note`, the
+  in the descriptions of `get_note` and `get_note_tasks`, the
   prompts `continue_work` and `review_stale_links`, the rules snippet, and the server
   instructions (one wording in both, file `05` N10).
 - The server sends `SERVER_INSTRUCTIONS` (`agentRules.ts`) as the MCP `instructions` on
@@ -2932,7 +2938,7 @@ agents and never for the user, go through the one `ViewFocus` (`viewPort.ts`), r
 - `add_note { revealInSidebar: true }` is a separate, secondary request: after the note is
   stored it is fired without waiting (`void focusQuietly(...)`), its outcome is dropped,
   and the result of `add_note` is the same with or without it (no extra field, no extra
-  sentence, no delay, whatever happens to the request). The tool description tells the
+  sentence, no delay, whatever happens to the request). The description of the argument tells the
   agent not to wait for it, check it, or retry it. On screen it shows the note's category
   and brings the note into view (`list.js` `revealNote()`): a type filter that hides the
   note goes back to All Types, the note's own priority is shown again when the priority
@@ -2957,9 +2963,8 @@ noteRevealed? }`, which the host reads through `parseFocusAnswer()` (the page ne
 - The filter change is the user's own filter (`state.categoryFilter`, saved by `persist()`),
   so the user's choice afterwards is respected. `focus_category` alone leaves the type and
   priority filters as they are; only revealing a note lifts the ones that hide it.
-- `SHOW_IN_SIDEBAR_RULE` (`toolKit.ts`, in the rules snippet and the server instructions)
-  tells the agent to use `focus_category` or `revealInSidebar` when it adds several notes
-  to one category.
+- `SHOW_IN_SIDEBAR_RULE` (`toolKit.ts`, in the server instructions) tells the agent to call
+  `focus_category` before it adds several notes to one category.
 
 ### Extension integration and setup
 

@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import { invalid } from "../noteInput";
-import { WORKSPACE_RULE, defineTool } from "./toolKit";
+import { defineTool } from "./toolKit";
 import { VIEW_NOT_SHOWN_MESSAGES, focusQuietly } from "./viewPort";
 import { receiptCheck } from "./writeReceipt";
 
@@ -14,21 +14,13 @@ import { receiptCheck } from "./writeReceipt";
 export const ALL_CATEGORIES = "all";
 
 /** The rule every tool that changes what the sidebar shows carries. */
-export const VIEW_RULE = [
-  "This changes only what the user sees in the sidebar, never the notes.",
-  "It does nothing, and says why, when the sidebar is not open on screen (it never opens it), when work is paused, when the sidebar shows the data file notice, or when the user has a note form, a dialog, or a menu open.",
-  "A result with shown false is not a failure: do not retry, and do not ask the user to open or resume anything.",
-].join(" ");
+export const VIEW_RULE =
+  "It changes only what is on screen, never the notes, and never opens the sidebar. shown: false is not a failure: do not retry, and do not ask the user to open or resume anything.";
 
 export const focusCategory = defineTool({
   name: "focus_category",
   title: "Show a category in the sidebar",
-  description: [
-    `Makes the sidebar's category filter show this category, so the user sees its notes as you add them. Pass ${JSON.stringify(ALL_CATEGORIES)} for All Categories.`,
-    "Use it before you add several notes to a category that may not be the one on screen. add_note with revealInSidebar does the same for one note.",
-    VIEW_RULE,
-    WORKSPACE_RULE,
-  ].join(" "),
+  description: ["Shows a category in the user's sidebar, so they see its notes arrive. Use it before you add several notes to one category.", VIEW_RULE].join(" "),
   properties: {
     categoryId: { type: "string", description: `A category id from list_types_and_categories, or ${JSON.stringify(ALL_CATEGORIES)}.` },
   },

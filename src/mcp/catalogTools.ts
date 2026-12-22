@@ -5,17 +5,14 @@
  * See LICENSE in the project root for details.
  *-------------------------------------------------*/
 
-import { WORKSPACE_RULE, defineTool } from "./toolKit";
+import { defineTool } from "./toolKit";
 import { receiptCheck } from "./writeReceipt";
 
 export const addCategory = defineTool({
   name: "add_category",
   title: "Add a category",
-  description: [
-    "Creates a category, for example a verification category for 'verify by hand' notes. Names are unique ignoring case: if the name exists you get DUPLICATE with the existing category, which you can use.",
-    "Check list_types_and_categories first.",
-    WORKSPACE_RULE,
-  ].join(" "),
+  description:
+    "Creates a category, for example one for 'verify by hand' notes. Check list_types_and_categories first. Names are unique ignoring case; a name in use is refused with the id of the existing category, which you can use.",
   properties: { label: { type: "string", description: "The category's name, at most 80 characters." } },
   required: ["label"],
   kind: "write",
@@ -29,14 +26,11 @@ export const addCategory = defineTool({
 export const addType = defineTool({
   name: "add_type",
   title: "Add a type",
-  description: [
-    "Creates a note type. Names are unique ignoring case: if the name exists you get DUPLICATE with the existing type, which you can use.",
-    "icon is an optional codicon name such as bug. Check list_types_and_categories first.",
-    WORKSPACE_RULE,
-  ].join(" "),
+  description:
+    "Creates a note type. Check list_types_and_categories first. Names are unique ignoring case; a name in use is refused with the id of the existing type, which you can use.",
   properties: {
     label: { type: "string", description: "The type's name, at most 80 characters." },
-    icon: { type: "string", description: "A codicon name made of letters, digits and dashes." },
+    icon: { type: "string", description: "A codicon name, such as bug." },
   },
   required: ["label"],
   kind: "write",

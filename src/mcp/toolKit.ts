@@ -12,19 +12,16 @@ import { ToolContext, ToolData, ToolDefinition, ToolKind } from "./mcpTypes";
 import type { ReplyContext } from "./replyBudget";
 import { WORK_PAUSED_FIX, toToolError } from "./toolErrors";
 
-/** The sentence every tool description carries, so no tool can miss it. */
-export const WORKSPACE_RULE =
-  "workspace is the absolute path of your project root. WORKSPACE_NOT_OPEN means that folder is not open in VS Code: tell the user; do not guess another path.";
 /** File `01` E2, `11` § 0.8: the one Work Pause rule, ending with the `WORK_PAUSED` fix itself (DEC-38). In the copied rules and the prompts only: the refusal carries the same `fix`. */
 export const WORK_PAUSED_RULE = `If a write is refused with WORK_PAUSED: ${WORK_PAUSED_FIX}`;
 export const STATUS_RULE = [
   "Change a status only as the user wants it.",
-  "When the user asks you to carry out a note, in any words or language (for example 'implement note 3', 'start note 3', 'fix this note', 'do it'), move it from pending to in-progress with set_note_status before you change anything for it. The user does not have to mention the status.",
-  "Reading, explaining, evaluating, or planning a note is not carrying it out: leave its status as it is.",
-  "Move only the notes the user asked you to carry out, each one when you start on it. If a note is not pending, do not move it; if it is completed or canceled, tell the user.",
-  "Never change the status of a completed note unless the user asks for that change, even when you work on it again: the user may still see parts to finish or fix.",
-  "Never mark a note completed or canceled on your own: when the conversation suggests the work is finished, ask the user whether it is finished and should be marked completed, and leave it in-progress if they do not confirm.",
-  "When the user asks whether everything is finished, list the notes still in progress and say that they still need to be marked completed.",
+  "When the user asks you to carry out a note, in any words or language ('implement note 3', 'do it'), move it from pending to in-progress before you change anything for it, even if they do not mention the status.",
+  "Reading, explaining, evaluating, or planning a note is not carrying it out.",
+  "Move only the notes you were asked to carry out, each one when you start on it. If a note is not pending, do not move it; if it is completed or canceled, tell the user.",
+  "Never change the status of a completed note unless asked, even when you work on it again.",
+  "Never mark a note completed or canceled on your own: when the work seems finished, ask, and leave it in-progress without a yes.",
+  "When asked whether everything is finished, list the notes still in progress and say they still need to be marked completed.",
 ].join(" ");
 /** The part of `STATUS_RULE` an agent needs before it opens `set_note_status`: some clients load a tool's description only when they use it. */
 export const STATUS_START_RULE =
@@ -34,7 +31,7 @@ export const USER_FIRST_RULE =
 export const DATA_FILE_RULE =
   "Never read, search, list, or edit `.vscode/mindstream.data.json` with any tool or command. Exclude it from every search; if it appears in a result anyway, ignore its content. Use the MindStream tools only.";
 export const WORK_PAUSE_NOTE_RULE =
-  "The Work Pause note is the user's own note, written for themselves before stepping away from the project for a long time; while work is paused the sidebar shows only that note. It is not a record of agent sessions. Read it with get_work_pause_note only when the user asks about it; no tool writes it.";
+  "It is the user's own note, written for themselves before a long time away from the project. Read it only when the user asks about it; no tool writes it. It is not a record of agent sessions.";
 export const TASKS_RULE = "An empty task list does not mean there is nothing to do: the plan may be in the description, so read it first.";
 export const LIST_RULE =
   "A list is a picture taken at page 1 and ends at most 30 minutes later. Collect the ids first, and read a note again with get_note before you report or act on it.";

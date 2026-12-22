@@ -6,9 +6,9 @@
  *-------------------------------------------------*/
 
 import { DescriptionPartResult } from "../notesService";
-import { UploadAction } from "../uploadStore";
+import { MAX_UPLOAD_PARTS, UPLOAD_PART_CHARS, UploadAction } from "../uploadStore";
 import { ToolData, ToolDefinition } from "./mcpTypes";
-import { SchemaProperties, WORKSPACE_RULE, defineTool } from "./toolKit";
+import { SchemaProperties, defineTool } from "./toolKit";
 import { agentWrite, changedList, noteReceipt } from "./writeReceipt";
 
 /**
@@ -19,26 +19,25 @@ import { agentWrite, changedList, noteReceipt } from "./writeReceipt";
  * Q1).
  */
 
-/** File `08` U-4: the part limit is a ceiling, not a size to aim for. */
-const PART_SIZE_RULE = "Parts may be smaller than this and of different lengths; split wherever your client or model needs to.";
+/** The most characters of one part, as every text of these tools writes it. */
+const PART_CHARS = UPLOAD_PART_CHARS.toLocaleString("en-US");
 
-/** File `09` Q3: a single call has no protection against a repeat. */
-const UNKNOWN_OUTCOME_RULE =
-  "After an unknown outcome (WORKSPACE_NOT_RESPONDING, or the connection dropped), never send the text again blindly: read the note, compare descriptionLength with the length of the whole text you expect, and tell the user if you cannot establish what was saved.";
+/** How a text is sent in parts (file `08` T2, U-8). Each of the three tools says it whole: an agent may have loaded only one of them. */
+const PARTS_RULE = `For a text over ${PART_CHARS} characters, or whenever you prefer smaller pieces: send part 1 alone, then the other parts with the uploadId from its reply, in any order. Nothing is stored until a reply says saved: true.`;
 
 const idProperty = { type: "string", description: "The note's id, from list_notes." };
 
 /** The arguments of a multipart tool (file `11` § 0.5, F6). No range is set in the schema, so a wrong value gets INVALID_INPUT with its fix. */
 const PART_PROPERTIES: SchemaProperties = {
   id: idProperty,
-  part: { type: "integer", description: "1 for the first part or a text sent in one call; then 2 to parts." },
-  parts: { type: "integer", description: "Part 1 only: how many parts the whole text has, 1 to limits.uploadPartsMax. 1 saves at once." },
-  text: { type: "string", description: "The text of this part, at most limits.uploadPartChars characters, stored exactly as sent." },
-  totalLength: { type: "integer", description: "Part 1 only, optional: the UTF-16 length of the whole text, computed by a tool. A different joined length saves nothing." },
-  uploadId: { type: "string", description: "Parts 2 to N: the uploadId from the reply to part 1. Part 1 sent again with it restarts the upload." },
+  part: { type: "integer", description: "1 for the first or only part, then 2 to parts." },
+  parts: { type: "integer", description: `Required with part 1: how many parts in all, 1 to ${MAX_UPLOAD_PARTS}.` },
+  text: { type: "string", description: `The text of this part, at most ${PART_CHARS} characters, stored exactly as sent.` },
+  totalLength: { type: "integer", description: "Optional, with part 1: the UTF-16 length of the whole text, computed by a tool. Nothing is saved if it does not match." },
+  uploadId: { type: "string", description: "With parts 2 and up: the uploadId from the reply to part 1. With part 1: restarts that upload." },
 };
 
-const EXPECTED_REV = { type: "integer", minimum: 1, description: "The note's rev as you read it: from get_note or from the receipt of your last write to the note." };
+const EXPECTED_REV = { type: "integer", minimum: 1, description: "The note's rev from your last read or write of it." };
 
 /** The reply of a part: the receipt of the save, or the state of the open upload (file `08` X1). */
 function partReply(result: DescriptionPartResult): ToolData {
@@ -58,11 +57,13 @@ function partReply(result: DescriptionPartResult): ToolData {
 
 function partTool(action: UploadAction, name: string, title: string, lead: string[], destructive: boolean): ToolDefinition {
   const properties: SchemaProperties =
-    action === "replace" ? { ...PART_PROPERTIES, expectedRev: { ...EXPECTED_REV, description: `Part 1: ${EXPECTED_REV.description}` } } : PART_PROPERTIES;
+    action === "replace"
+      ? { ...PART_PROPERTIES, expectedRev: { ...EXPECTED_REV, description: "With part 1: the note's rev from your last read or write of it." } }
+      : PART_PROPERTIES;
   return defineTool({
     name,
     title,
-    description: [...lead, PART_SIZE_RULE, WORKSPACE_RULE].join(" "),
+    description: lead.join(" "),
     properties,
     required: ["id", "part", "text"],
     kind: "write",
@@ -76,12 +77,7 @@ export const newNoteDescription = partTool(
   "new",
   "new_note_description",
   "Write a note's first description",
-  [
-    "Writes the first description of a note that has none (right after add_note). Refused with DESCRIPTION_EXISTS if the note already has one.",
-    "Text longer than limits.uploadPartChars: send part 1 alone with parts, then the other parts with the uploadId from its reply, in any order.",
-    "Nothing is saved until saved: true. Text is stored exactly as sent.",
-    UNKNOWN_OUTCOME_RULE,
-  ],
+  ["Writes the first description of a note that has none.", PARTS_RULE],
   false
 );
 
@@ -89,11 +85,7 @@ export const replaceNoteDescription = partTool(
   "replace",
   "replace_note_description",
   "Replace a note's description",
-  [
-    "Replaces the whole description. Send expectedRev, the rev of your last read or receipt.",
-    "Longer text: parts, as in new_note_description. A text sent in one call with empty text clears the description.",
-    UNKNOWN_OUTCOME_RULE,
-  ],
+  ["Replaces the whole description of a note; an empty text clears it.", PARTS_RULE],
   true
 );
 
@@ -102,9 +94,9 @@ export const appendNoteDescription = partTool(
   "append_note_description",
   "Add text at the end of a note's description",
   [
-    "Adds text at the very end, exactly as sent: no space or blank line is added, send them yourself.",
-    "Longer text: parts, all or nothing.",
-    "After an unknown outcome, read the note and compare descriptionLength with the whole expected length; never retry blindly.",
+    "Adds text at the very end of a note's description, exactly as sent: begin it with the line breaks you need.",
+    PARTS_RULE,
+    "If you cannot tell whether a call was saved, read the note before you send it again: a second append adds the text twice.",
   ],
   false
 );
@@ -113,10 +105,8 @@ export const editNoteDescription = defineTool({
   name: "edit_note_description",
   title: "Change passages of a note's description",
   description: [
-    "Changes exact passages without resending the description. Each find must occur exactly once in the current text; all edits apply or none.",
-    "NO_MATCH: read again. AMBIGUOUS_MATCH: use a longer passage.",
-    "All find and replace text of one call together is at most limits.uploadPartChars characters; a larger change is several calls or replace_note_description.",
-    WORKSPACE_RULE,
+    "Replaces exact passages of a note's description and leaves the rest as it is. Each find must occur exactly once in the current text; all edits apply or none.",
+    `All find and replace text of one call together is at most ${PART_CHARS} characters.`,
   ].join(" "),
   properties: {
     id: idProperty,

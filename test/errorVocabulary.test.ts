@@ -10,7 +10,6 @@ import { ERROR_CODES } from "../src/domainError";
 import { isToolResult } from "../src/mcp/innerCall";
 import { MCP_ERROR_CODES, PAGE_ERROR_CODES, REPLY_ERROR_CODES, ROUTER_ERROR_CODES } from "../src/mcp/mcpTypes";
 import { MIN_REPLY_BYTES } from "../src/mcp/replyBudget";
-import { findTool } from "../src/mcp/tools";
 import { TestEndpoint, dataOf } from "./mcpEndpoint";
 import { TEST_TOKEN } from "./mcpWindow";
 
@@ -63,15 +62,6 @@ describe("the error vocabulary (file 11 § 0.6, § 0.9 item 2, F4)", () => {
       assert.ok(isToolResult({ ok: false, code, message: "m", fix: "f" }), code);
     }
     assert.ok(!isToolResult({ ok: false, code: "DATA_TOO_LARGE", message: "m", fix: "f" }));
-  });
-
-  it("names every code in the project_summary description, built from the code, and no code there is unknown", () => {
-    const description = findTool("project_summary")!.description;
-    assert.ok(description.includes(`Every refusal code a MindStream tool can return: ${MCP_ERROR_CODES.join(", ")}.`));
-    const named = description.match(/\b[A-Z]+(?:_[A-Z]+)+\b/g) ?? [];
-    for (const code of named) {
-      assert.ok(MCP_ERROR_CODES.includes(code as never), code);
-    }
   });
 });
 

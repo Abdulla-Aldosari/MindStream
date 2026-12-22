@@ -6,7 +6,7 @@
  *-------------------------------------------------*/
 
 import { MINDSTREAM_STATUSES } from "../models";
-import { STATUS_RULE, WORKSPACE_RULE, defineTool } from "./toolKit";
+import { STATUS_RULE, defineTool } from "./toolKit";
 import { agentWrite, changedList, noteReceipt } from "./writeReceipt";
 
 const idProperty = { type: "string", description: "The note's id, from list_notes." };
@@ -14,12 +14,7 @@ const idProperty = { type: "string", description: "The note's id, from list_note
 export const setNoteStatus = defineTool({
   name: "set_note_status",
   title: "Set a note's status",
-  description: [
-    "Moves a note to a status: pending, in-progress, completed or canceled (canceled means the work was dropped).",
-    "It applies at once and returns the previous status. Archived notes are read-only (NOTE_ARCHIVED).",
-    STATUS_RULE,
-    WORKSPACE_RULE,
-  ].join(" "),
+  description: ["Sets a note's status; canceled means the work was dropped.", STATUS_RULE].join(" "),
   properties: { id: idProperty, status: { type: "string", enum: [...MINDSTREAM_STATUSES] } },
   required: ["id", "status"],
   kind: "write",
@@ -34,15 +29,11 @@ export const setNoteStatus = defineTool({
 export const setTaskCompleted = defineTool({
   name: "set_task_completed",
   title: "Tick or untick a task",
-  description: [
-    "Checks or unchecks one task of a note. index is the task's 0-based position and title its current title, exactly as stored (from get_note or get_note_tasks): if the list changed meanwhile you get CONFLICT: read the tasks again. It takes no expectedRev.",
-    "It never changes the note's status. Archived notes are read-only (NOTE_ARCHIVED).",
-    WORKSPACE_RULE,
-  ].join(" "),
+  description: "Ticks or unticks one task of a note. It never changes the note's status.",
   properties: {
     id: idProperty,
     index: { type: "integer", minimum: 0, description: "The task's 0-based position." },
-    title: { type: "string", description: "The task's current title, as a check that the list did not change." },
+    title: { type: "string", description: "The task's current title, exactly as stored: it proves the list did not change." },
     completed: { type: "boolean" },
   },
   required: ["id", "index", "title", "completed"],
@@ -58,11 +49,7 @@ export const setTaskCompleted = defineTool({
 export const setNoteArchived = defineTool({
   name: "set_note_archived",
   title: "Archive or unarchive a note",
-  description: [
-    "Archives a note (it becomes read-only and leaves the default lists) or unarchives it. It never changes the status and never deletes anything.",
-    "Unarchiving also re-finds the note's code link. Do not archive a note without the user asking for it.",
-    WORKSPACE_RULE,
-  ].join(" "),
+  description: "Archives a note (read-only, and out of the default lists) or unarchives it. Do it only when the user asks. It never changes the status and never deletes anything.",
   properties: { id: idProperty, archived: { type: "boolean", description: "true to archive, false to unarchive." } },
   required: ["id", "archived"],
   kind: "write",

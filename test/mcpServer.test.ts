@@ -37,7 +37,7 @@ describe("MCP server over HTTP, driven by the official v2 client", () => {
     assert.deepStrictEqual(tools.map((t) => t.name).sort(), MCP_TOOLS.map((t) => t.name).sort());
     for (const tool of tools) {
       assert.ok((tool.inputSchema.required as string[]).includes("workspace"), tool.name);
-      assert.ok(tool.description && tool.description.length > 80, tool.name);
+      assert.ok(tool.description && tool.description.length > 60, tool.name);
     }
     assert.strictEqual(tools.find((t) => t.name === "get_note")?.annotations?.readOnlyHint, true);
     assert.strictEqual(tools.find((t) => t.name === "add_note")?.annotations?.readOnlyHint, false);

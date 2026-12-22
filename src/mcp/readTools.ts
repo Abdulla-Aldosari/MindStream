@@ -11,8 +11,7 @@ import { PRIORITIES } from "../priority";
 import { listPageMax } from "./listSnapshots";
 import { MAX_UPLOAD_PARTS, UPLOAD_PART_CHARS } from "../uploadStore";
 import { MAX_EXCERPT_CONTEXT } from "./notesQuery";
-import { MCP_ERROR_CODES } from "./mcpTypes";
-import { DATA_RULE, LIST_RULE, TABLE_PAGE_RULE, TASKS_RULE, WORKSPACE_RULE, WORK_PAUSE_NOTE_RULE, defineTool } from "./toolKit";
+import { DATA_RULE, LIST_RULE, SchemaProperties, TABLE_PAGE_RULE, TASKS_RULE, WORK_PAUSE_NOTE_RULE, defineTool } from "./toolKit";
 
 const stringList = (description: string) => ({ type: "array", items: { type: "string" }, description });
 
@@ -20,12 +19,9 @@ const projectSummary = defineTool({
   name: "project_summary",
   title: "Project summary",
   description: [
-    "Counts of notes per status, priority and code-link state, how many are archived, whether priority is turned off, whether work is paused, whether saving is off, the version of the current agent rules (agentRulesVersion), and the limits in force for your client (limits).",
-    "Every value in limits is a ceiling, never a promised count: limits.replyBytes is the most one tool reply may take for your client, limits.listPageMax is the highest limit list_notes takes from your client, limits.descriptionChars is the longest description a note may have, limits.uploadPartChars is the most text one part of a description tool may carry, and limits.uploadPartsMax the most parts of one upload.",
-    "...Chars limits count UTF-16 code units (an emoji counts 2); replyBytes counts UTF-8 bytes.",
-    "Call it before working with the notes to see their state. Use list_notes for the notes themselves.",
-    `Every refusal code a MindStream tool can return: ${MCP_ERROR_CODES.join(", ")}.`,
-    WORKSPACE_RULE,
+    "Returns the state of the notes: counts per status, priority and code-link state, the archived count, whether priority is off, work is paused or saving is off, the current agentRulesVersion, and the limits for your client.",
+    "Call it before working with the notes.",
+    "Each limit is a ceiling, not a promised count. The ...Chars limits count UTF-16 units (an emoji counts 2); replyBytes counts UTF-8 bytes.",
   ].join(" "),
   properties: {},
   kind: "read",
@@ -42,56 +38,56 @@ const projectSummary = defineTool({
   }),
 });
 
-const tokenProperty = (tool: string) => ({ type: "string", description: `The token of the list's first page, to read its next pages. Send it exactly as ${tool} returned it.` });
+/** How both list tools are read on; what an ended list needs is in the `fix` of `LIST_EXPIRED`. */
+const NEXT_PAGE_RULE = "For the next page, send only token and offset (the returned nextOffset) until nextOffset is null; expiresIn is the most seconds the token stays valid.";
+
+const PAGE_PROPERTIES: SchemaProperties = {
+  token: { type: "string", description: "The token returned with page 1, sent exactly as it was returned." },
+  offset: { type: "integer", minimum: 0, description: "The nextOffset of the previous page, sent with its token." },
+};
 
 const listNotes = defineTool({
   name: "list_notes",
   title: "List notes",
   description: [
-    "Lists notes, most important first (priority, then the latest change), as entries with ids: id, title, rev, descriptionLength, status, typeId and categoryId, and when set priority, taskCounts, linkState (as stored) and archived. No dates, description or tasks.",
-    "Every filter is optional and they combine; text matches the title, the description and the task titles. Archived notes are left out unless archived is include or only. A typeId or categoryId that does not exist is NOT_FOUND.",
-    "The filter values typeId, categoryId and a single status are given once in fixed and left out of each entry; types and categories map the ids on the page to their labels.",
-    "Each page holds as many whole entries as fit your reply budget, at most limit. When nextOffset is null the list is complete and token is null. Otherwise call again with only token, offset set to nextOffset, and optionally limit (no filter) until nextOffset is null; expiresIn is the most seconds the token stays valid.",
+    "Lists notes as short entries, most important first (priority, then the latest change): id, title, rev, descriptionLength, status, typeId, categoryId and, when set, priority, taskCounts, linkState and archived.",
+    "Filters are optional and combine. A typeId, categoryId or single status you filter by is given once in fixed, not in each entry; types and categories map ids to labels.",
+    NEXT_PAGE_RULE,
     LIST_RULE,
-    "LIST_EXPIRED means the list ended: call list_notes again with your original filter and no token or offset.",
     DATA_RULE,
-    WORKSPACE_RULE,
   ].join(" "),
   properties: {
-    status: stringList(`Only these statuses: ${MINDSTREAM_STATUSES.join(", ")}.`),
-    typeId: { type: "string", description: "Only notes of this type id (see list_types_and_categories)." },
-    categoryId: { type: "string", description: "Only notes in this category id (see list_types_and_categories)." },
-    priority: stringList(`Only these priorities: ${PRIORITIES.join(", ")}, or none for notes without a priority.`),
+    status: stringList(`Any of: ${MINDSTREAM_STATUSES.join(", ")}.`),
+    typeId: { type: "string", description: "A type id from list_types_and_categories." },
+    categoryId: { type: "string", description: "A category id from list_types_and_categories." },
+    priority: stringList(`Any of: ${PRIORITIES.join(", ")}, none (no priority set).`),
     archived: { type: "string", enum: ["exclude", "include", "only"], description: "Default exclude." },
-    hasLink: { type: "boolean", description: "true: only notes linked to code. false: only notes without a link." },
-    linkState: stringList("Only notes whose code link is in one of these states: ok, changed (the code was not found any more), missing (the file is gone)."),
-    text: { type: "string", description: "Words to look for, ignoring case." },
+    hasLink: { type: "boolean", description: "true: only notes linked to code. false: only the others." },
+    linkState: stringList("Any of: ok, changed (the code was not found any more), missing (the file is gone or cannot be read)."),
+    text: { type: "string", description: "One word or exact phrase to find in the title, the description or a task title, ignoring case." },
     limit: {
       type: "integer",
       minimum: 1,
-      description: "Most entries per page, from 1 to limits.listPageMax of project_summary (it depends on your client). Default limits.listPageMax.",
+      description: "Most entries per page. Leave it out to get as many as fit.",
     },
-    token: tokenProperty("list_notes"),
-    offset: { type: "integer", minimum: 0, description: "The position to start at: nextOffset of the previous page, sent with its token. Default 0." },
+    ...PAGE_PROPERTIES,
   },
   kind: "read",
   replyBudget: "met",
   run: (args, { query }, reply) => ({ ...query.listNotes(args, reply.replyBytes) }),
 });
 
-const expectedRevProperty = { type: "integer", description: "The note's rev as you read it with get_note or list_notes." };
+const expectedRevProperty = { type: "integer", description: "The note's rev from get_note or list_notes." };
 
 const getNote = defineTool({
   name: "get_note",
   title: "Get a note",
   description: [
-    "Returns one note. When the whole note fits your reply budget you get it in full: the description, the tasks with their 0-based indexes, the type and category ids with their labels, priority, status, updatedAt, and the code link as stored (file, lines) with its state.",
-    "Otherwise you get a summary without the text: id, rev, title, status, priority, the type and category ids, descriptionLength, taskCounts and linkState; then read the description with get_note_description and the tasks with get_note_tasks.",
-    "Its rev is the version you pass as expectedRev to get_note_description and get_note_tasks, and when you replace the description with update_note or the task list with set_note_tasks.",
-    "The link is not re-found here: get_note_link re-finds it and shows the code; get_note_metadata gives the dates.",
+    "Returns one note. If it fits your reply budget you get all of it: description, tasks with 0-based indexes, type and category with labels, priority, status, updatedAt, rev and the stored code link.",
+    "Otherwise you get a summary with descriptionLength and taskCounts: read the text with get_note_description and the tasks with get_note_tasks.",
+    "Pass its rev as expectedRev where a tool asks for it.",
     TASKS_RULE,
     DATA_RULE,
-    WORKSPACE_RULE,
   ].join(" "),
   properties: {
     id: { type: "string", description: "The note's id, from list_notes." },
@@ -106,19 +102,16 @@ const getNoteDescription = defineTool({
   name: "get_note_description",
   title: "Read a note's description",
   description: [
-    "Returns one page of a note's description, cut to fit your reply budget: id, rev, page, pages, nextPage (null on the last page) and text.",
-    "Start with page 1 and expectedRev, the note's rev from get_note or list_notes.",
-    "To read in order, ask the returned nextPage, check that id, rev and page are the expected ones, append text once, and stop at nextPage: null. No character arithmetic is needed.",
+    "Returns one page of a note's description: text, page, pages, rev and nextPage (null on the last page).",
+    "Start at page 1, ask for each nextPage, and join the texts in order with nothing between them.",
     TABLE_PAGE_RULE,
-    "CONFLICT means the note changed: discard what you read and start again from page 1 with the rev it gives. PAGES_NOT_READY means the pages are not prepared for this request: read the description again from page 1.",
-    "It works while work is paused.",
+    "Works while work is paused.",
     DATA_RULE,
-    WORKSPACE_RULE,
   ].join(" "),
   properties: {
     id: { type: "string", description: "The note's id, from list_notes." },
     expectedRev: expectedRevProperty,
-    page: { type: "integer", minimum: 1, description: "The page to read: 1 first, then each nextPage. Default 1." },
+    page: { type: "integer", minimum: 1, description: "1 first, then each nextPage. Default 1." },
   },
   required: ["id", "expectedRev"],
   kind: "read",
@@ -130,18 +123,15 @@ const getNoteTasks = defineTool({
   name: "get_note_tasks",
   title: "Read a note's tasks",
   description: [
-    "Returns a note's tasks in order from offset, as many whole tasks as fit your reply budget, each with its 0-based index, title and completed; with total, returned, offset and nextOffset (null after the last task).",
-    "Pass expectedRev, the note's rev from get_note or list_notes, then call again with offset set to nextOffset until it is null.",
-    "CONFLICT means the note changed: discard what you read and start again from offset 0 with the rev it gives.",
-    "It works while work is paused.",
+    "Returns a note's tasks in order, each with its 0-based index, title and completed, as many as fit your reply budget, with total and nextOffset.",
+    "Call again with offset set to nextOffset until it is null. Works while work is paused.",
     TASKS_RULE,
     DATA_RULE,
-    WORKSPACE_RULE,
   ].join(" "),
   properties: {
     id: { type: "string", description: "The note's id, from list_notes." },
     expectedRev: expectedRevProperty,
-    offset: { type: "integer", minimum: 0, description: "The 0-based index of the first task to return: 0 first, then each nextOffset. Default 0." },
+    offset: { type: "integer", minimum: 0, description: "0 first, then each nextOffset. Default 0." },
   },
   required: ["id", "expectedRev"],
   kind: "read",
@@ -153,10 +143,8 @@ const getNoteMetadata = defineTool({
   name: "get_note_metadata",
   title: "Get a note's facts",
   description: [
-    "Returns the facts of one note, never its text: rev, titleLength, status, priority, the type and category ids with their labels, archived, the dates (createdAt, updatedAt, completedAt, canceledAt, archivedAt), descriptionLength, taskCounts, and the code link as stored (file, lines) with its state.",
-    "A fact that is not set is null. Lengths count UTF-16 code units (an emoji counts 2).",
-    "The link is not re-found here: get_note_link re-finds it.",
-    WORKSPACE_RULE,
+    "Returns the facts of one note, never its text: rev, status, priority, type and category with labels, archived, the dates (created, updated, completed, canceled, archived), titleLength, descriptionLength, taskCounts and the stored code link.",
+    "A fact that is not set is null. Lengths count UTF-16 units (an emoji counts 2).",
   ].join(" "),
   properties: {
     id: { type: "string", description: "The note's id, from list_notes." },
@@ -171,11 +159,10 @@ const getNoteLink = defineTool({
   name: "get_note_link",
   title: "Re-find a note's code link",
   description: [
-    "Re-finds a note's code link and returns where the code is now (link: file and lines; linkState) with an excerpt of the current file: the linked lines and excerptLines lines of context on each side, as many as fit your reply budget.",
-    "A line marked cut: true is shortened; linesLeftOut counts the lines left out.",
-    "excerptError says why there is no excerpt: fileMissing, fileUnreadable, dataFile (the notes' own data file is never shown), or linesGone (the lines are past the end of the file). A note without a link returns only its id.",
-    "It is the only read that re-finds a link; a moved link is stored without changing the note's rev.",
-    WORKSPACE_RULE,
+    "Finds where a note's linked code is now, and returns its file, lines and linkState with an excerpt: the linked lines and excerptLines lines of context on each side, as many as fit your reply budget.",
+    "cut: true marks a shortened line; linesLeftOut counts the lines left out.",
+    "excerptError says why there is no excerpt: fileMissing, fileUnreadable, dataFile (never shown) or linesGone (past the end of the file).",
+    "A note without a link returns only its id. A moved link is stored without changing rev.",
   ].join(" "),
   properties: {
     id: { type: "string", description: "The note's id, from list_notes." },
@@ -191,16 +178,11 @@ const listTypesAndCategories = defineTool({
   name: "list_types_and_categories",
   title: "List types and categories",
   description: [
-    "Lists the note types and categories with their ids, labels and how many notes use each (noteCount, archived notes included): types with their icon when set, categories with isDefault on the built-in one and defaultTypeId when set.",
-    "Use it to find the typeId or categoryId that add_note, update_note and list_notes take, and to check whether a category (a verification category, for example) exists before add_category.",
-    "The types come first, then the categories, as whole rows that fit your reply budget. When nextOffset is null you have them all and token is null. Otherwise call again with only token and offset set to nextOffset until nextOffset is null; expiresIn is the most seconds the token stays valid.",
-    "LIST_EXPIRED means the list ended: call list_types_and_categories again with no token or offset.",
-    WORKSPACE_RULE,
+    "Lists the note types and categories with id, label and noteCount (archived notes included); types with their icon, categories with isDefault and defaultTypeId.",
+    "Use it to find a typeId or categoryId, and to check whether one exists before you create it.",
+    NEXT_PAGE_RULE,
   ].join(" "),
-  properties: {
-    token: tokenProperty("list_types_and_categories"),
-    offset: { type: "integer", minimum: 0, description: "The position to start at: nextOffset of the previous page, sent with its token. Default 0." },
-  },
+  properties: PAGE_PROPERTIES,
   kind: "read",
   replyBudget: "met",
   run: (args, { query }, reply) => ({ ...query.listTypesAndCategories(args, reply.replyBytes) }),
@@ -210,15 +192,13 @@ const getWorkPauseNote = defineTool({
   name: "get_work_pause_note",
   title: "Get the Work Pause note",
   description: [
-    "Returns one page of the Work Pause note, cut to fit your reply budget, with its updatedAt and whether work is paused (paused: every write is refused until the user resumes): page, pages, nextPage (null on the last page) and text.",
-    "Read from page 1 to nextPage: null; if updatedAt or pages changes between pages, start again from page 1.",
+    "Returns one page of the Work Pause note: text, page, pages, nextPage (null on the last page), updatedAt and paused (true: every write is refused until the user resumes).",
     WORK_PAUSE_NOTE_RULE,
-    "It stays readable while work is paused. An empty text means the user never wrote one.",
+    "If updatedAt or pages changes between pages, start again from page 1. An empty text means the user never wrote one.",
     DATA_RULE,
-    WORKSPACE_RULE,
   ].join(" "),
   properties: {
-    page: { type: "integer", minimum: 1, description: "The page to read: 1 first, then each nextPage. Default 1." },
+    page: { type: "integer", minimum: 1, description: "1 first, then each nextPage. Default 1." },
   },
   kind: "read",
   replyBudget: "met",

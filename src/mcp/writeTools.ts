@@ -10,7 +10,7 @@ import { PRIORITIES } from "../priority";
 import { CodeLocation, captureNote } from "../notesService";
 import { MAX_TASKS, invalid } from "../noteInput";
 import { MAX_TASK_TITLE } from "../tasks";
-import { TASKS_RULE, WORKSPACE_RULE, defineTool } from "./toolKit";
+import { defineTool } from "./toolKit";
 import { focusQuietly } from "./viewPort";
 import { agentWrite, changedList, noteReceipt, receiptCheck } from "./writeReceipt";
 
@@ -21,28 +21,23 @@ export const addNote = defineTool({
   title: "Add a note",
   description: [
     "Creates a note with its title and small fields. Use it for out-of-scope findings you must not fix now and for 'verify by hand' items.",
-    "It takes no description and no tasks: write the description with new_note_description (it takes no rev), and the tasks with set_note_tasks with the id and the rev of the latest receipt.",
-    "If the result of add_note is unknown (WORKSPACE_NOT_RESPONDING, or the connection dropped), never call it again blindly: look for the note with list_notes by title and category, inspect the candidates with get_note, and tell the user if you are not sure.",
-    "codeLocation links the note to code: filePath is relative to the project root with / separators, and the lines must exist; the extension builds the link from the file's real content.",
-    "Pick typeId from list_types_and_categories when a type's label fits the note (a problem found, a plan, an open question); omit it to use the category's default type, and omit categoryId to use General. Omit priority to use the default; while priority is turned off a priority is refused.",
-    "Do not use it to change an existing note: use update_note.",
-    "revealInSidebar: true is an optional, separate request to show the note to the user in the sidebar. It returns nothing and never delays or changes this result: do not wait for it, check it, or retry it. It never opens the sidebar and never interrupts the user, and it does nothing when the sidebar is closed, work is paused, or the user has a form, dialog, or menu open.",
-    TASKS_RULE,
-    WORKSPACE_RULE,
+    "Then write its text with new_note_description and its checklist with set_note_tasks.",
+    "Pick a typeId when a type's label fits the note (a problem found, a plan, an open question).",
+    "If you cannot tell whether the note was created (WORKSPACE_NOT_RESPONDING, or the connection dropped), never call it again blindly: look for the note with list_notes, and tell the user if you are not sure.",
   ].join(" "),
   properties: {
     title: { type: "string", description: "One line, at most 300 characters." },
     revealInSidebar: {
       type: "boolean",
-      description: "Default false. Separately asks the sidebar to show the note's category and scroll the note into view. Returns nothing; do not wait for it.",
+      description: "Default false. true also shows the note in the sidebar if it is open. It returns nothing: do not wait for it, check it, or retry it.",
     },
-    typeId: { type: "string", description: "A type id from list_types_and_categories." },
-    categoryId: { type: "string", description: "A category id from list_types_and_categories." },
+    typeId: { type: "string", description: "A type id from list_types_and_categories. Default: the category's default type." },
+    categoryId: { type: "string", description: "A category id from list_types_and_categories. Default: General." },
     priority: { type: "string", enum: [...PRIORITIES] },
     status: { type: "string", enum: [...MINDSTREAM_STATUSES], description: "Default pending. Set another status only when the user asks for it." },
     codeLocation: {
       type: "object",
-      description: "The code the note is about.",
+      description: "The code the note is about; the lines must exist.",
       properties: {
         filePath: { type: "string", description: "Relative to the project root, with / separators." },
         lineStart: { type: "integer", minimum: 1 },
@@ -79,12 +74,8 @@ export const addNote = defineTool({
 export const updateNote = defineTool({
   name: "update_note",
   title: "Update a note",
-  description: [
-    "Changes a note's title, type, category or priority, at once; a call with none of them changes nothing. Code links cannot be edited. Archived notes are read-only (NOTE_ARCHIVED).",
-    "Use set_note_status to change the status, set_note_tasks to replace the task list, set_task_completed to tick one task, and the description tools (new_note_description, replace_note_description, append_note_description, edit_note_description) for the description.",
-    TASKS_RULE,
-    WORKSPACE_RULE,
-  ].join(" "),
+  description:
+    "Changes a note's title, type, category or priority; what you leave out stays as it is. Code links cannot be edited. Status, tasks and description have their own tools.",
   properties: {
     id: idProperty,
     title: { type: "string" },
@@ -107,15 +98,13 @@ export const setNoteTasks = defineTool({
   name: "set_note_tasks",
   title: "Replace a note's task list",
   description: [
-    "Replaces the whole task list of a note with the list you send, in order, or changes nothing: [] empties it.",
-    `At most ${MAX_TASKS} tasks; each title is one line of 1 to ${MAX_TASK_TITLE} characters (line breaks become spaces and outer spaces are removed). A malformed task refuses the whole list with INVALID_INPUT; no task is dropped.`,
-    "expectedRev is the note's rev from get_note or from the receipt of your last write to the note; if the note changed meanwhile you get CONFLICT with its current rev: read it again with get_note and redo your change on what you read.",
-    "Use set_task_completed to tick one task. Archived notes are read-only (NOTE_ARCHIVED).",
-    WORKSPACE_RULE,
+    "Replaces a note's whole task list with the list you send, in order; [] empties it.",
+    `At most ${MAX_TASKS} tasks, each title one line of at most ${MAX_TASK_TITLE} characters. One malformed task refuses the whole list.`,
+    "To tick one task, use set_task_completed.",
   ].join(" "),
   properties: {
     id: idProperty,
-    expectedRev: { type: "integer", minimum: 1, description: "The note's rev as you read it." },
+    expectedRev: { type: "integer", minimum: 1, description: "The note's rev from your last read or write of it." },
     tasks: {
       type: "array",
       description: "The whole new task list, in order.",

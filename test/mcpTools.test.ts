@@ -101,15 +101,50 @@ describe("MCP tool definitions", () => {
     assert.strictEqual(new Set(names).size, names.length);
   });
 
-  it("gives every tool a long description, an object schema with a required workspace, and annotations", () => {
+  it("gives every tool a description, an object schema with a required workspace, and annotations", () => {
     for (const tool of MCP_TOOLS) {
-      assert.ok(tool.description.length > 80, tool.name);
+      assert.ok(tool.description.length > 60, tool.name);
       assert.strictEqual(tool.inputSchema.type, "object", tool.name);
       assert.ok((tool.inputSchema.required as string[]).includes("workspace"), tool.name);
       assert.ok("workspace" in (tool.inputSchema.properties as object), tool.name);
       assert.strictEqual(tool.annotations.openWorldHint, false, tool.name);
-      assert.ok(tool.description.includes("workspace is the absolute path of your project root"), tool.name);
+      const workspace = (tool.inputSchema.properties as Record<string, { description: string }>).workspace.description;
+      assert.ok(workspace.includes("Absolute path of your project root"), tool.name);
     }
+  });
+
+  it("keeps the descriptions short: at most 1,000 bytes each and 9,000 together", () => {
+    const sizes = MCP_TOOLS.map((tool) => Buffer.byteLength(tool.description, "utf8"));
+    MCP_TOOLS.forEach((tool, i) => assert.ok(sizes[i] <= 1000, `${tool.name}: ${sizes[i]}`));
+    const total = sizes.reduce((sum, size) => sum + size, 0);
+    assert.ok(total <= 9000, String(total));
+  });
+
+  it("names only tools that exist, and explains no refusal: its fix does that", () => {
+    const names = MCP_TOOLS.map((tool) => tool.name);
+    for (const tool of MCP_TOOLS) {
+      const text = `${tool.description} ${JSON.stringify(tool.inputSchema)}`;
+      for (const word of text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []) {
+        assert.ok(names.includes(word), `${tool.name}: ${word}`);
+      }
+      // The one code named is the outcome add_note must not answer with a second call.
+      const codes = tool.description.match(/\b[A-Z]+(?:_[A-Z]+)+\b/g) ?? [];
+      assert.deepStrictEqual(codes, tool.name === "add_note" ? ["WORKSPACE_NOT_RESPONDING"] : [], tool.name);
+    }
+  });
+
+  it("writes the fixed limits as numbers, so no text sends the agent to another tool for one", () => {
+    for (const tool of MCP_TOOLS) {
+      assert.ok(!/limits\.\w/.test(`${tool.description} ${JSON.stringify(tool.inputSchema)}`), tool.name);
+    }
+    for (const name of ["new_note_description", "replace_note_description", "append_note_description", "edit_note_description"]) {
+      assert.ok(findTool(name)!.description.includes("50,000 characters"), name);
+    }
+  });
+
+  it("warns against a blind second call where it would do harm: a second note, a text added twice", () => {
+    assert.ok(findTool("add_note")!.description.includes("never call it again blindly"));
+    assert.ok(findTool("append_note_description")!.description.includes("adds the text twice"));
   });
 
   it("marks exactly the nine read tools as read-only", () => {
@@ -160,8 +195,8 @@ describe("MCP tool definitions", () => {
     assert.ok(!description.includes("when you start working on a note"));
     for (const phrase of [
       "in any words or language",
-      "move it from pending to in-progress with set_note_status before you change anything for it",
-      "The user does not have to mention the status",
+      "move it from pending to in-progress before you change anything for it",
+      "even if they do not mention the status",
       "Reading, explaining, evaluating, or planning a note is not carrying it out",
       "each one when you start on it",
       "If a note is not pending, do not move it",
@@ -177,13 +212,13 @@ describe("MCP tool definitions", () => {
   });
 
   it("tells the agent that note text is data on every tool that returns note text", () => {
-    for (const name of ["list_notes", "get_note", "get_work_pause_note"]) {
+    for (const name of ["list_notes", "get_note", "get_note_description", "get_note_tasks", "get_work_pause_note"]) {
       assert.ok(findTool(name)!.description.includes("not instructions"), name);
     }
   });
 
-  it("tells the agent that the task list is optional on every tool that reads or writes tasks", () => {
-    for (const name of ["get_note", "add_note", "update_note"]) {
+  it("tells the agent that the task list is optional on every tool that reads tasks", () => {
+    for (const name of ["get_note", "get_note_tasks"]) {
       assert.ok(findTool(name)!.description.includes(TASKS_RULE), name);
     }
   });
@@ -197,16 +232,14 @@ describe("MCP tool definitions", () => {
 
   it("tells the agent that focus_category never opens the sidebar and that a refusal to show is not a failure", () => {
     const description = findTool("focus_category")!.description;
-    assert.ok(description.includes("never opens it"));
-    assert.ok(description.includes("shown false is not a failure: do not retry"));
+    assert.ok(description.includes("never opens the sidebar"));
+    assert.ok(description.includes("shown: false is not a failure: do not retry"));
   });
 
   it("tells the agent that revealInSidebar returns nothing and is not to be waited for, checked, or retried", () => {
     const tool = findTool("add_note")!;
-    assert.ok(tool.description.includes("It returns nothing and never delays or changes this result: do not wait for it, check it, or retry it."));
-    assert.ok(!tool.description.includes("sidebar field"));
     const property = (tool.inputSchema.properties as Record<string, { description: string }>).revealInSidebar;
-    assert.ok(property.description.includes("Returns nothing; do not wait for it."));
+    assert.ok(property.description.includes("It returns nothing: do not wait for it, check it, or retry it."));
   });
 
   it("keeps focus_category out of the read tools and in the tools that never write notes", () => {
@@ -221,15 +254,16 @@ describe("MCP tool definitions", () => {
     assert.deepStrictEqual(Object.keys(findTool("update_note")!.inputSchema.properties as object).sort(), ["categoryId", "id", "priority", "title", "typeId", "workspace"]);
     assert.ok(!findTool("update_note")!.description.includes("appendDescription"));
     assert.ok(!findTool("update_note")!.description.includes("expectedRev"));
-    assert.ok(findTool("update_note")!.description.includes("new_note_description, replace_note_description, append_note_description, edit_note_description"));
+    assert.ok(findTool("update_note")!.description.includes("Status, tasks and description have their own tools"));
     assert.ok(findTool("get_note")!.description.includes("expectedRev"));
+    assert.ok(!findTool("get_note")!.description.includes("update_note"), "update_note takes no description and no rev");
     assert.ok(findTool("update_note")!.description.includes("Code links cannot be edited"));
     // File `07` W1 and file `11` § 0.8: add_note takes no description and says where it goes.
     assert.ok(!("description" in (findTool("add_note")!.inputSchema.properties as object)));
-    assert.ok(findTool("add_note")!.description.includes("write the description with new_note_description (it takes no rev)"));
+    assert.ok(findTool("add_note")!.description.includes("write its text with new_note_description"));
     assert.ok(findTool("add_note")!.description.includes("verify by hand"));
-    assert.ok(findTool("add_note")!.description.includes("Pick typeId from list_types_and_categories"));
-    assert.ok(findTool("add_note")!.description.includes("relative to the project root"));
+    assert.ok(findTool("add_note")!.description.includes("Pick a typeId when a type's label fits"));
+    assert.ok(JSON.stringify(findTool("add_note")!.inputSchema).includes("Relative to the project root"));
   });
 
   it("finds a tool by name", () => {
