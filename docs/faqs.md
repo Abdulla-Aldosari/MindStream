@@ -31,7 +31,12 @@ Either choice works:
 - **Commit it** to share notes with your team, keep their history, and get
   them back on another computer. Changes pulled from Git appear in the panel on
   their own.
-- **Add it to `.gitignore`** to keep your notes to yourself.
+- **Add it to `.gitignore`** to keep your notes to yourself. Do this before the
+  first commit of the file: a file that is already in Git needs
+  [more care](#which-git-operations-can-change-or-lose-my-notes).
+
+A committed file follows your branches: a note committed on one branch is not on
+another branch until you merge.
 
 ### Do my notes leave my computer?
 
@@ -443,6 +448,9 @@ tasks in a note, a task over 250 characters, a name over 80, a Work Pause note
 over 10,000), an ID that is not in MindStream's form, or a field of the wrong
 kind. The file may also not be valid JSON at all.
 
+If the file holds Git conflict marks (`<<<<<<<`), see
+[how to keep both sides](#git-reports-a-conflict-in-the-data-file-how-do-i-keep-both-sides).
+
 A Git merge can also join two notes into one. When two branches each add a note
 and the conflict is resolved with **Accept Both Changes**, one entry can end up
 with the fields of both notes. MindStream then says that the same field is
@@ -462,6 +470,77 @@ for every call, reads included. Other projects are not affected.
 and the sidebar comes back; no reload of the window is needed. You can also
 move the file to a safe place and start over: a new file is created with your
 next note.
+
+### Which Git operations can change or lose my notes?
+
+To Git, the data file is a text file like any other. MindStream shows whatever
+file Git leaves in the project.
+
+**Notes you can lose for good.** Git has no copy in these cases:
+
+- **Discarding uncommitted changes:** `git restore`, `git reset --hard`, or
+  **Discard Changes** also discards every note you wrote since the last commit
+  of the data file. Commit the file first.
+- **Switching to a branch or an old commit that still tracks the file, while
+  your current branch ignores it:** Git replaces your ignored file without
+  asking, and removes it when you switch back. Copy the file, or run
+  **Export JSON**, before you switch.
+- **`git clean -fdx`:** it deletes ignored files, your notes included.
+
+**Notes you can get back from Git:**
+
+- **Resolving a conflict with one side only** (**Accept Current Change** or
+  **Accept Incoming Change**) drops the notes that the other side added there.
+  See [how to keep both sides](#git-reports-a-conflict-in-the-data-file-how-do-i-keep-both-sides).
+- **Reverting a commit that holds both code and notes** removes its notes too.
+  Commit the data file on its own.
+- **Pulling after someone stopped tracking the file**
+  (`git rm --cached`) deletes it from your project too.
+
+To get a committed version back, find its commit with
+`git log -- .vscode/mindstream.data.json`, then run
+`git restore --source=<commit> -- .vscode/mindstream.data.json`. This replaces
+the current file, so copy that one first.
+
+**Changes you may not expect:**
+
+- **Uncommitted notes can follow you to another branch.** When the file is the
+  same on both branches, Git keeps your changes as you switch. When it differs,
+  Git refuses the switch.
+- **On a branch that does not have the file,** the panel keeps showing the notes
+  it had, and the next save writes them on that branch.
+- **The file can show as modified when you did nothing.** When linked code is on
+  other lines or missing on the branch, MindStream saves the new state of the
+  link.
+- **A merge with no conflict can leave a note without a category,** when one
+  branch deleted the category and the other added a note to it. The note is
+  still under **All**: edit it and choose a category.
+- **Work Pause travels with the file.** If a teammate commits the file while
+  work is paused, everyone who pulls it is paused too. Resume before you commit.
+
+### Git reports a conflict in the data file. How do I keep both sides?
+
+Two branches that each add a note always conflict, because both write at the end
+of the same list. While the conflict marks are in the file, MindStream is
+stopped and does not write to it. Do not join the two sides by hand. Let
+**Import JSON** do it:
+
+1. Take the whole file of the other side:
+   `git checkout --theirs .vscode/mindstream.data.json`
+2. Copy that file to a folder outside the project.
+3. Take the whole file of your side:
+   `git checkout --ours .vscode/mindstream.data.json`
+4. In MindStream, run **Import JSON**, pick the copy, and choose **Merge**.
+5. Finish the merge: `git add .vscode/mindstream.data.json`, then commit.
+
+Every note of both sides is kept, and of a note changed on both sides the newer
+version stays. A note, type, or category deleted on one side only comes back, so
+delete it again.
+
+If the dialog says the copy comes from another project, the two files have
+different `workspaceID` values, and **Merge** would add the notes that both sides
+already had a second time. Choose **Cancel**, give the copy the `workspaceID` of
+your file, and import it again.
 
 ### The form says the note was changed elsewhere. What now?
 
