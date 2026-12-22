@@ -220,17 +220,6 @@ describe("revision token (rev)", () => {
       assert.strictEqual(rev(id), 1);
     });
 
-    it("TypesRegistry.reassign raises the rev of each note it moves, once", () => {
-      const { storage, items, typeId, rev } = memoryStore();
-      const types = new TypesRegistry(storage);
-      const target = types.add("Target").id;
-      const moved = items.create({ typeId, title: "Moved" }).id;
-      const stays = items.create({ typeId: target, title: "Stays" }).id;
-      assert.strictEqual(types.reassign(typeId, target), 1);
-      assert.strictEqual(rev(moved), 2);
-      assert.strictEqual(rev(stays), 1);
-    });
-
     it("ignores any rev a caller leaves on a note", () => {
       const { storage, items, typeId, rev } = memoryStore();
       const id = items.create({ typeId, title: "A" }).id;

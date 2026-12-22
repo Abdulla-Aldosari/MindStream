@@ -111,21 +111,6 @@ export class TypesRegistry {
     return affected;
   }
 
-  /** Reassigns all items from a deleted type to another type. */
-  reassign(fromTypeId: string, toTypeId: string): number {
-    const data = this.storage.getData();
-    let count = 0;
-    for (const it of data.items) {
-      if (it.typeId === fromTypeId) {
-        it.typeId = toTypeId;
-        it.updatedAt = nowIso();
-        count++;
-      }
-    }
-    this.storage.saveData(data);
-    return count;
-  }
-
   /** Number of items (including archived) that reference a type. */
   countItems(typeId: string): number {
     return this.storage.getData().items.filter((it) => it.typeId === typeId).length;

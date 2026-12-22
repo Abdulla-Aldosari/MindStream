@@ -147,18 +147,6 @@ describe("TypesRegistry", () => {
     assert.strictEqual(types.list().length, 11 + 2);
   });
 
-  it("reassign moves items and updates their updatedAt", () => {
-    const { types, items } = setup();
-    const a = types.add("A");
-    const b = types.add("B");
-    const item = items.create({ typeId: a.id, title: "X" });
-    const moved = types.reassign(a.id, b.id);
-    assert.strictEqual(moved, 1);
-    const updated = items.get(item.id)!;
-    assert.strictEqual(updated.typeId, b.id);
-    assert.ok(updated.updatedAt >= item.updatedAt);
-  });
-
   it("countItems counts archived items too", () => {
     const { types, items } = setup();
     const def = types.add("Fix");

@@ -164,7 +164,7 @@ src/
                          tracking (setLink, mapLinks with persist false, save). Archived notes are
                          read-only (ArchivedNoteError); see "Archived notes are read-only".
   typesRegistry.ts        TypesRegistry: manage user-defined note types (add/rename/
-                         setIcon/remove/reassign/restoreDefaults), items reference typeId not label.
+                         setIcon/remove/restoreDefaults), items reference typeId not label.
   categoriesRegistry.ts   CategoriesRegistry: manage categories, built-in "General"
                          category can be renamed but never deleted; each category
                          can carry an optional defaultTypeId (setDefaultType).
@@ -908,7 +908,7 @@ nothing at all, and its message alone explains it.
   a new id gets 1; a note whose title, description, type, category, status,
   priority, archived flag, or ordered tasks differ gets the saved `rev` + 1;
   any other note keeps the saved `rev`, whatever value the caller left on it.
-  So every save path counts the same way (`ItemsStore`, `TypesRegistry.reassign`,
+  So every save path counts the same way (`ItemsStore` and
   imports), a write that changes nothing visible does not move it, and link
   tracking (`setLink`, `mapLinks`, the deferred save) never does: only Import
   JSON passes `{ linkChangesCount: true }`, so there a different linked file
