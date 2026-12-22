@@ -74,11 +74,20 @@ function background(write: () => boolean): boolean {
  * covers changes made outside the editor (git, terminal, other tools).
  * `refreshAll` skips archived notes: whoever unarchives a note calls
  * `resolveItem` for it.
+ *
+ * These writes come at any moment, also right after a `git checkout` or `git pull` replaced the data
+ * file and before the file watcher told this window. So each one first calls `pickUpOutsideChange`:
+ * otherwise it would write the notes in memory (the previous branch's) over the new file.
  */
 export class LinkTracker {
+  /**
+   * @param pickUpOutsideChange Loads the data file again when it changed outside this window, and
+   * returns whether it did. It must also refresh the view: the file watcher finds nothing new later.
+   */
   constructor(
     private readonly items: ItemsStore,
-    private readonly files: LinkFiles
+    private readonly files: LinkFiles,
+    private readonly pickUpOutsideChange: () => boolean = () => false
   ) {}
 
   /** True when in-memory link changes have not been written to disk yet (see `flush`). */
@@ -159,13 +168,17 @@ export class LinkTracker {
   /**
    * Writes pending in-memory shifts. Returns whether a write happened. When the
    * storage refuses the write, the shifts are dropped (memory goes back to the
-   * saved state) and false is returned.
+   * saved state) and false is returned. The same when the data file changed outside this window:
+   * loading it replaced the shifted links, so nothing is left to write.
    */
   flush(): boolean {
     if (!this.dirty) {
       return false;
     }
     this.dirty = false;
+    if (this.pickUpOutsideChange()) {
+      return false;
+    }
     return background(() => {
       this.items.save();
       return true;
@@ -174,11 +187,13 @@ export class LinkTracker {
 
   /** Follows a file/folder rename or move. */
   applyRename(oldPath: string, newPath: string): boolean {
+    this.pickUpOutsideChange();
     return background(() => this.items.mapLinks((link) => renameLinkPath(link, oldPath, newPath)) > 0);
   }
 
   /** Marks links under a deleted file/folder as missing (the note itself is never touched). */
   applyDelete(removedPath: string): boolean {
+    this.pickUpOutsideChange();
     return background(() => this.items.mapLinks((link) => markLinkMissingForPath(link, removedPath)) > 0);
   }
 
@@ -199,6 +214,10 @@ export class LinkTracker {
     }
     const resolved = resolveLink(current, lines);
     if (!sameLink(resolved.link, current)) {
+      if (this.pickUpOutsideChange()) {
+        // The note and its file may both differ now: start again from the loaded data.
+        return this.resolveItem(id);
+      }
       background(() => {
         this.items.setLink(id, resolved.link);
         return true;
@@ -231,6 +250,10 @@ export class LinkTracker {
       const file = cache.get(path) ?? null;
       const resolved = resolveLink(current, file ? file.lines : null, file ? file.norm : undefined);
       if (!sameLink(resolved.link, current)) {
+        if (this.pickUpOutsideChange()) {
+          // The list of notes is another one now: start again from the loaded data.
+          return (await this.refreshAll()) || changed;
+        }
         const stored = background(() => {
           this.items.setLink(item.id, resolved.link);
           return true;

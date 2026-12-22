@@ -6,7 +6,10 @@
  *-------------------------------------------------*/
 
 import * as assert from "assert";
-import { createEmptyData } from "../src/storage";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { createEmptyData, StorageService } from "../src/storage";
 import { ItemsStore } from "../src/itemsStore";
 import { LinkTracker } from "../src/linkTracker";
 import { MindStreamLink } from "../src/models";
@@ -291,6 +294,95 @@ describe("LinkTracker", () => {
       items.setArchived(note.id, false);
       assert.strictEqual((await tracker.resolveItem(note.id))?.outcome, "moved");
       assert.strictEqual(items.get(note.id)?.link?.lineStart, 5);
+    });
+  });
+
+  describe("when the data file was replaced outside this window (git checkout, git pull)", () => {
+    let dir: string;
+    beforeEach(() => {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "mindstream-links-"));
+    });
+    afterEach(() => {
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const LINK: MindStreamLink = { filePath: "src/a.ts", lineStart: 3, state: "ok", anchor: { text: ["return 1;"], before: "function f() {", after: "}" } };
+
+    /** A window that holds the notes of "feature" while the file already holds those of "main". */
+    function setupReplaced(mainText?: string) {
+      const file = path.join(dir, ".vscode", "mindstream.data.json");
+      const storage = StorageService.forDir(dir);
+      const items = new ItemsStore(storage);
+      const typeId = storage.getData().types[0].id;
+      const linked = items.create({ typeId, title: "Linked", link: LINK });
+      const base = fs.readFileSync(file, "utf8");
+      const mainStorage = StorageService.fromText(base);
+      new ItemsStore(mainStorage).create({ typeId, title: "Main only" });
+      items.create({ typeId, title: "Feature only" });
+      let shown = 0;
+      const files = new FakeFiles();
+      files.files.set("src/a.ts", SOURCE);
+      const tracker = new LinkTracker(items, files, () => {
+        const changed = storage.reloadIfExternal();
+        shown += changed ? 1 : 0;
+        return changed;
+      });
+      const replace = () => fs.writeFileSync(file, mainText ?? JSON.stringify(mainStorage.getData(), null, 2));
+      const titles = () => (JSON.parse(fs.readFileSync(file, "utf8")) as { items: { title: string }[] }).items.map((it) => it.title);
+      const storedLink = () => (JSON.parse(fs.readFileSync(file, "utf8")) as { items: { link?: MindStreamLink }[] }).items[0].link;
+      return { file, storage, items, files, tracker, linked, replace, titles, storedLink, shown: () => shown };
+    }
+
+    it("refreshAll keeps the new file's notes, updates their links, and shows them", async () => {
+      const w = setupReplaced();
+      w.files.files.set("src/a.ts", ["new", "new", ...SOURCE]);
+      w.replace();
+      assert.strictEqual(await w.tracker.refreshAll(), true);
+      assert.deepStrictEqual(w.titles(), ["Linked", "Main only"]);
+      assert.strictEqual(w.storedLink()?.lineStart, 5);
+      assert.strictEqual(w.shown(), 1);
+    });
+
+    it("resolveItem keeps the new file's notes and still finds the code", async () => {
+      const w = setupReplaced();
+      w.files.files.set("src/a.ts", ["new", "new", ...SOURCE]);
+      w.replace();
+      assert.strictEqual((await w.tracker.resolveItem(w.linked.id))?.link.lineStart, 5);
+      assert.deepStrictEqual(w.titles(), ["Linked", "Main only"]);
+      assert.strictEqual(w.storedLink()?.lineStart, 5);
+    });
+
+    it("flush writes nothing over the new file", () => {
+      const w = setupReplaced();
+      w.tracker.applyEdits("src/a.ts", [{ startLine: 0, endLine: 0, addedLines: 1 }]);
+      w.replace();
+      const before = fs.readFileSync(w.file, "utf8");
+      assert.strictEqual(w.tracker.flush(), false);
+      assert.strictEqual(fs.readFileSync(w.file, "utf8"), before);
+      assert.strictEqual(w.shown(), 1);
+    });
+
+    it("applyRename and applyDelete change the links of the new file's notes only", () => {
+      const w = setupReplaced();
+      w.replace();
+      assert.strictEqual(w.tracker.applyRename("src", "lib"), true);
+      assert.deepStrictEqual(w.titles(), ["Linked", "Main only"]);
+      assert.strictEqual(w.storedLink()?.filePath, "lib/a.ts");
+      w.replace();
+      assert.strictEqual(w.tracker.applyDelete("src/a.ts"), true);
+      assert.deepStrictEqual(w.titles(), ["Linked", "Main only"]);
+      assert.strictEqual(w.storedLink()?.state, "missing");
+    });
+
+    it("a file with conflict markers is never written", async () => {
+      const conflicted = "<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> feature\n";
+      const w = setupReplaced(conflicted);
+      w.files.files.delete("src/a.ts");
+      w.replace();
+      assert.strictEqual(await w.tracker.refreshAll(), false);
+      assert.strictEqual(w.tracker.applyRename("src", "lib"), false);
+      assert.strictEqual(fs.readFileSync(w.file, "utf8"), conflicted);
+      assert.strictEqual(w.shown(), 1);
     });
   });
 

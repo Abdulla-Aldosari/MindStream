@@ -1119,6 +1119,11 @@ before anything is shown; a refused file leaves no backup.
   silently (`flush`, `applyRename`, `applyDelete`, `setLink` calls), and
   `resolveItem` still returns the resolved location; `importJson` reports the
   problem before opening any dialog and catches a save refused later.
+- `LinkTracker` saves on its own, so before each write it calls the
+  `pickUpOutsideChange` callback from `extension.ts` (`reloadIfExternal()`, then
+  the same refresh as the watcher). Without it, a save made right after a
+  `git checkout` or `git pull`, before the watcher event, would write the
+  previous branch's notes over the new file.
 
 ### Data file lock (`dataFileLock.ts`)
 

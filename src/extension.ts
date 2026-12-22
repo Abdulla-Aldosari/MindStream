@@ -196,6 +196,11 @@ export function activate(context: vscode.ExtensionContext): MindStreamExports {
   const categories = new CategoriesRegistry(storage);
   const storageNotifier = createStorageNotifier(storage);
   storageNotifier.check();
+  /** Shows data that was just loaded again because the file changed outside this window. */
+  const showOutsideChange = (): void => {
+    storageNotifier.check();
+    sidebar?.refresh();
+  };
 
   const emojiMemento: EmojiMemento = {
     get: (key, defaultValue) => context.globalState.get(key, defaultValue),
@@ -215,7 +220,13 @@ export function activate(context: vscode.ExtensionContext): MindStreamExports {
 
   const isDevMode = context.extensionMode === vscode.ExtensionMode.Development;
   const linkFiles = createLinkFiles(folder.uri);
-  const linkTracker = new LinkTracker(items, linkFiles);
+  const linkTracker = new LinkTracker(items, linkFiles, () => {
+    const changed = storage.reloadIfExternal();
+    if (changed) {
+      showOutsideChange();
+    }
+    return changed;
+  });
   const workPause = new WorkPauseStore(storage);
   const notesPriorityEnabled = () => normalizePriorityStyle(vscode.workspace.getConfiguration("mindstream").get<string>("priority.style")) !== "off";
   // Every change to the data, from the sidebar or any other caller, goes through this service.
@@ -313,10 +324,7 @@ export function activate(context: vscode.ExtensionContext): MindStreamExports {
     })
   );
 
-  watchDataFile(context, folder, storage, () => {
-    storageNotifier.check();
-    sidebar?.refresh();
-  });
+  watchDataFile(context, folder, storage, showOutsideChange);
   // Returning to the window re-reads the file, so a problem fixed elsewhere (a
   // lock released, a file restored) is picked up even without a watcher event.
   context.subscriptions.push(
