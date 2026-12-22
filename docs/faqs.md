@@ -443,6 +443,13 @@ tasks in a note, a task over 250 characters, a name over 80, a Work Pause note
 over 10,000), an ID that is not in MindStream's form, or a field of the wrong
 kind. The file may also not be valid JSON at all.
 
+A Git merge can also join two notes into one. When two branches each add a note
+and the conflict is resolved with **Accept Both Changes**, one entry can end up
+with the fields of both notes. MindStream then says that the same field is
+written twice, with the line where the second note starts. To get both notes
+back, remove the comma at the end of the line above it, then add a line with
+`},` and a line with `{` between the two.
+
 **What MindStream does.** It stops in that project, the same way as for a file
 from a newer version: it shows no notes, never repairs, cuts or drops anything,
 and never writes the file. The sidebar shows only the notice, with the place of

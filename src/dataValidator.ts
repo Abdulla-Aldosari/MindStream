@@ -333,6 +333,70 @@ function workPauseFault(note: unknown): DataFault | undefined {
   return undefined;
 }
 
+const QUOTE = 34;
+const BACKSLASH = 92;
+const COLON = 58;
+const OPEN_BRACE = 123;
+const CLOSE_BRACE = 125;
+const OPEN_BRACKET = 91;
+const CLOSE_BRACKET = 93;
+
+/** The offset of the quote that closes the string opened at `open`. */
+function closingQuote(text: string, open: number): number {
+  let from = open + 1;
+  for (;;) {
+    const quote = text.indexOf('"', from);
+    let slash = quote - 1;
+    while (text.charCodeAt(slash) === BACKSLASH) {
+      slash--;
+    }
+    // An even number of backslashes before the quote (none included) leaves it unescaped.
+    if ((quote - slash) % 2 === 1) {
+      return quote;
+    }
+    from = quote + 1;
+  }
+}
+
+/**
+ * The offset of the first key written twice in the same object, or `undefined` when there is none.
+ * `JSON.parse` accepts such a text and silently keeps the last value. A Git merge that keeps both
+ * sides of two new notes can leave one object with the fields of both, so one note would be lost
+ * with no sign. The parsed value no longer shows it, so this reads the text, which must already
+ * have been accepted by `JSON.parse`.
+ */
+export function findRepeatedKey(text: string): number | undefined {
+  // The keys of each open object; `undefined` for an open list.
+  const open: (Set<string> | undefined)[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === OPEN_BRACE) {
+      open.push(new Set());
+    } else if (code === OPEN_BRACKET) {
+      open.push(undefined);
+    } else if (code === CLOSE_BRACE || code === CLOSE_BRACKET) {
+      open.pop();
+    } else if (code === QUOTE) {
+      const end = closingQuote(text, i);
+      let next = end + 1;
+      while (text.charCodeAt(next) <= 32) {
+        next++;
+      }
+      if (text.charCodeAt(next) === COLON) {
+        const written = text.slice(i, end + 1);
+        const key = written.includes("\\") ? (JSON.parse(written) as string) : written.slice(1, -1);
+        const keys = open[open.length - 1];
+        if (keys?.has(key)) {
+          return i;
+        }
+        keys?.add(key);
+      }
+      i = end;
+    }
+  }
+  return undefined;
+}
+
 /**
  * The first value of a parsed data file (or of the data about to be saved) that breaks an official
  * limit or format, or `undefined` when there is none. `raw` must already be a JSON object whose data

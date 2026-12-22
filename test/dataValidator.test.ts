@@ -11,10 +11,10 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { describeDataFault, findDataFault, isWorkspaceIdFormat } from "../src/dataValidator";
+import { describeDataFault, findDataFault, findRepeatedKey, isWorkspaceIdFormat } from "../src/dataValidator";
 import { StorageError, StorageService, createEmptyData, normalizeData, parseDataText } from "../src/storage";
 import { GENERAL_CATEGORY_ID, MindStreamData } from "../src/models";
-import { withCheckCharacter } from "../src/ids";
+import { newIds, withCheckCharacter } from "../src/ids";
 import { checkedId, DomainError } from "../src/domainError";
 import { MAX_TASKS, MAX_NOTE_DESCRIPTION, MAX_NOTE_TITLE, MAX_LABEL, MAX_ICON, cleanDescription, cleanTasks } from "../src/noteInput";
 import { MAX_TASK_TITLE } from "../src/tasks";
@@ -308,6 +308,85 @@ describe("findDataFault: the storage gate (file 04 I9, I6)", () => {
     assert.deepStrictEqual(normalized.items[0].futureNote, [1, 2]);
     assert.strictEqual(normalized.items[0].tasks[0].futureTask, true);
     assert.strictEqual(normalized.items[0].link.futureLink, "x");
+  });
+});
+
+describe("a field written twice in one entry", () => {
+  /** Two notes added on two branches, with the conflict resolved by keeping both sides. */
+  const keptBothSides = (): string => {
+    const base = createEmptyData();
+    const typeId = base.types[0].id;
+    const note = (id: string, title: string) => ({ id, typeId, categoryId: "00000012", title, status: "pending", archived: false, rev: 1, priority: "medium" });
+    const [mine, theirs] = newIds(2, new Set()).map((id, i) => note(id, i === 0 ? "Mine secret" : "Theirs secret"));
+    const lines = JSON.stringify({ ...base, items: [mine] }, null, 2).split("\n");
+    // Git leaves the last lines, the same in both notes, outside the conflict.
+    const common = lines.findIndex((line) => line.includes('"rev"'));
+    const added = JSON.stringify({ ...base, items: [theirs] }, null, 2).split("\n");
+    const from = added.findIndex((line) => line.includes("Theirs secret")) - 3;
+    lines.splice(
+      common,
+      0,
+      ...added.slice(
+        from,
+        added.findIndex((line) => line.includes('"rev"'))
+      )
+    );
+    return lines.join("\n");
+  };
+
+  it("a merge that kept both sides of two notes is refused at the line of the second note, with no text of either", () => {
+    const text = keptBothSides();
+    assert.strictEqual((JSON.parse(text) as { items: unknown[] }).items.length, 1, "JSON.parse alone loses a note silently");
+    const result = parseDataText(text);
+    assert.ok("problem" in result);
+    assert.strictEqual(result.problem.kind, "invalid");
+    const second = text.split("\n").findIndex((line) => line.includes("Theirs secret")) - 2;
+    assert.ok(result.problem.message.includes(`the same field is written twice in one entry (line ${second}, column 7)`), result.problem.message);
+    assert.ok(!result.problem.message.includes("secret"));
+  });
+
+  it("the file stays as it is, and saving is back once the second note is an entry of its own", () => {
+    const text = keptBothSides();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mindstream-repeated-"));
+    const file = path.join(dir, ".vscode", "mindstream.data.json");
+    try {
+      fs.mkdirSync(path.dirname(file));
+      fs.writeFileSync(file, text, "utf8");
+      const storage = StorageService.forDir(dir);
+      assert.throws(() => storage.saveData(storage.getData()), StorageError);
+      assert.strictEqual(fs.readFileSync(file, "utf8"), text);
+      const at = findRepeatedKey(text) ?? 0;
+      const fixed = `${text.slice(0, at).trimEnd().replace(/,$/, "")}}, {${text.slice(at)}`;
+      fs.writeFileSync(file, fixed, "utf8");
+      assert.strictEqual(storage.reloadIfExternal(), true);
+      assert.strictEqual(storage.getProblem(), undefined);
+      assert.deepStrictEqual(
+        storage.getData().items.map((it) => it.title),
+        ["Mine secret", "Theirs secret"]
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("finds a repeated key at any depth, also when it is written with an escape", () => {
+    assert.strictEqual(findRepeatedKey('{"a":1,"a":2}'), 7);
+    assert.strictEqual(findRepeatedKey('{"items":[],"x":[{"b":{"c":1,"c" : 2}}]}'), 29);
+    assert.strictEqual(findRepeatedKey('{"id":1,"\\u0069d":2}'), 8);
+    assert.strictEqual(findRepeatedKey('{"a":{"b":1},"a":2}'), 13);
+  });
+
+  it("accepts the same key in different entries, and text that only looks like a key", () => {
+    const tricky = ['"id": 1, "id": 2', "ends with a backslash \\", '\\"', "{ [ } ]", '"', "", '\\\\": {'];
+    const value = { id: "id", list: tricky, nested: [{ id: 1 }, { id: 2, inner: { id: 3 } }], 'a"b': 1, 'a\\"b': 2, after: { list: [] } };
+    assert.strictEqual(findRepeatedKey(JSON.stringify(value)), undefined);
+    assert.strictEqual(findRepeatedKey(JSON.stringify(value, null, 2)), undefined);
+    assert.strictEqual(findRepeatedKey(JSON.stringify(createEmptyData(), null, 2)), undefined);
+  });
+
+  it("a file from a newer version is still reported as newer", () => {
+    const result = parseDataText('{"version": 99, "x": 1, "x": 2}');
+    assert.ok("problem" in result && result.problem.kind === "newer");
   });
 });
 

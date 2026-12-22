@@ -481,7 +481,8 @@ src/
                          (sameVisibleContent() with the link), isNewer(). See "Import JSON".
   dataValidator.ts        The storage gate (pure): findDataFault() (the first stored value
                          over an official limit or in the wrong form, as where and rule,
-                         never the value), describeDataFault(), isWorkspaceIdFormat().
+                         never the value), describeDataFault(), isWorkspaceIdFormat(),
+                         findRepeatedKey() (a key written twice in one object, on load only).
                          Run on load, on import and on every save. See "Save guard".
   revision.ts             The note revision token rev (see "Revision token"):
                          isStoredRev(), loadedRev(), sameVisibleContent() (field by
@@ -857,6 +858,13 @@ nothing at all, and its message alone explains it.
   `newer` (`newerProblem()`, which keeps the file's version in `fileVersion`): it
   is not normalized, never read as data, and never overwritten. It also turns on
   the data file lock (see "Data file lock" below).
+- **A field written twice (`findRepeatedKey()` in `dataValidator.ts`).**
+  `JSON.parse` keeps the last of two same keys without a word, and a Git merge
+  that keeps both sides of two new notes can leave one object with the fields of
+  both, so a note would be lost with no sign. `parseDataText()` scans the text
+  after the version check and before `findDataFault()`; a repeated key is an
+  `invalid` problem with its line and column, never the key or a value. It runs
+  only when the text on disk changed, not on saves, and not on Import JSON.
 - **The storage gate (`dataValidator.ts`, file `04` I9 and I6).** `findDataFault()`
   is pure and returns the first stored value that breaks an official limit or
   format, as `{ where, rule }` (the collection, the entry number and its ID

@@ -15,7 +15,7 @@ import { newIds, newWorkspaceId, takenTypeIds } from "./ids";
 import { nowIso } from "./util";
 import { normalizeWorkPauseNote } from "./workPause";
 import { assignRevs, loadedRev, reconcileRevs, snapshotNotes } from "./revision";
-import { describeDataFault, findDataFault } from "./dataValidator";
+import { describeDataFault, findDataFault, findRepeatedKey } from "./dataValidator";
 
 /** Standalone type that makes it easy to test the layer without depending on vscode. */
 export interface StorageBackend {
@@ -393,10 +393,12 @@ export function jsonErrorPlace(text: string, err: unknown): string {
     return ` (line ${lineColumn[1]}, column ${lineColumn[2]})`;
   }
   const position = /at position (\d+)/.exec(message);
-  if (!position) {
-    return "";
-  }
-  const before = text.slice(0, Number(position[1])).split("\n");
+  return position ? placeAt(text, Number(position[1])) : "";
+}
+
+/** An offset of the text as " (line L, column C)". */
+function placeAt(text: string, offset: number): string {
+  const before = text.slice(0, offset).split("\n");
   return ` (line ${before.length}, column ${before[before.length - 1].length + 1})`;
 }
 
@@ -424,6 +426,15 @@ export function parseDataText(raw: string | null): { data: MindStreamData; works
   // A newer file is not normalized: rebuilding it could drop what it holds.
   if (typeof record.version === "number" && record.version > DATA_VERSION) {
     return { problem: newerProblem(record.version) };
+  }
+  // `JSON.parse` kept only the last of two same keys, so what the first one held is already missing from `record`.
+  const repeated = findRepeatedKey(text);
+  if (repeated !== undefined) {
+    return {
+      problem: invalidProblem(
+        `the same field is written twice in one entry${placeAt(text, repeated)}, so two notes may have become one, for example in a Git merge that kept both sides`
+      ),
+    };
   }
   // Checked as written, before `normalizeData` fills the defaults of absent fields: nothing is repaired.
   const fault = findDataFault(record);
