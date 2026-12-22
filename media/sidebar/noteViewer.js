@@ -24,6 +24,11 @@ export function openView(item) {
   closeAllModals();
   renderView(item);
   viewModalEl.hidden = false;
+  // The scroll areas are reused between notes. Reset them here, not in
+  // renderView, so a refresh of the open note keeps the user's place. This
+  // runs after the modal is shown: a hidden element ignores scrollTop.
+  $("view-desc-scroll").scrollTop = 0;
+  $("view-tasks-list").scrollTop = 0;
 }
 
 // Re-reads the open note from the latest state (after a task was checked, or

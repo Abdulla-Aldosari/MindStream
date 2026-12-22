@@ -551,3 +551,25 @@ test("a card holds only the start of a long description, and the viewer holds al
   await long.locator(".card-view-btn").click();
   await expect(sidebar.locator("#view-desc-content")).toHaveText(description);
 });
+
+test("the viewer opens every note at the top of its description", async ({ launch }) => {
+  const description = "line\n".repeat(200);
+  const data = buildData([
+    { title: "First long", description },
+    { title: "Second long", description },
+  ]);
+  const session = await launch({ data });
+  const sidebar = await showSidebar(session.page);
+  const scroll = sidebar.locator("#view-desc-scroll");
+  const scrollTop = () => scroll.evaluate((el) => el.scrollTop);
+
+  for (const title of ["First long", "Second long", "First long"]) {
+    await card(sidebar, title).locator(".card-view-btn").click();
+    await expect(scroll).toBeVisible();
+    expect(await scrollTop()).toBe(0);
+    await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    expect(await scrollTop()).toBeGreaterThan(0);
+    await session.page.keyboard.press("Escape");
+    await expect(scroll).toBeHidden();
+  }
+});
