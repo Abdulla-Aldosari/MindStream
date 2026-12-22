@@ -96,6 +96,16 @@ describe("clientGuides: what the page may see", () => {
     assert.ok(JSON.stringify(buildGuide("cursor", INPUT)).includes("cloud agents do not read it"));
     assert.ok(JSON.stringify(buildGuide("cline", INPUT)).includes("no header field"));
   });
+
+  it("tells, in every way of Cursor, that it is not an extension and which address is for which window", () => {
+    for (const method of buildGuide("cursor", INPUT).methods) {
+      assert.ok(method.note?.includes("Cursor has no extension for other editors"), method.id);
+      assert.ok(method.note?.includes("open this panel there instead"), method.id);
+    }
+    for (const id of ["antigravity", "codex"] as ClientId[]) {
+      assert.ok(!JSON.stringify(buildGuide(id, INPUT)).includes("no extension for other editors"), id);
+    }
+  });
 });
 
 describe("clientGuides: what a copy button puts on the clipboard", () => {

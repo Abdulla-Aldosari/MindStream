@@ -114,7 +114,7 @@ function paths(lines: string[]): GuideExample {
  * The two ways of a JSON file client, by the state of the file: an empty or new
  * file needs the whole text; a file with content needs only the entry.
  */
-function fileMethods(client: ClientId, input: GuideInput, spec: { file: string; key: string; where: GuideExample; keyHint?: string }): GuideMethod[] {
+function fileMethods(client: ClientId, input: GuideInput, spec: { file: string; key: string; where: GuideExample; keyHint?: string; editorNote?: string }): GuideMethod[] {
   const body = jsonBody(client, input);
   const config = buildClientConfig(client, input);
   const whole = wholeFileText(spec.key, input.serverName, body);
@@ -132,7 +132,7 @@ function fileMethods(client: ClientId, input: GuideInput, spec: { file: string; 
       ],
       fields: [],
       block: { language: "json", shown: masked(whole, input.token), copy: "file" },
-      note: spec.keyHint,
+      note: [spec.keyHint, spec.editorNote].filter(Boolean).join(" ") || undefined,
     },
     {
       id: "content",
@@ -146,10 +146,14 @@ function fileMethods(client: ClientId, input: GuideInput, spec: { file: string; 
       fields: [],
       block: { language: "json", shown: masked(config.text, input.token), copy: "entry" },
       result: { label: "The file then looks like this:", shown: afterEntry },
-      note: "The entry has no braces of its own: they are already in the file. Keep a comma between two entries.",
+      note: ["The entry has no braces of its own: they are already in the file. Keep a comma between two entries.", spec.editorNote].filter(Boolean).join(" "),
     },
   ];
 }
+
+/** Cursor is not an extension: a Cursor window reaches the MindStream of the editor that shows the panel, and the Cursor IDE has its own port. */
+const CURSOR_EDITOR_NOTE =
+  "Cursor has no extension for other editors. Use this address when a Cursor window (the agent or the Cursor IDE) should reach the MindStream of the editor that shows this panel. If MindStream is installed inside the Cursor IDE, open this panel there instead: it has its own port.";
 
 const FAQ_NOTE = "A VS Code window with your project folder must stay open: MindStream serves a folder only while its window is open.";
 
@@ -252,6 +256,7 @@ const CURSOR_GUIDE = (input: GuideInput): ClientGuide => ({
     key: "mcpServers",
     where: paths(["Windows:  %USERPROFILE%\\.cursor\\mcp.json", "macOS:    ~/.cursor/mcp.json", "Linux:    ~/.cursor/mcp.json"]),
     keyHint: "This is the global file: every project you open in Cursor sees the server. Cursor's cloud agents do not read it.",
+    editorNote: CURSOR_EDITOR_NOTE,
   }),
 });
 

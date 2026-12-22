@@ -571,6 +571,11 @@ never fight over one: VS Code uses 18741, Cursor 18742, and so on up to
 18798 for other editors. The panel of each editor shows its own address. Add an
 agent once for each editor you want it to reach, with that editor's address.
 
+The panel lists agents, not editors. "Cursor" in the list is a Cursor window (the
+agent or the Cursor IDE) that reaches the MindStream of the editor showing the
+panel. If MindStream is also installed inside the Cursor IDE, open the panel
+there to see that editor's own address.
+
 ### What are the MindStream default rules?
 
 They are the text that **MindStream: Copy agent rules for MCP** copies, for you
