@@ -7,7 +7,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { minVscodeVersion } from "./scripts/vscodeContract";
+import { minVscodeVersion } from "./scripts/markdownLineBreakContract";
 import config from "./playwright.config";
 
 // The same end-to-end suite as `playwright.config.ts`, on the oldest VS Code that `engines.vscode` allows.

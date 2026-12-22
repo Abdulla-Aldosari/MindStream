@@ -8,7 +8,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
-import { CONTRACT_FILES, ContractSources, contractFileUrl, minVscodeVersion, missingContractFacts } from "../scripts/vscodeContract";
+import { ContractSources, minVscodeVersion, missingContractFacts, readContractSources } from "../scripts/markdownLineBreakContract";
 
 const GOOD: ContractSources = {
   engine: `
@@ -78,40 +78,25 @@ describe("missingContractFacts", () => {
 });
 
 /**
- * Reads the real VS Code source of the minimum supported release and of the newest stable release. Without a
- * network the check is skipped (a skip says nothing about VS Code); a changed contract fails the test.
+ * Reads the real VS Code source of the minimum supported release. Without a network the check is skipped (a skip
+ * says nothing about VS Code); a changed contract fails the test. The newest stable release is checked by hand:
+ * `npm run check:markdown-line-break-latest`.
  */
-describe("VS Code Markdown contract (reads the VS Code source)", function () {
+describe("Markdown line-break contract (reads the VS Code source)", function () {
   this.timeout(60_000);
 
-  async function download(url: string): Promise<string> {
-    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-    if (response.status === 404) {
-      assert.fail(`${url} does not exist any more: the file moved or the release tag changed.`);
-    }
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    return response.text();
-  }
-
-  async function readSources(version: string): Promise<ContractSources> {
-    const [engine, extensions, refresh] = await Promise.all(
-      [CONTRACT_FILES.engine, CONTRACT_FILES.extensions, CONTRACT_FILES.refresh].map((file) => download(contractFileUrl(version, file)))
-    );
-    return { engine, extensions, refresh };
-  }
-
-  async function check(context: Mocha.Context, version: string): Promise<void> {
+  it("holds in the minimum supported VS Code release", async function () {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")) as { engines: { vscode: string } };
+    const version = minVscodeVersion(pkg.engines.vscode);
     let sources: ContractSources;
     try {
-      sources = await readSources(version);
+      sources = await readContractSources(version);
     } catch (err) {
       if (err instanceof assert.AssertionError) {
         throw err;
       }
       console.warn(`      (skipped: VS Code ${version} source not reachable: ${(err as Error).message})`);
-      context.skip();
+      this.skip();
       return;
     }
     const missing = missingContractFacts(sources);
@@ -120,27 +105,5 @@ describe("VS Code Markdown contract (reads the VS Code source)", function () {
       [],
       `VS Code ${version} no longer keeps what the line-break preview relies on:\n- ${missing.join("\n- ")}\nSee src/previewLineBreaks.ts; the preview falls back to markdown.preview.breaks.`
     );
-  }
-
-  it("holds in the minimum supported VS Code release", async function () {
-    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")) as { engines: { vscode: string } };
-    await check(this, minVscodeVersion(pkg.engines.vscode));
-  });
-
-  it("holds in the newest stable VS Code release", async function () {
-    let latest: string;
-    try {
-      const releases = JSON.parse(await download("https://update.code.visualstudio.com/api/releases/stable")) as string[];
-      latest = releases[0];
-      assert.match(latest, /^\d+\.\d+\.\d+$/);
-    } catch (err) {
-      if (err instanceof assert.AssertionError) {
-        throw err;
-      }
-      console.warn(`      (skipped: the newest VS Code version is not reachable: ${(err as Error).message})`);
-      this.skip();
-      return;
-    }
-    await check(this, latest);
   });
 });

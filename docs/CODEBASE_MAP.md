@@ -691,15 +691,18 @@ real VS Code window. `npm test` never runs them (Mocha's spec is
   stopping at the first failure. A spec that fails only there is either a
   selector that differs in the older workbench or a real use of something newer
   than the minimum: tell them apart before touching the spec.
-- **The VS Code Markdown contract** (`test/vscodeContract.test.ts`, part of
+- **The Markdown line-break contract** (`test/markdownLineBreakContract.test.ts`, part of
   `npm test`). The line-break preview depends on `env.currentDocument`, which
   VS Code does not document, so `tsc` cannot see it disappear. The test reads
   the real source of the Markdown extension (`markdownEngine.ts`,
   `markdownExtensions.ts`, `commands/refreshPreview.ts`, from GitHub) for the
-  minimum release and for the newest stable one, and fails when a fact is gone
-  (`scripts/vscodeContract.ts`: `missingContractFacts()`). It does not check
-  `main`, which changes daily. Without a network it skips with a message; a
-  missing file (404) or a missing fact fails. It proves the text is present;
+  minimum release, and fails when a fact is gone
+  (`scripts/markdownLineBreakContract.ts`: `missingContractFacts()`). The same check on the
+  newest stable release is manual, not part of `npm test` (it needs the network
+  and that release keeps moving): `npm run check:markdown-line-break-latest`
+  (`test/manual/markdownLineBreakContractLatest.check.ts`). Neither checks `main`, which changes
+  daily. Without a network the unit test skips with a message; a missing file
+  (404) or a missing fact fails. It proves the text is present;
   `e2e/preview-line-breaks.spec.ts` (also on the minimum) proves the behavior.
 
 - `launchVscode()` starts Electron through Playwright's `_electron.launch` with
