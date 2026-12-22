@@ -142,6 +142,12 @@ describe("MCP tool definitions", () => {
     }
   });
 
+  it("tells the agent to suggest a note first, and to add at once one the user asked for", () => {
+    const description = findTool("add_note")!.description;
+    assert.ok(description.includes("suggest the note and add it only after the user agrees"));
+    assert.ok(description.includes("if the user asked for it, add it at once"));
+  });
+
   it("warns against a blind second call where it would do harm: a second note, a text added twice", () => {
     assert.ok(findTool("add_note")!.description.includes("never call it again blindly"));
     assert.ok(findTool("append_note_description")!.description.includes("adds the text twice"));

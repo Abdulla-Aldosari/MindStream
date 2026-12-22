@@ -20,7 +20,8 @@ export const addNote = defineTool({
   name: "add_note",
   title: "Add a note",
   description: [
-    "Creates a note with its title and small fields. Use it for out-of-scope findings you must not fix now and for 'verify by hand' items.",
+    "Creates a note with its title and small fields.",
+    "For a finding outside the task or a 'verify by hand' item, suggest the note and add it only after the user agrees; if the user asked for it, add it at once.",
     "Then write its text with new_note_description and its checklist with set_note_tasks.",
     "Pick a typeId when a type's label fits the note (a problem found, a plan, an open question).",
     "If you cannot tell whether the note was created (WORKSPACE_NOT_RESPONDING, or the connection dropped), never call it again blindly: look for the note with list_notes, and tell the user if you are not sure.",

@@ -2686,7 +2686,9 @@ already says it.
   `set_note_tasks {id, expectedRev, tasks}` replaces the whole list (`NotesService.setTasks`).
   `add_note` takes no description and `update_note` takes only `title`, `typeId`,
   `categoryId` and `priority` (file `07` W1, W7); the description tools write the
-  description. The `add_note` description says that the description is written
+  description. The `add_note` description says to suggest a note and add it only after the
+  user agrees, or at once when the user asked for it (the copied rules say it too, but few
+  users copy them). It also says that the description is written
   afterwards with `new_note_description` and the tasks with `set_note_tasks`, and that
   after an unknown result the agent looks for the note with `list_notes` and never repeats
   the call blindly (file `07` W6).
