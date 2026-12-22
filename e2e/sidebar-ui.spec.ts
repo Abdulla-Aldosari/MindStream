@@ -540,3 +540,14 @@ test("a new project starts with the default types, General first, and Plan uses 
   }
   await expect(sidebar.locator("#types-list .mgmt-row", { hasText: "Plan" }).locator(".codicon-list-ordered")).toBeVisible();
 });
+
+test("a card holds only the start of a long description, and the viewer holds all of it", async ({ launch }) => {
+  const description = `${"long description ".repeat(200)}THE END`;
+  const session = await launch({ data: buildData([{ title: "Long one", description }]) });
+  const sidebar = await showSidebar(session.page);
+  const long = card(sidebar, "Long one");
+
+  await expect(long.locator(".card-desc")).toHaveText(description.slice(0, 1000));
+  await long.locator(".card-view-btn").click();
+  await expect(sidebar.locator("#view-desc-content")).toHaveText(description);
+});

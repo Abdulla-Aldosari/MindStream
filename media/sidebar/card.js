@@ -20,6 +20,11 @@ import { buildProgressBar } from "./taskProgress.js";
 // moves a note into or out of it, so a dropped idea is never set by accident.
 const STATUS_CYCLE = ["pending", "in-progress", "completed"];
 
+// The card shows two lines, so it gets only the start of a long description:
+// enough to overflow them in a very wide sidebar. The full text stays in
+// state.items for the viewer, the editor and copying.
+const CARD_DESCRIPTION_CHARS = 1000;
+
 function buildCardBase(item) {
   const t = typeOf(item.typeId);
   const card = document.createElement("div");
@@ -67,7 +72,7 @@ function buildCardBase(item) {
   if (item.description) {
     const desc = document.createElement("div");
     desc.className = "card-desc";
-    desc.textContent = item.description;
+    desc.textContent = item.description.slice(0, CARD_DESCRIPTION_CHARS);
     card.appendChild(desc);
   }
 
