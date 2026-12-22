@@ -7,7 +7,7 @@
 
 import * as path from "node:path";
 import { buildData, clickMoreMenuItem, expect, expectCommandHidden, readData, runCommand, showSidebar, test, waitForData } from "./helpers";
-import { AGENT_RULES_HEADING, AGENT_RULES_HEADING_PREFIX, AGENT_RULES_VERSION } from "../src/mcp/agentRules";
+import { AGENT_RULES_HEADING, AGENT_RULES_VERSION, SERVER_INSTRUCTIONS } from "../src/mcp/agentRules";
 import { Agent, dataOf, freePort, readClipboard, waitForMcp } from "./mcpAgent";
 
 test("while work is paused an agent's write is refused and changes nothing, reads still work, and resuming lets the same call succeed", async ({ launch }) => {
@@ -87,18 +87,17 @@ test("a folder that is not open is refused without naming any folder, and nothin
   }
 });
 
-test("the agent rules version reaches a connected agent: in the instructions, in project_summary, and in the rules the user copies", async ({ launch }) => {
+test("a connected agent gets the whole server instructions, and the agent rules version in project_summary and in the rules the user copies", async ({ launch }) => {
   const port = await freePort();
   const session = await launch({ settings: { "mindstream.mcp.enabled": true, "mindstream.mcp.port": port }, data: buildData() });
   await showSidebar(session.page);
   await waitForMcp(port);
   const agent = await Agent.connect(session);
   try {
-    // What a client puts in the model's context on connect.
-    expect(agent.instructions()).toContain(`The current MindStream agent rules are v${AGENT_RULES_VERSION}.`);
-    expect(agent.instructions()).toContain(AGENT_RULES_HEADING_PREFIX);
+    // What a client puts in the model's context on connect. It names the rules version only above version 1.
+    expect(agent.instructions()).toBe(SERVER_INSTRUCTIONS);
 
-    // For a client that ignores the instructions, the same number arrives as data.
+    // The number itself always arrives as data.
     const summary = await agent.call("project_summary");
     expect(summary.isError).not.toBe(true);
     expect(dataOf<{ agentRulesVersion: number }>(summary).agentRulesVersion).toBe(AGENT_RULES_VERSION);
