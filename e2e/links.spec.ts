@@ -193,7 +193,7 @@ test("when the file is deleted the note is kept and its link is flagged missing"
   fs.rmSync(path.join(session.workspace, ...FILE.split("/")));
   await badge.click();
 
-  await expect(notification(session.page, /no longer exists at this path/)).toBeVisible();
+  await expect(notification(session.page, /could not be found or read at this path/)).toBeVisible();
   await expect(badge).toHaveClass(/link-missing/);
   await expect(sidebar.locator(".card", { hasText: "Check the answer" })).toBeVisible();
   await waitForData(session, (d) => d.items[0].link?.state === "missing");

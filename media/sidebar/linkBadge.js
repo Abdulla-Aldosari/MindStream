@@ -67,7 +67,7 @@ export const linkRowObserver = new ResizeObserver((entries) => {
 
 function linkStateHint(link) {
   if (link.state === "missing") {
-    return "The file no longer exists at this path. The note is kept.";
+    return "The file could not be found or read at this path. The note is kept.";
   }
   if (link.state === "changed") {
     return "The linked code changed, so this line may no longer match.";

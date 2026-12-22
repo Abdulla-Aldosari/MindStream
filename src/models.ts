@@ -54,7 +54,7 @@ export interface MindStreamLinkAnchor {
 /**
  * - `ok`: the location was found where it was recorded (or relocated).
  * - `changed`: the file exists but the recorded code could not be found.
- * - `missing`: the file no longer exists at `filePath`.
+ * - `missing`: the file no longer exists at `filePath`, or cannot be read.
  */
 export type MindStreamLinkState = "ok" | "changed" | "missing";
 

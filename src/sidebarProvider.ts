@@ -356,7 +356,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, SidebarUi {
     const { link, outcome } = resolved;
     const root = resolveWorkspaceFolder(vscode.workspace.workspaceFolders)?.uri;
     if (outcome === "missing" || !root) {
-      void vscode.window.showWarningMessage(`MindStream: "${link.filePath}" no longer exists at this path. The note is kept.`);
+      void vscode.window.showWarningMessage(`MindStream: "${link.filePath}" could not be found or read at this path. The note is kept.`);
       return;
     }
     const uri = vscode.Uri.joinPath(root, ...link.filePath.split("/"));

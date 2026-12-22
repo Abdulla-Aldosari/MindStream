@@ -167,8 +167,8 @@ note to this line**. The file must be inside the project folder. See
 
   ![A code link badge in its changed status](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/link-badge-status-changed.png)
 
-- **Missing:** the file was deleted or moved out of the project. The badge is
-  struck through.
+- **Missing:** the file was deleted or moved out of the project, or cannot be
+  read. The badge is struck through.
 
   ![A code link badge in its missing status](https://raw.githubusercontent.com/Abdulla-Aldosari/repo-assets/refs/heads/main/MindStream/link-badge-status-missing.png)
 
