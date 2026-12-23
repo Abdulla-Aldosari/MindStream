@@ -2,7 +2,7 @@
   "name": "mindstream-notes",
   "displayName": "MindStream - Notes",
   "description": "Capture notes and ideas as they happen, organize them your way, link a note to its code when it helps, and let your AI agent work with them through a built-in MCP server.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "Abdulla-Aldosari",
   "icon": "icons/mindstream.png",
   "license": "MIT",
