@@ -194,8 +194,8 @@ describe("the data file lock notice in the webview", () => {
     assert.ok(panel.includes("textContent"));
   });
 
-  it("gives the help link an https address only", () => {
-    assert.ok(panel.includes('startsWith("https://")'));
+  it("gives the help link a GitHub address only", () => {
+    assert.ok(panel.includes('startsWith("https://github.com/")'));
   });
 
   it("is applied before anything else, and drops every other message while locked", () => {

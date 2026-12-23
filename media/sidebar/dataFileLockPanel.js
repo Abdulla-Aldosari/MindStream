@@ -32,8 +32,8 @@ function renderLock(view) {
   fillLines($("data-file-lock-options"), "li", view.options || []);
   const help = $("data-file-lock-help");
   help.textContent = view.helpLabel;
-  // A link that is not https never gets an href: the page only opens the help page.
-  if (typeof view.helpUrl === "string" && view.helpUrl.startsWith("https://")) {
+  // A link that does not lead to GitHub never gets an href: the page only opens the help page.
+  if (typeof view.helpUrl === "string" && view.helpUrl.startsWith("https://github.com/")) {
     help.setAttribute("href", view.helpUrl);
   } else {
     help.removeAttribute("href");
