@@ -35,7 +35,16 @@
     "task-list",
     "task-management",
     "task-queue",
-    "vscode-extension"
+    "vscode-extension",
+    "mcp",
+    "mcp-server",
+    "ai-agent",
+    "copilot",
+    "claude-code",
+    "codex",
+    "cursor",
+    "code-notes",
+    "rtl"
   ],
   "galleryBanner": {
     "color": "#191919",
@@ -46,8 +55,12 @@
     "vscode": "^1.121.0"
   },
   "categories": [
+    "AI",
     "Other"
   ],
+  "capabilities": {
+    "virtualWorkspaces": false
+  },
   "activationEvents": [
     "onStartupFinished"
   ],
