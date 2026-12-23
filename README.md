@@ -788,8 +788,7 @@ project: `.vscode/mindstream.data.json`.
 
 ## Requirements
 
-- **VS Code 1.101 or newer.** It is the first version with the API that lets
-  MindStream register itself with GitHub Copilot.
+- **VS Code 1.121 or newer.**
 - **An open folder.** Notes are stored per project, inside the folder.
 - **For AI agents (optional):** an MCP client that supports Streamable HTTP,
   running on the same machine as the project (local, WSL, or SSH).

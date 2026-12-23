@@ -34,7 +34,7 @@ Check the [FAQ](docs/faqs.md) first: it may already answer the question.
 ## Prerequisites
 
 - [Node.js](https://nodejs.org/) 24 (the version used by CI) and npm
-- [VS Code](https://code.visualstudio.com/) 1.101 or newer
+- [VS Code](https://code.visualstudio.com/) 1.121 or newer
 - Git
 
 ## Set up and run
