@@ -14,15 +14,19 @@ const css = fs.readFileSync(path.join(root, "media", "sidebar.css"), "utf8");
 const LIGHT_THEMES = ["body.vscode-light", "body.vscode-high-contrast-light"];
 const FILLED = ["in-progress", "completed", "canceled"];
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function ruleBody(selector: string): string {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = escapeRegExp(selector);
   const match = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(css);
   assert.ok(match, `rule ${selector} not found`);
   return match[1];
 }
 
 function declaration(body: string, name: string): string {
-  const escaped = name.replace(/[-]/g, "\\-");
+  const escaped = escapeRegExp(name);
   const match = new RegExp(`(?:^|[\\s;])${escaped}\\s*:\\s*([^;]+);`).exec(body);
   assert.ok(match, `${name} not declared`);
   return match[1].trim();
