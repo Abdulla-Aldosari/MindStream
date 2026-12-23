@@ -4,6 +4,8 @@
 .vscode/settings.json
 .devdeck/
 .cline/
+.claude/
+scripts/
 node_modules/
 dist/
 *.vsix

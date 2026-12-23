@@ -4,12 +4,14 @@
 .vsenv/
 .vscode/
 .cline/
+.claude/
 docs/
 src/
 media/
 test/
 demo/
 floorplan/
+scripts/
 node_modules/
 **/*.map
 
@@ -26,3 +28,4 @@ e2e/
 test-results/
 playwright-report/
 playwright.config.ts
+playwright.min.config.ts
