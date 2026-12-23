@@ -18,7 +18,11 @@ async function typeInTabAndSave(page: Page, text: string): Promise<void> {
   await page.locator(".editor-instance .monaco-editor").first().click();
   await page.keyboard.press("Control+A");
   await page.keyboard.insertText(text);
+  const tab = page.locator(".editor-group-container.active .tabs-container .tab.active");
+  await expect(tab).toHaveClass(/dirty/);
   await page.keyboard.press("Control+S");
+  // The save is asynchronous: closing the tab before it ends makes VS Code ask about saving.
+  await expect(tab).not.toHaveClass(/dirty/);
 }
 
 /** Replaces the text of the focused editor tab without saving it. */
