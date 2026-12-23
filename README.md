@@ -1,4 +1,7 @@
+<!-- LOGO_START -->
+
 <a href="https://github.com/Abdulla-Aldosari/MindStream"><img src="icons/mindstream.png" width="128" alt="MindStream logo"></a>
+<!-- LOGO_END -->
 
 # MindStream for Visual Studio Code
 
