@@ -539,7 +539,7 @@
     "@types/node": "^20.14.0",
     "@types/vscode": "1.120.0",
     "@vscode/codicons": "^0.0.46-24",
-    "@vscode/test-electron": "^3.1.0",
+    "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.15.0",
